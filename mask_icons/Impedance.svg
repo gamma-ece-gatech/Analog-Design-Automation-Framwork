@@ -1,0 +1,6 @@
+<?xml-stylesheet href="defaultstyles.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="400" height="320" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock">
+	<g id="layer_5" title="layer_0">
+		<path id="Resistor" class="path" style="stroke-width: 8;" d=" M 77,160 L 100.9,160 L 112.85,84.5 L 136.75,235.5 L 160.65,84.5 L 184.55,235.5 L 208.45,84.5 L 232.35000000000002,235.5 L 256.25,84.5 L 280.15,235.5 L 292.1,160 L 316,160"/>
+	</g>
+</svg>

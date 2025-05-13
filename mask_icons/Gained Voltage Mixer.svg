@@ -1,0 +1,22 @@
+<?xml-stylesheet href="defaultstyles.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="360" height="372" d:options="Background:On;PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock;Frame:Off">
+	<defs>
+		<style>
+			.font-size-small {
+				font-size:54px;}
+			.font-size-extra-large {
+				font-size:108px;}
+					</style>
+	</defs>
+	<g id="layer_4" title="layer_0">
+		<line id="line_5" class="line" style="stroke-width: 10;" x1="0" y1="0.5" x2="0" y2="372.5"/>
+		<line id="line_19" class="line" style="stroke-linecap: round;stroke-width: 10;" x1="0" y1="0.5" x2="360" y2="186"/>
+		<line id="line_35" class="line" style="stroke-width: 10;" x1="0" y1="372.5" x2="360" y2="186"/>
+		<text id="text_36" class="text font-size-extra-large" x="33.52" y="40.91">
+			<tspan dx="0" dy="98.18" x="33.52">+</tspan>
+		</text>
+		<text id="text_37" class="text font-size-small" style="font-weight:bold;" x="38.24" y="242.14">
+			<tspan dx="0em" dy="49.09" x="38.24">—</tspan>
+		</text>
+	</g>
+</svg>

@@ -1,0 +1,18 @@
+<?xml-stylesheet href="defaultstyles.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="360" height="544" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock;Frame:Off">
+	<defs>
+		<style>
+			.font-size-large {
+				font-size:112px;}
+					</style>
+	</defs>
+	<g id="layer_5" title="layer_0">
+		<line id="line_28" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="-0.57" x2="0" y2="544.89"/>
+		<line id="line_52" class="line" style="stroke-width:10;stroke-linecap:round;" x1="0" y1="-0.57" x2="360" y2="132.39"/>
+		<line id="line_142" class="line" style="stroke-width:10;stroke-linecap:round;" x1="0" y1="544.89" x2="360" y2="427.84"/>
+		<line id="line_157" class="line" style="stroke-width:10;stroke-linecap:round;" x1="360" y1="132.39" x2="360" y2="427.84"/>
+		<text id="text_158" class="text font-size-large" x="84.66" y="200.57">
+			<tspan dx="0" dy="101" x="84.66">Gm</tspan>
+		</text>
+	</g>
+</svg>

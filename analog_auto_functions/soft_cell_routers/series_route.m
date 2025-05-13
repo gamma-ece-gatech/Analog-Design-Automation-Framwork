@@ -1,0 +1,81 @@
+function series_route(in, in_num, out, out_num, path)
+    % This function will route two soft cells in series and handles both
+    % the tf model routing and the Simulink block routing.
+    % The function connect() must be called after all calls of
+    % series_route() to finish routing the tf models.
+
+    % We also load both sides of the connection with the port impedances.
+
+    % Inputs:
+    %   in: soft cell feeding 1st input
+    %   in_num: relevant output number/port number of the first input
+    %   out: soft cell receiving sum output
+    %   out_num: relevant input number/port number of the output
+    %   path: Simulink destination path
+
+    % No output, but modifies both in & out cells.
+
+    % check that input and output are the same signal type
+    if ~matches(in.output_type, out.input_type)
+        error("ERROR: %s cannot feed %s due to signal type mismatch!\nProgram aborting!\n", in.unique_name, out.unique_name);
+    end
+
+    % giving tf nets the same name lets connect() route them in series
+    out.tf.InputName{out_num} = in.tf.OutputName{in_num};
+
+    % connect Simulink blocks
+    add_line(path, in.unique_name + "/" + num2str(in_num), out.unique_name + "/" + num2str(out_num));
+
+    % load cells with the resistances
+    out_Rin = out.get_Rin(out_num); 
+    in_Rout = in.get_Rout(in_num);
+    in.load_Rout(out_Rin, in_num);
+    out.load_Rin(in_Rout, out_num);
+
+    % load cells with capacitances
+    in_Cout = in.get_Cout(in_num); 
+    out_Cin = out.get_Cin(out_num);
+    in.load_Cout(out_Cin, in_num);
+    out.load_Cin(in_Cout, out_num);
+
+    if matches(class(out), 'integIVClass') % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
+        % integrator cell already models Cout loading
+
+        % remove extraneous output pole from in if it already exists
+        in.unload_Cout(in_num);
+    end
+
+    % make sure the node impedance is updated for all cells sourced by in
+    dest = in.dst_blocks{in_num};
+    if ~isempty(dest)
+        dest_num = length(dest.block);
+        for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+            dest_cell = dest.block{g};
+            dest_cell.load_Rin(out_Rin, dest.port(g));
+            dest_cell.load_Cin(out_Cin, dest.port(g));
+        end
+    end
+
+    % match common-mode voltages
+    in_level = in.VOCM(in_num);
+    out_level = out.VICM(out_num);
+    if (in_level ~= out_level) && ~(isnan(in_level) && isnan(out_level))
+        if isnan(in_level)
+            % input VOCM undefined; set it to output VICM
+            in.set_VOCM(out_level, in_num);
+        elseif isnan(out_level)
+            % output VICM undefined; set it to input VOCM
+            out.set_VICM(in_level, out_num);
+        end
+        % if they are both unset, do nothing
+    end
+
+    % add out to the dst_blocks of in
+    in.dst_blocks{in_num}.block = [in.dst_blocks{in_num}.block, {out}];
+    in.dst_blocks{in_num}.port = [in.dst_blocks{in_num}.port, out_num];
+   
+    % add in to the src_blocks of out
+    out.src_blocks{out_num}.block = [out.src_blocks{out_num}.block, {in}];
+    out.src_blocks{out_num}.port = [out.src_blocks{out_num}.port, in_num];
+
+end

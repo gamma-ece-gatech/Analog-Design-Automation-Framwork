@@ -1,0 +1,17 @@
+<?xml-stylesheet href="defaultstyles.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="360" height="330" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock">
+	<defs>
+		<style>
+			.font-size-extra-large {
+				font-size:144px;}
+					</style>
+	</defs>
+	<g id="layer_5" title="layer_0">
+		<line id="line_11" class="line" style="stroke-width: 7;stroke-linecap: round;" x1="84.95" y1="254.44" x2="262.97" y2="54.97"/>
+		<line id="line_16" class="line" style="stroke-width: 7;stroke-linecap:round;" x1="262.97" y1="54.97" x2="221.7" y2="66.97"/>
+		<line id="line_17" class="line" style="stroke-width: 7;stroke-linecap:round;" x1="256.4" y1="94.22" x2="262.97" y2="54.97"/>
+		<text id="text_6" class="text font-size-extra-large" x="123.99" y="84.6">
+			<tspan dx="0" dy="130.4" x="123.99">G</tspan>
+		</text>
+	</g>
+</svg>

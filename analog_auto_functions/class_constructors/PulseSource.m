@@ -1,0 +1,39 @@
+classdef PulseSource < IVSource
+    % This is a subclass of IVSource for pulse sources.
+    % Additionally defines:
+    %   1) input frequency (Hz)
+    %   2) input signal amplitude 
+    %   3) duty cycle (from 0 to 1)
+    %   4) rising & falling times (for netlist only)
+
+    properties
+        frequency {mustBeNumeric}
+        amplitude {mustBeNumeric} = 1
+        rise_fall_time {mustBeNumeric} = 1e-9
+        duty_cycle {mustBeNumeric} = 0.5
+    end
+
+    methods   
+        %% CLASS CONSTRUCTOR
+        function obj = PulseSource(unique_name, frequency, amplitude, duty_cycle, rise_fall_time, VOCM, signal_type, differential, sys_path)
+            % construct source cell (creates tf = 1 model)
+            obj@IVSource(unique_name, VOCM, signal_type, sys_path);
+
+            % create sine source block in simulink
+            block_name = sys_path + "/" + unique_name;
+            add_block('simulink/Sources/Pulse Generator', block_name);
+            set_param(block_name, 'PulseType', 'Time based');
+            set_param(block_name, 'TimeSource', 'Use simulation time');
+            set_param(block_name, 'Period', num2str(1/frequency));
+            set_param(block_name, 'Amplitude', num2str(amplitude));
+            set_param(block_name, 'PulseWidth', num2str(duty_cycle*100));
+
+            % modify properties
+            obj.frequency = frequency;
+            obj.amplitude = amplitude;
+            obj.duty_cycle = duty_cycle;
+            obj.rise_fall_time = rise_fall_time;
+            obj.differential = differential;
+        end
+    end
+end

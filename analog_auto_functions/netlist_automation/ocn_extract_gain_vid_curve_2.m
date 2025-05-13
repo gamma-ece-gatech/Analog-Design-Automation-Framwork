@@ -1,0 +1,150 @@
+function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve_2(soft_cell, inp_net, inm_net, out_net, source_cellp, source_cellm, vid_start, vid_step, vid_stop, netlist, path)
+    % This function prepares a complete netlist to simulate how the
+    % system's DC gain changes with input voltage vid. An OCEAN script will
+    % be produced that will automatically extract the desired results 
+    % post-simulation.
+
+    % This function supports differential-to-single ended gain extraction.
+
+    % Inputs:
+    %   soft_cell whose gain we are sweeping
+    %   inp_net: net name of + system input (used to define gain)
+    %   inm_net: net name of - system input (used to define gain)
+    %   out_net: net name of system output (used to define gain)
+    %   source_cellp: the + simulation source whose vid we will step
+    %       *set to 0 to insert our own dc source
+    %   source_cellm: the + simulation source whose vid we will step
+    %       *set to 0 to insert our own dc source
+    %   vid_start: starting value for differential input voltage sweep
+    %   vid_step: step value for vid sweep
+    %   vid_stop: stopping value for differential input voltage sweep
+    %   netlist: path of the netlist file to add spectre simulation to
+    %   path: netlist path
+
+    % Outputs:
+    %   ocn: full file path of the resulting OCEAN script
+    %   new_netlist: a copy of netlist with additional spectre simulation
+    %       code appended
+    %       ** If we are modifying an existing simulation netlist, return that
+    %       netlist name instead.
+    %   data_out: path to file in which OCEAN will print transient waveform
+
+
+    %% modifying netlist    
+    % search the netlist directory to see if we already have a netlist that
+    % runs transient simulations
+
+    % extract whether the system is fully differential or not
+    if soft_cell.differential
+        fprintf(2, 'ERROR: Use ocn_extract_gain_vid_curve to support differential nets. Netlisting canceled.\n');
+        return
+    end
+
+    % each dc param simulation needs its own spectre netlist
+    % create new netlist
+    new_netlist_name = sprintf("sim_dc_param_%s_vid", soft_cell.unique_name);
+    new_netlist = fullfile(path, new_netlist_name + ".scs");
+    fid_new = fopen(new_netlist, 'wt+');
+    fid_old = fopen(netlist, 'r');
+    
+    while true
+        tline = fgetl(fid_old);
+        if ~ischar(tline)
+            break
+        end
+
+        % add vid as a top-level netlist parameter
+        if contains(tline, "parameters")
+            tline = tline + " vid=0";
+        end
+        
+        if (source_cell == 0)
+            if contains(tline, "inst_" + soft_cell.unique_name)
+                tline = strrep(tline, inp_net, "vdummyp");
+                tline = strrep(tline, inm_net, "vdummym");
+            end
+        else
+            if contains(tline, source_cellp.unique_name) && ~contains(tline, "vid")
+                % replace dc=0 with dc=-vid/2 for negative source side
+                tline = strrep(tline, "dc=0", "dc=-vid/2");
+            elseif contains(tline, source_cellm.unique_name) && ~contains(tline, "vid")
+                % replace dc=0 with dc=vid/2 for positive source side
+                tline = strrep(tline, "dc=0", "dc=vid/2");    
+            end
+        end
+
+        % copy each line into new_netlist
+        fprintf(fid_new, "%s\n", tline);
+
+        % add header line
+        if contains(tline, "// Programmatically created top-level netlist.")
+            fprintf(fid_new, '// Simulate DC gain vs. differential input voltage of %s.\n', soft_cell.unique_name);
+        end
+    end
+    fclose(fid_old);
+
+    if (source_cell == 0)
+        % add dummy source for vid
+        fprintf(fid_new, '\n//dummy dc sources for vid sweep\n');
+        fprintf(fid_new, 'pdummy (vdummyp 0) vsource dc=(%0.3f + vid/2) mag=0\n', soft_cell.VICM);
+        fprintf(fid_new, 'mdummy (mdummyp 0) vsource dc=(%0.3f - vid/2) mag=0\n', soft_cell.VICM);
+        inp_net = "vdummyp"; inm_net = "vdummym";
+    end
+
+    % append simulation script to netlist
+    fprintf(fid_new, '\n');
+    fprintf(fid_new, '// dc simulation to extract gain vs vid curve\n');
+    fprintf(fid_new, 'simulatorOptions options psfversion="1.4.0" reltol=1e-3 vabstol=1e-6 \\\n');
+    fprintf(fid_new, '\tiabstol=1e-12 temp=27 tnom=27 scalem=1.0 scale=1.0 gmin=1e-12 rforce=1 \\\n');
+    fprintf(fid_new, '\tmaxnotes=5 maxwarns=5 digits=5 cols=80 pivrel=1e-3\n');
+    fprintf(fid_new, '\n');
+    fprintf(fid_new, 'dcOp dc write="spectre.dc" maxiters=150 maxsteps=10000 annotate=status\n');
+    fprintf(fid_new, '\n');
+    fprintf(fid_new, 'dc dc param=vid start=%s stop=%s step=%s oppoint=rawfile maxiters=150 \\\n', ...
+        num2str(vid_start), num2str(vid_stop), num2str(vid_step));
+    fprintf(fid_new, '\tmaxsteps=10000 annotate=status\n');
+    fprintf(fid_new, '\n');
+    fprintf(fid_new, '// print results to rawfile\n');
+    fprintf(fid_new, 'dcOpInfo info what=oppoint where=rawfile\n');
+    fprintf(fid_new, 'modelParameter info what=models where=rawfile\n');
+    fprintf(fid_new, 'element info what=inst where=rawfile\n');
+    fprintf(fid_new, 'outputParameter info what=output where=rawfile\n');
+    fprintf(fid_new, 'designParamVals info what=parameters where=rawfile\n');
+    fprintf(fid_new, 'primitives info what=primitives where=rawfile\n');
+    fprintf(fid_new, 'subckts info what=subckts where=rawfile\n');
+    fprintf(fid_new, '\n');
+    fprintf(fid_new, '// save options\n');
+    fprintf(fid_new, 'save %s %s %s\n', inp_net, inm_net, out_net);
+    fprintf(fid_new, 'saveOptions options save=allpub\n');
+    fprintf(fid_new, '\n');
+    fclose(fid_new);
+
+
+    %% creating OCEAN script
+    % create .ocn file storing OCEAN script
+    filename = strrep(new_netlist_name, "sim", "ocean") + ".ocn";
+    ocn = fullfile(path, filename);
+
+    % determine rawfile path (where simulation results are stored)
+    rawfile = new_netlist_name + ".raw";
+    data_out = sprintf("%s_DC_gain_vs_vid.txt", soft_cell.unique_name);
+    
+    % create a new OCEAN script for this new spectre simulation
+    % edit(ocn);
+    fid = fopen(ocn, 'wt+');
+    fprintf(fid, '; OCEAN script for extracting DC gain curve vs. vid of %s\n', soft_cell.unique_name);
+    fprintf(fid, 'openResults("%s")\n', rawfile);
+
+    % print OCEAN script
+    fprintf(fid, 'selectResult( ''dc )\n');
+    fprintf(fid, 'vin_dc = VS("%s") - VS("%s")\n', inp_net, inm_net);
+    fprintf(fid, 'vout_dc = VS("%s")\n', out_net);
+    fprintf(fid, 'DC_gain = vout_dc/vin_dc\n');
+    fprintf(fid, 'ocnPrint(?output "%s" DC_gain)\n', data_out);
+    fprintf(fid, '\n; exit OCEAN environment\n');
+    fprintf(fid, 'exit\n');
+
+    % send back to MATLAB for post-processing...
+    fclose(fid);
+
+end

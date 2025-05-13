@@ -1,0 +1,18 @@
+<?xml-stylesheet href="defaultstyles.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="385" height="364" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock">
+	<defs>
+		<style>
+			.font-size-large {
+				font-size:98px;}
+					</style>
+	</defs>
+	<g id="layer_5" title="layer_0">
+		<line id="line_6" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="0" x2="0" y2="363"/>
+		<line id="line_19" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="0" x2="385" y2="130"/>
+		<line id="line_20" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="363" x2="385" y2="235"/>
+		<text id="text_21" class="text font-size-large" x="127.5" y="125.4">
+			<tspan dx="0" dy="88.8" x="127.5">Ai</tspan>
+		</text>
+		<line id="line_15" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="385" y1="130" x2="385" y2="235"/>
+	</g>
+</svg>

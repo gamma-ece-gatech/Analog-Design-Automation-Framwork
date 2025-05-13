@@ -1,0 +1,5 @@
+L = 180nm * mul
+mul = 1:1:10
+VDD = 1.8V for gm/ID testbench
+W = 10um
+180nm PDK

@@ -1,0 +1,90 @@
+function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)   
+    % This function takes the specifications for a resistive divider. 
+    % The resistive (and thus gain) range used is fixed.
+
+    % Note: We size with RL in account, i.e., R2 effective is R2 || RL. Thus
+    % the DC gain produced may seem inaccurate until RL is loaded. 
+
+    % Inputs:
+    %   Av: DC voltage gain
+    %   Roptimal: optimal resistor value for R1
+    %   RL: expected load
+
+    % Outputs:
+    %   possible: boolean value that indicates whether input specs are
+    %       achievable for this topology
+    %   sizing_chart: sizing chart of the OTA with added/modified fields:
+    %       topology: voltage gain cell hardware topology
+    %       Av: voltage gain
+    %       R1: resistor between Vin & Vout
+    %       R2: resistor between Vout & AC gnd
+    %       Rin: input resistance of the stage
+    %       Rout: output resistance of the stage
+    %       Cin: input capacitance of the stage
+    %       Cout: output capacitance of the stage
+    %       VOH: maximum output voltage before we exit saturation
+    %       VOL: minimum output voltage before we exit saturation
+    
+    
+    % FIXED SPECIFICATIONS:
+    Rmin = 100; Rmax = 500e3;
+    % Roptimal = 1e3; % ideal value for R1
+
+    %% specify design limits
+    Av_min = Rmin/(Rmin + Rmax);
+    Av_max = Rmax/(Rmin + Rmax);
+
+    % sizing the capacitor divider
+    possible = 0; sizing_chart = struct();
+
+    % check against design limits
+    if (Av > Av_max) || (Av < Av_min)
+        return;
+    end
+    
+    % Av = R2/(R1 + R2)
+    if isfinite(RL)
+        R1 = Roptimal;
+        R2eff = Av*R1/(1 - Av);
+        R2 = R2eff*RL/(RL - Reff);
+    
+        if R2 > Rmax
+            R2 = Rmax;
+            R2eff = RL*R2/(RL + R2);
+            R1 = (1 - Av)*R2eff/Av;
+        elseif R2 < Cmin
+            R1 = Rmax;
+            R2eff = Av*R1/(1 - Av);
+            R2 = R2eff*RL/(RL - Reff);
+        end
+    
+        % calculate Av
+        res_gain = R2eff/(R1 + R2eff);
+    
+        % calculate Rin & Rout
+        Rin = R1 + R2eff;
+        Rout = R1*R2eff/(R1 + R2eff);
+    else
+        R1 = Roptimal;
+        R2 = Av*R1/(1 - Av);
+    
+        if R2 > Rmax
+            R2 = Rmax;
+            R1 = (1 - Av)*R2/Av;
+        elseif R2 < Rmin
+            R1 = Rmax;
+            R2 = Av*R1/(1 - Av);
+        end
+    
+        % calculate Av
+        res_gain = R2/(R1 + R2);
+    
+        % calculate Rin & Rout
+        Rin = R1 + R2;
+        Rout = R1*R2/(R1 + R2);
+    end
+
+    possible = 1;
+    sizing_chart = struct('topology', "resistive divider", 'Av', res_gain, 'R1', R1, 'R2', R2, 'Rin', Rin, 'Rout', Rout, 'Cin', 0, 'Cout', 0, 'VOH', Inf, 'VOL', -Inf); 
+    
+end
