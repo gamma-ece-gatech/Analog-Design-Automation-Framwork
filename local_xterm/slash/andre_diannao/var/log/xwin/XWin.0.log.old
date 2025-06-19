@@ -1,0 +1,67 @@
+Welcome to the XWin X Server
+Vendor: Moba/X
+Release: 1.21.1.3
+OS: Windows 10  [Windows NT 10.0 build 26100] x86-on-x64
+Package: version  built 2022-03-26
+
+XWin was started with the following command line:
+
+
+ C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\bin\XWin_MobaX.exe 
+ -silent-dup-error -notrayicon -nolisten inet6 -hostintitle +bs 
+ -clipboard -nowgl -screen 0 @1 -multiwindow -noreset :0 
+
+ddxProcessArgument - Initializing default screens
+winInitializeScreenDefaults - primary monitor w 1536 h 864
+winInitializeScreens - 1
+winInitializeScreen - 0
+ddxProcessArgument - screen - Found Valid ``@Monitor'' = 1 arg
+(==) FontPath set to /usr/share/fonts/misc/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/misc/
+(==) FontPath set to /usr/share/fonts/TTF/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/TTF/
+(==) FontPath set to /usr/share/fonts/OTF/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/OTF/
+(==) FontPath set to /usr/share/fonts/Type1/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/Type1/
+(==) FontPath set to /usr/share/fonts/100dpi/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/100dpi/
+(==) FontPath set to /usr/share/fonts/75dpi/
+(==) FontPath set to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/75dpi/
+(==) FontPath set to "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/misc/,C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/TTF/,C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/OTF/,C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/Type1/,C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/100dpi/,C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao/usr/share/fonts/75dpi/"
+(==) Setting XKEYSYMDB path to XKEYSYMDB=C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\XKeysymDB
+(==) Setting XERRORDB path to XERRORDB=C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\XErrorDB
+(==) Setting XLOCALEDIR path to XLOCALEDIR=C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\locale
+(==) Logfile set to "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\XWin.0.log"
+(==) Setting XKB path to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\xkb
+[306794.656] winUpdateDpi - primary monitor native DPI x 96 y 96
+[306794.718] winDetectSupportedEngines - RemoteSession: no
+[306794.875] winDetectSupportedEngines - DirectDraw4 installed, allowing ShadowDDNL
+[306794.921] winDetectSupportedEngines - Returning, supported engines 00000005
+[306794.921] winSetEngine - Multi Window or Rootless => ShadowGDI
+[306794.921] winScreenInit - Using Windows display depth of 32 bits per pixel
+[306795.031] winAllocateFBShadowGDI - Creating DIB with width: 5760 height: 1080 depth: 32
+[306795.031] winFinishScreenInitFB - Masks: 00ff0000 0000ff00 000000ff
+[306795.031] winInitVisualsShadowGDI - Masks 00ff0000 0000ff00 000000ff BPRGB 8 d 24 bpp 32
+[306795.109] (II) IGLX: Loaded and initialized swrast
+[306795.109] (II) GLX: Initialized DRISWRAST GL provider for screen 0
+[306795.218] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124" file successfully created.
+[306795.218] (II) [XKB]  Launching xkbcomp.exe with the following command:
+[306795.218] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\bin\xkbcomp_w32.exe" -w 1 "-RC:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\xkb" -xkm "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\server-0.xkm"
+[306795.218] (II) [XKB]  LaunchXkbComp(II) :  succeeded
+[306795.453] (II) [XKB]  Successfully created keyboard mapping file "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124"
+[306795.453] winPointerWarpCursor - Discarding first warp: 2880 540
+[306795.453] (--) 16 mouse buttons found
+[306795.453] (--) Setting autorepeat to delay=500, rate=31
+[306795.468] (--) Windows keyboard layout: "00000409" (00000409) "US", type 7
+[306795.468] (--) Found matching XKB configuration "English (USA)"
+[306795.468] (--) Model = "pc105" Layout = "us" Variant = "none" Options = "none"
+[306795.468] Rules = "base" Model = "pc105" Layout = "us" Variant = "none" Options = "none"
+[306795.468] winInitMultiWindowWM - DISPLAY=127.0.0.1:0.0
+[306795.468] winMultiWindowXMsgProc - DISPLAY=127.0.0.1:0.0
+[306795.468] winMultiWindowXMsgProc - xcb_connect() returned and successfully opened the display.
+[306795.468] winProcEstablishConnection - winInitClipboard returned.
+[306795.468] winClipboardThreadProc - DISPLAY=127.0.0.1:0.0
+[306795.468] winInitMultiWindowWM - xcb_connect () returned and successfully opened the display.
+[306795.468] winClipboardProc - xcb_connect () returned and successfully opened the display.
+[306795.468] Using Composite redirection

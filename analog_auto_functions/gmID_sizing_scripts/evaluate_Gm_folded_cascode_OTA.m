@@ -266,8 +266,12 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
         % write gm/ID parameter equations for telescopic OTA:
         gm_min = Gm;
         self_gain_min = sqrt(2*Av);
-        GBW = Gm/2/pi/CL;
-        fT_min = GBW*10;
+        if CL == 0
+            fT_min = 0;
+        else
+            GBW = Gm/2/pi/CL;
+            fT_min = 10*GBW;
+        end
     
         for i = 1:1:length(L)
             % loop through lengths from smallest --> largest

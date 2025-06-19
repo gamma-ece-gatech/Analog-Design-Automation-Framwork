@@ -15,6 +15,11 @@ classdef GtClass < SumFBClass
         zby {mustBeNumeric} = Inf % bypass zero from cgd
     end
 
+    properties (Hidden = true)
+        vdo {mustBeNumeric}
+        id {mustBeNumeric}
+    end
+
     methods    
         %% CLASS CONSTRUCTOR
         function Gt = GtClass(unique_name, vdo, id, differential, path)
@@ -91,9 +96,15 @@ classdef GtClass < SumFBClass
             Gt.Gm = Gm;
             Gt.zby = zby;
 
+            Gt.vdo = vdo;
+            Gt.id = id;
+
             % set headroom limits
             Gt.VOH = sizing_chart.VOH;
             Gt.VOL = sizing_chart.VOL;
+            
+            % VOCM = id*Rout
+            Gt.set_VOCM(id*rout);
         end
 
         %% LOAD NODE IMPEDANCES
@@ -214,8 +225,24 @@ classdef GtClass < SumFBClass
                     obj.BW = new_BW;
                 end
 
+                % update VOCM
+                new_VOCM = obj.id*Rout;
+
+                % reload all dest cells of Gt
+                dest = obj.dst_blocks{1};
+                if ~isempty(dest)
+                    dest_num = length(dest.block);
+                    for i = 1:1:dest_num
+                        dest_cell = dest.block{i};
+        
+                        % update VICM
+                        dest_cell.set_VICM(new_VOCM, dest.port(i));
+                    end
+                end
+
                 % modify property
                 obj.Rout = Rout;
+                obj.set_VOCM(new_VOCM);
             end
         end
 
