@@ -3,17 +3,14 @@ function netlist = netlist_top_level_gen(VDD, VSS, path, PDK)
     % sources & loads. It will be populated by series_route_netlist,
     % create_CMFB_netlist, etc.
 
-    % Assumes nets 'vinp' and 'vinm' are the input nets and nets 'voutp'
-    % and 'voutm' are the output nets.
-
     % Inputs:
-    %   VDD: numerical value of system top supply
-    %   VSS: numerical value of system bottom supply
-    %   path: directory to create top-level netlist in
-    %   PDK: name of PDK used to model the system
+    %   VDD [num]: numerical value of system top supply
+    %   VSS [num]: numerical value of system bottom supply
+    %   path [str]: directory to create top-level netlist in
+    %   PDK [str]: name of PDK used to model the system
 
     % Outputs:
-    %   netlist: path to top-level netlist
+    %   netlist [str]: path to top-level netlist
     
     % create .scs file storing netlist
     filename = "top_level_netlist.scs";

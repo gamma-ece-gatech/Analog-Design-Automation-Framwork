@@ -10,17 +10,17 @@ function [ocn, new_netlist, data_out] = ocn_extract_loop_BW_fnd_GBW(sumblk, netl
     % summation block. 
 
     % Inputs:
-    %   sumblk: name of subcircuit containing cmdm probe
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   sumblk [str]: name of subcircuit containing cmdm probe
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print data
+    %   data_out [str]: path to file in which OCEAN will print data
 
 
     %% modifying netlist    

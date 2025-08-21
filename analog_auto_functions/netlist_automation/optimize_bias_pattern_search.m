@@ -15,24 +15,24 @@ function [tcsh, spectre, ocn] = optimize_bias_pattern_search(init_VCASN, init_VC
     % wingspan if the search position remains stagnant for multiple steps.
 
     % Inputs:
-    %   init_VCASN: initial guess for VCASN
-    %   init_VCASP: initial guess for VCASP
-    %   wingspan: initial wingspan of pattern search
-    %   wingstep: amount to decrement wingspan by per unsuccessful
+    %   init_VCASN [num]: initial guess for VCASN
+    %   init_VCASP [num]: initial guess for VCASP
+    %   wingspan [num]: initial wingspan of pattern search
+    %   wingstep [num]: amount to decrement wingspan by per unsuccessful
     %       iteration
-    %   soft_cell: soft cell object whose bias we wish to optimize
-    %   in_net: input net to evaluate gain from
-    %   out_net: output net to evaluate gain from
-    %   soft_cell_netlist: path to the netlist of the soft cell whose bias
+    %   soft_cell: SoftCellClass obj whose bias we wish to optimize
+    %   in_net [str]: input net to evaluate gain from
+    %   out_net [str]: output net to evaluate gain from
+    %   soft_cell_netlist [str]: path to the netlist of the soft cell whose bias
     %       we wish to optimize
-    %   top_level_netlist: path to top-level netlist that contains the soft
+    %   top_level_netlist [str]: path to top-level netlist that contains the soft
     %       cell. we will optimize for this system's overall DC gain
-    %   path: path to write new scripts into
+    %   path [str]: path to write new scripts into
 
     % Outputs:
-    %   tcsh: path of generated shellscript
-    %   spectre: path of generated spectre netlist used in optimization sims
-    %   ocn: path of generated OCEAN script used to process optimization sims
+    %   tcsh [str]: path of generated shellscript
+    %   spectre [str]: path of generated spectre netlist used in optimization sims
+    %   ocn [str]: path of generated OCEAN script used to process optimization sims
 
     % initalize file names
     sim_name = sprintf('optimize_%s_bias', soft_cell.unique_name);

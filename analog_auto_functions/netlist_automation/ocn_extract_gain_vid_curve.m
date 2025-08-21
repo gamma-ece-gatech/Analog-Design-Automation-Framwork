@@ -5,26 +5,26 @@ function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in
     % post-simulation.
 
     % Inputs:
-    %   soft_cell whose gain we are sweeping
-    %   in_net: net name of system input (used to define gain)
-    %   out_net: net name of system output (used to define gain)
-    %   source_cell: the simulation source whose vid we will step
+    %   soft_cell: SoftCellClass obj whose gain we are sweeping
+    %   in_net [str]: net name of system input (used to define gain)
+    %   out_net [str]: net name of system output (used to define gain)
+    %   source_cell: SoftCellClass obj source whose vid we will step
     %       if source_cell = 0, we will detach the input net of the soft
     %       cell from all other in_nets and add dummy sources at the input
     %       of soft_cell
-    %   vid_start: starting value for differential input voltage sweep
-    %   vid_step: step value for vid sweep
-    %   vid_stop: stopping value for differential input voltage sweep
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   vid_start [num]: starting value for differential input voltage sweep
+    %   vid_step [num]: step value for vid sweep
+    %   vid_stop [num]: stopping value for differential input voltage sweep
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print transient waveform
+    %   data_out [str]: path to file in which OCEAN will print transient waveform
 
 
     %% modifying netlist    

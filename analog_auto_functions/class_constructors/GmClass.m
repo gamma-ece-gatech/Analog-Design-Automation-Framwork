@@ -4,9 +4,9 @@ classdef GmClass < SISOCellClass
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
-    % Additionally defines:
-    %   1) Gm: transconductance
-    %   2) BW: bandwidth of the single-stage cell
+    % Properties:
+    %   Gm [num]: transconductance (S)
+    %   BW [num]: bandwidth/output pole (Hz)
 
     properties
         Gm {mustBeNumeric} = 0
@@ -18,16 +18,12 @@ classdef GmClass < SISOCellClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function Gm = GmClass(unique_name, Gm_min, Av_min, BW_min, expected_CL, differential, path)
+        function Gm = GmClass(unique_name, Gm_min, Av_min, BW_min, expected_CL, path)
             % user may choose minimum (magnitude) specifications
 
             % NOTE: If Av_min is non-zero, BW specifications will be ignored
-            % If Av_min < 0, then we will size for frequency response using
+            % If Av_min = 0, then we will size for frequency response using
             % BW specs. CL = 0 if we anticipate no intentional load.
-
-            if ~differential
-                error("ERROR: Current Gm implementations must be fully differential. No Gm cell generated!\n");
-            end
 
             % DC voltage gain is represented as Gm*Rout.
             Gm@SISOCellClass(unique_name, tf(1), path);
@@ -48,7 +44,7 @@ classdef GmClass < SISOCellClass
                 vol_depends_on_vicm = 0;
             end
             if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Gm cell generated!\n");
+                error("This combination of specifications is not possible to implement in hardware. No Gm cell generated!");
             end
 
             % get tf parameters
@@ -137,7 +133,7 @@ classdef GmClass < SISOCellClass
                 obj.modify_Rout(Rout);
 
                 % update node impedance of connecting cells
-                obj.reload_Rout(obj, Rout);
+                obj.reload_Rout(Rout);
             end
         end
 

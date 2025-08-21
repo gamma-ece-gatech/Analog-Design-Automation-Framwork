@@ -12,23 +12,23 @@ function sum = feedback_route_RC(unique_name, opstring, R1, C1, R2, C2, in, in_n
     % necessary to close the loop. If it does not exist yet, let in = 0.
 
     % Inputs:
-    %   unique_name: a string defining a unique name for the system
-    %   opstring: string or char control variable that determines whether addition
+    %   unique_name [str]: a string defining a unique name for the system
+    %   opstring [str]: string or char control variable that determines whether addition
     %       or substraction is performed between inputs.
     %       "+" = addition; "-" = subtraction
-    %   R1, C1, R2, C2: the specified series resistances/capacitances
+    %   R1, C1, R2, C2 [num]: the specified series resistances/capacitances
     %       between input ports 1 & 2 and the output port
-    %   in: soft cell feeding input
-    %   in_num: relevant output number/port number of the input
-    %   fb: soft cell feeding feedback port
-    %   fb_num: relevant output number/port number of the feedback port
-    %   error: soft cell receiving error signal
-    %   error_num: relevant input number/port number of the error port
-    %   loop_cells: all cells in this feedback loop
-    %   path: Simulink destination path
+    %   in: SoftCellClass obj feeding input
+    %   in_num [int]: relevant output number/port number of the input
+    %   fb: SoftCellClass obj feeding feedback port
+    %   fb_num [int]: relevant output number/port number of the feedback port
+    %   error: SoftCellClass obj receiving error signal
+    %   error_num [int]: relevant input number/port number of the error port
+    %   loop_cells [cell array]: array of all SoftCellClass objects in this feedback loop
+    %   path [str]: Simulink destination path
     %
     % Outputs:
-    %   sum: a soft cell object that stores
+    %   sum: SoftCellClass obj that stores
     %       sum_sys: tf model object representing transfer function
     %       block_path: path/name of the associated Simulink block  
 

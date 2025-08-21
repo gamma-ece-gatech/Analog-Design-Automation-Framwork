@@ -7,13 +7,13 @@ function series_route(in, in_num, out, out_num, path)
     % We also load both sides of the connection with the port impedances.
 
     % Inputs:
-    %   in: soft cell feeding 1st input
-    %   in_num: relevant output number/port number of the first input
-    %   out: soft cell receiving sum output
-    %   out_num: relevant input number/port number of the output
-    %   path: Simulink destination path
+    %   in: SoftCellClass obj feeding 1st input
+    %   in_num [int]: relevant output number/port number of the first input
+    %   out: SoftCellClass obj receiving sum output
+    %   out_num [int]: relevant input number/port number of the output
+    %   path [str]: Simulink destination path
 
-    % No output, but modifies both in & out cells.
+    % Outputs: None. Modifies both "in" and "out" input arguments.
 
     % check that input and output are the same signal type
     if ~matches(in.output_type, out.input_type)

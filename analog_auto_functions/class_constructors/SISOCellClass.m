@@ -1,12 +1,46 @@
 classdef SISOCellClass < SoftCellClass
     % This is a subclass of SoftCellClass that describes a SISO system.
-    % Additionally defines:
-    %   1) input and output signal type
-    %   2) input and output impedance
-    %   3) references to source & destination blocks routed to this block
-    %   4) original Zin/Zout of the block
-    %   5) input & output common-mode levels
-    %   6) output voltage headroom limits
+
+    % Properties:
+    %   input_type [str]: input signal type definition
+    %   output_type [str]: output signal type definition
+    %   Rin [num]: input node resistance (Ohms)
+    %   Rout [num]: output node resistance (Ohms)
+    %   Cin [num]: input node capacitance (F)
+    %   Cout [num]: output node capacitance (F)
+    %   VICM [num]: input common-mode level (V)
+    %   VOCM [num]: output common-mode level (V)
+    %   VOH [num]: max output headroom level (V)
+    %   VOL [num]: min output headroom level (V)
+    %   
+    %   src_blocks [cell array]: cell array of structs that contain
+    %       references to all blocks that feed into this soft cell block
+    %       1. block: SoftCellClass obj feeding signal to this cell 
+    %       2. port [int]: output port number of 'block' that feeds this
+    %           connection
+    %       3. net [str]: name of net connecting this cell and 'block'
+    %       *This cell array only has one entry, because we only have one
+    %       input port.
+    %   dst_blocks [cell array]: cell array of structs that contain
+    %       references to all blocks that this soft cell block feeds into
+    %       1. block: SoftCellClass obj receiving signal from this cell 
+    %       2. port [int]: input port number of 'block' that receives this
+    %           connection
+    %       3. net [str]: name of net connecting this cell and 'block'
+    %       *This cell array only has one entry, because we only have one
+    %       output port.
+    %
+    %   chart [struct]: a struct that stores the sizing charts produced by
+    %       the gmID methodology scripts
+    %
+    %   inherent_Rin [num]: inherent input node resistance (Ohms)
+    %   inherent_Rout [num]: inherent output node resistance (Ohms)
+    %   inherent_Cin [num]: inherent input node capacitance (F)
+    %   inherent_Cout [num]: inherent output node capacitance (F)
+    %
+    %   unload_flag [bool]: if true, means that this soft cell's output
+    %       pole has been unloaded by the succeeding stage, which has
+    %       assumed responsibility of modeling that interstage pole
 
     properties
         input_type string = "none" 
@@ -34,7 +68,7 @@ classdef SISOCellClass < SoftCellClass
         inherent_Cout {mustBeNumeric}
 
         % flag to indictate that the output pole is 'unloaded'
-        unload_flag = 0
+        unload_flag logical = 0
     end
 
     methods (Access = protected)

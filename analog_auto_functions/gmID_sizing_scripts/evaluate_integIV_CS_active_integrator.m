@@ -4,34 +4,32 @@ function [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(K, Av,
     % methodology. 
 
     % Inputs:
-    %   K: integrator constant gain factor
-    %   Av: DC voltage gain of the integrator stage
-    %   p_out: output pole of the stage. beyond this frequency, this stage
-    %       will no longer behave as an integrator
-    %   CL: expected capacitive load of the stage
-    %   PDK: name of PDK used to size this system
+    %   K [num]: integrator constant gain factor
+    %   Av [num]: DC voltage gain of the integrator stage
+    %   p_out [num]: output pole of the stage
+    %   CL [num]: expected capacitive load of the stage
+    %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: struct that contains sizing calculated using gm/ID
-    %       topology: name of hardware topology used to calculate param.
-    %       Cc: Miller capacitance (F)
-    %       Rz: optimal value of Nulling resistor (Ohms)
-    %       W_gm: width of transconductor transistor
-    %       L_gm: length of transconductor transistor
-    %       W_load: width of load transistor
-    %       L_load: length of load transistor
-    %       ID: DC bias current
-    %       Gm: overall transconductance of the stage
-    %       Rin: input resistance of the stage
-    %       Rout: output resistance of the stage
-    %       Cin: input capacitance of the stage
-    %       Cout: output capacitance of the stage
-    %       VICM: input common-mode level
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
-
+    %   sizing_chart [struct]: sizing chart for the active integrator
+    %       topology [str]: name of hardware topology used to calculate param.
+    %       Cc [num]: Miller capacitance
+    %       Rz [num]: optimal value of nulling resistor
+    %       W_gm [num]: width of transconductor transistor
+    %       L_gm [num]: length of transconductor transistor
+    %       W_load [num]: width of load transistor
+    %       L_load [num]: length of load transistor
+    %       ID [num]: DC bias current
+    %       Gm [num]: overall transconductance of the stage
+    %       Rin [num]: input resistance of the stage
+    %       Rout [num]: output resistance of the stage
+    %       Cin [num]: input capacitance of the stage
+    %       Cout [num]: output capacitance of the stage
+    %       VICM [num]: input common-mode level
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
 
     % FIXED SPECIFICATIONS:
     N_type = 0; % choose input type

@@ -10,19 +10,19 @@ function [ocn, new_netlist, data_out] = ocn_plot_node_tran_response(max_step, en
     % unique, however.
 
     % Inputs:
-    %   max_step: max step time
-    %   end_time: duration of transient simulation
-    %   out_node: name of the node to measure the transient response of
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   max_step [num]: max step time
+    %   end_time [num]: duration of transient simulation
+    %   out_node [str]: name of the node to measure the transient response of
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print transient waveform
+    %   data_out [str]: path to file in which OCEAN will print transient waveform
 
 
     %% modifying netlist    

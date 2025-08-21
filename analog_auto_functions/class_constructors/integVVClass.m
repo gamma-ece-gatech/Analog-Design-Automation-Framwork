@@ -6,24 +6,31 @@ classdef integVVClass < SISOCellClass
 
     % This topology has voltage-type input and voltage-type output.
 
-    % Additionally defines:
-    %   1) K: scaling coefficient
-    %   3) Av: voltage gain of op-amp
-    %   4) gm_OTA: transconductance of op-amp's OTA
-    %   4) BW: dominant pole
-    %   5) fnd: non-dominant (output) pole
+    % Properties:
+    %   K [num]: scaling coefficient
+    %   Av [num]: voltage gain of op-amp
+    %   BW [num]: OTA output pole / feedback-loop bandwidth (Hz)
+    %   fnd [num]: op-amp/buffer output pole / feedback-loop non-dominant
+    %       pole (Hz)
+    %   gm_OTA [num]: transconductance of op-amp's OTA (S)
+    %   Cs_intentional [num]: compensation cap value used to stabilize
+    %       feedback loop (F)
+    %   Rs [num]: node resistance of Cs node (Ohms)
+    %   differential [bool]: if true, build this soft cell in a
+    %       differential manner
 
     properties
         K {mustBeNumeric} = 0
         Av {mustBeNumeric} = 1
         BW {mustBeNumeric} = Inf % dominant pole
-        fnd {mustBeNumeric} = Inf % non-dominant pole / op-amp BW
+        fnd {mustBeNumeric} = Inf % non-dominant pole
     end
 
     properties (Hidden = true)
-        gm_OTA {mustBeNumeric} = 0;
+        gm_OTA {mustBeNumeric} = 0
         Cs_intentional {mustBeNumeric} = 0
         Rs {mustBeNumeric} = Inf
+        differential logical = 0
     end
 
     methods    

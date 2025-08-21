@@ -6,12 +6,15 @@ classdef integIVClass < SISOCellClass
 
     % This topology has current-type input and voltage-type output.
 
-    % Additionally defines:
-    %   1) K: scaling coefficient
-    %   2) Gm: overall transconductance
-    %   3) Av: voltage gain
-    %   4) BW: input pole
-    %   5) fnd: non-dominant (output) pole
+    % Properties:
+    %   K [num]: scaling coefficient
+    %   Av [num]: voltage gain of op-amp
+    %   BW [num]: OTA output pole / feedback-loop bandwidth (Hz)
+    %   fnd [num]: op-amp/buffer output pole / feedback-loop non-dominant
+    %       pole (Hz)
+    %   Gm [num]: transconductance (S)
+    %   differential [bool]: if true, build this soft cell in a
+    %       differential manner
 
     properties
         K {mustBeNumeric} = 0
@@ -22,6 +25,7 @@ classdef integIVClass < SISOCellClass
 
     properties (Hidden = true)
         Gm {mustBeNumeric} = 0
+        differential logical = 0
     end
 
     methods    

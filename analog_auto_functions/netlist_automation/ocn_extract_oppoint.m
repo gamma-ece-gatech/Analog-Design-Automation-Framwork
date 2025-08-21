@@ -10,18 +10,21 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
     % on the # of simulations that must be run. The OCEAN script remains
     % unique, however.
 
+    % Currently supports the oppoints "gm" and "gm_buffer".
+
     % Inputs:
-    %   soft_cell: soft cell / subcircuit we want the Gm of
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   oppoint [str]: name of operating point we want to extract
+    %   soft_cell: SoftCellClass obj we want the oppoint of
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print data to
+    %   data_out [str]: path to file in which OCEAN will print data to
 
 
     %% modifying netlist
@@ -161,7 +164,7 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
         fprintf(fid, 'openResults("%s")\n', rawfile);
     end
 
-    % TBF: add more oppoints later
+    %% TBF: add more oppoints later
     if matches(oppoint, "gm")
         % assume that the transconductor is 'M0'
         % for two-stage Av, this will select the gm of the OTA stage

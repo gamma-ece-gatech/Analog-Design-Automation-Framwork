@@ -6,14 +6,15 @@ function netlist_cmfb = netlist_cmfb_gen(netlist, victim, out_net, CMFB_polarity
     % Additionally adds instance IPROBE to CMFB loop for stb analysis.
 
     % Inputs:
-    %   netlist: path to the system netlist that will be modified
-    %   victim: the block CMFB is applied to
-    %   out_net: net at which we sample output voltage to be regulated
-    %   CMFB_polarity: polarity of of CMFB circuit
-    %   path: netlist path
+    %   netlist [str]: path to the system netlist that will be modified
+    %   victim: SoftCellClass obj that CMFB is applied to
+    %   out_net [str]: net at which we sample output voltage to be regulated
+    %   CMFB_polarity [num]: polarity of of CMFB circuit
+    %       1 for positive polarity; -1 for negative polarity
+    %   path [str]: netlist path
 
     % Outputs:
-    %   netlist_cmfb: path to CMFB netlist
+    %   netlist_cmfb [str]: path to CMFB netlist
 
     % NOTE: N-type only for now!!
 

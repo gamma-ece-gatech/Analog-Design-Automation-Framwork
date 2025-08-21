@@ -1,8 +1,9 @@
 classdef SineSource < IVSource
     % This is a subclass of IVSource for sinusoidal sources.
-    % Additionally defines:
-    %   1) input frequency (Hz) 
-    %   2) input signal amplitude 
+
+    % Properties:
+    %   frequency [num]: sinusoidal input frequency (Hz)
+    %   amplitude [num]: input amplitude (V or A)
 
     properties
         frequency {mustBeNumeric}

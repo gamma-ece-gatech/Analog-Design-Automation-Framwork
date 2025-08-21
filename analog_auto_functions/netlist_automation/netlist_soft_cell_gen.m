@@ -7,25 +7,25 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
     % specified top-level netlist.
 
     % Inputs:
-    %   soft_cell: the soft cell of interest
-    %   top_level_netlist: top-level netlist to place subcircuit in
-    %   path: netlist path
+    %   soft_cell: SoftCellClass obj of interest
+    %   top_level_netlist [str]: path of top-level netlist to place subcircuit in
+    %   path [str]: netlist path
 
     % Outputs:
-    %   netlist: returns path to netlist
+    %   netlist [str]: returns path to netlist
 
     if isa(soft_cell, "SineSource")
         % directly add ac source to top-level netlist
         fid_toplvl = fopen(top_level_netlist, 'at+');
         fprintf(fid_toplvl, '// ac source\n');
         if soft_cell.differential
-            fprintf(fid_toplvl, 'p%s (%sp VCM) vsource dc=0 mag=1 phase=0 type=sine ampl=%s/2 freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
-            fprintf(fid_toplvl, 'm%s (%sm VCM) vsource dc=0 phase=0 type=sine ampl=-%s/2 freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
+            fprintf(fid_toplvl, 'p%s (%sp 0) vsource dc=%s mag=1 phase=0 type=sine ampl=%s/2 freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
+            fprintf(fid_toplvl, 'm%s (%sm 0) vsource dc=%s phase=0 type=sine ampl=-%s/2 freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
         else
-            fprintf(fid_toplvl, 's%s (%s VCM) vsource dc=0 mag=1 phase=0 type=sine ampl=%s freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
+            fprintf(fid_toplvl, 's%s (%s 0) vsource dc=%s mag=1 phase=0 type=sine ampl=%s freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
         end
         fprintf(fid_toplvl, '\n');
         fclose(fid_toplvl);
@@ -39,17 +39,17 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         fid_toplvl = fopen(top_level_netlist, 'at+');
         fprintf(fid_toplvl, '// pulse source\n');      
         if soft_cell.differential
-            fprintf(fid_toplvl, 'p%s (%sp VCM) vsource type=pulse dc=0 mag=1 val0=0 val1=%s/2 period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), ...
+            fprintf(fid_toplvl, 'p%s (%sp 0) vsource type=pulse dc=%s mag=1 val0=0 val1=%s/2 period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), ...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
-            fprintf(fid_toplvl, 'm%s (%sm VCM) vsource type=pulse dc=0 val0=0 val1=-%s/2 period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), ...
+            fprintf(fid_toplvl, 'm%s (%sm 0) vsource type=pulse dc=%s val0=0 val1=-%s/2 period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), ...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
         else
-            fprintf(fid_toplvl, 's%s (%s VCM) vsource type=pulse dc=0 mag=1 val0=0 val1=%s period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.amplitude), ...
+            fprintf(fid_toplvl, 's%s (%s 0) vsource type=pulse dc=%s mag=1 val0=0 val1=%s period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), ...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
         end
@@ -421,28 +421,41 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
             % add parameters
             parameters_string = "\tparameters Wg=" + chart.W_gm + " Lg=" + chart.L_gm + ...
                 " Wload=" + chart.W_load + " Lload=" + chart.L_load + " ID1=" + chart.ID + "\n\n";
-
+            
             if soft_cell.differential
                 % instantiate subckt
                 port_string = "(vin1p vin1m vout1p vout1m VDD VSS)";
                 fprintf(fid, 'subckt %s %s\n', soft_cell.unique_name, port_string);
                 fprintf(fid, parameters_string);
+
+                % determine N-type or P-type
+                if soft_cell.Ntype
+                    top = "VDD"; bot = "VSS";
+                    device = nch;
+                else
+                    top = "VSS"; bot = "VDD";
+                    device = pch;
+                end
         
                 % generate netlist
                 fprintf(fid, '\t// common drain buffer netlist\n');
                 if soft_cell.Av > 0 % positive gain
-                    fprintf(fid, '\tM0 (VDD vin1p vout1p vout1p) %s w=Wg l=Lg\n', nch);
-                    fprintf(fid, '\tM1 (VDD vin1m vout1m vout1m) %s w=Wg l=Lg\n', nch);
-                    fprintf(fid, '\tM2 (vout1p vbias VSS VSS) %s w=Wload l=Lload\n', nch);
-                    fprintf(fid, '\tM3 (vout1m vbias VSS VSS) %s w=Wload l=Lload\n', nch);
+                    fprintf(fid, '\tM0 (%s vin1p vout1p vout1p) %s w=Wg l=Lg\n', top, device);
+                    fprintf(fid, '\tM1 (%s vin1m vout1m vout1m) %s w=Wg l=Lg\n', top, device);
+                    fprintf(fid, '\tM2 (vout1p vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
+                    fprintf(fid, '\tM3 (vout1m vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
                 else % negative gain
-                    fprintf(fid, '\tM0 (VDD vin1p vout1m vout1m) %s w=Wg l=Lg\n', nch);
-                    fprintf(fid, '\tM1 (VDD vin1m vout1p vout1p) %s w=Wg l=Lg\n', nch);
-                    fprintf(fid, '\tM2 (vout1m vbias VSS VSS) %s w=Wload l=Lload\n', nch);
-                    fprintf(fid, '\tM3 (vout1p vbias VSS VSS) %s w=Wload l=Lload\n', nch);
+                    fprintf(fid, '\tM0 (%s vin1p vout1m vout1m) %s w=Wg l=Lg\n', top, device);
+                    fprintf(fid, '\tM1 (%s vin1m vout1p vout1p) %s w=Wg l=Lg\n', top, device);
+                    fprintf(fid, '\tM2 (vout1m vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
+                    fprintf(fid, '\tM3 (vout1p vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
                 end
-                fprintf(fid, '\tMbias (vbias vbias VSS VSS) %s w=Wload l=Lload\n', nch);
-                fprintf(fid, '\tIbias (VDD vbias) isource dc=ID1 type=dc\n');
+                fprintf(fid, '\tMbias (vbias vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
+                if soft_cell.Ntype
+                    fprintf(fid, '\tIbias (VDD vbias) isource dc=ID1 type=dc\n');
+                else
+                    fprintf(fid, '\tIbias (vbias VSS) isource dc=ID1 type=dc\n');
+                end
                 % fprintf(fid, '\tIAC (vout1p VSS) isource mag=0 type=sine\n');
                 fprintf(fid, '\n');
             else
@@ -454,13 +467,26 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
                 port_string = "(vin1 vout1 VDD VSS)";
                 fprintf(fid, 'subckt %s %s\n', soft_cell.unique_name, port_string);
                 fprintf(fid, parameters_string);
+
+                % determine N-type or P-type
+                if soft_cell.Ntype
+                    top = "VDD"; bot = "VSS";
+                    device = nch;
+                else
+                    top = "VSS"; bot = "VDD";
+                    device = pch;
+                end
         
                 % generate netlist
                 fprintf(fid, '\t// common drain buffer netlist\n');
-                fprintf(fid, '\tM0 (VDD vin1 vout1 vout1) %s w=Wg l=Lg\n', nch);
-                fprintf(fid, '\tM2 (vout1 vbias VSS VSS) %s w=Wload l=Lload\n', nch);
-                fprintf(fid, '\tMbias (vbias vbias VSS VSS) %s w=Wload l=Lload\n', nch);
-                fprintf(fid, '\tIbias (VDD vbias) isource dc=ID1 type=dc\n');
+                fprintf(fid, '\tM0 (%s vin1 vout1 vout1) %s w=Wg l=Lg\n', top, device);
+                fprintf(fid, '\tM2 (vout1 vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
+                fprintf(fid, '\tMbias (vbias vbias %s %s) %s w=Wload l=Lload\n', bot, bot, device);
+                if soft_cell.Ntype
+                    fprintf(fid, '\tIbias (VDD vbias) isource dc=ID1 type=dc\n');
+                else
+                    fprintf(fid, '\tIbias (vbias VSS) isource dc=ID1 type=dc\n');
+                end
                 fprintf(fid, '\n');
             end
     
@@ -555,21 +581,35 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
                     % fprintf(fid, '\tIAC1 (vsp VSS) isource mag=0 type=sine\n');
                     fprintf(fid, '\n');
                 end
-        
-                fprintf(fid, '\t// second stage netlist (voltage buffer)\n');
-                fprintf(fid, '\tCs1 (vsp VSS) capacitor c=Cs\n');
-                fprintf(fid, '\tCs2 (vsm VSS) capacitor c=Cs\n');
-                if soft_cell.Av > 0 % positive gain
-                    fprintf(fid, '\tB0 (VDD vsp vout1p vout1p) %s w=Wg2 l=Lg2\n', nch);
-                    fprintf(fid, '\tB1 (VDD vsm vout1m vout1m) %s w=Wg2 l=Lg2\n', nch);
-                else % negative gain
-                    fprintf(fid, '\tB0 (VDD vsm vout1p vout1p) %s w=Wg2 l=Lg2\n', nch);
-                    fprintf(fid, '\tB1 (VDD vsp vout1m vout1m) %s w=Wg2 l=Lg2\n', nch);
+
+                % build buffer stage
+                % determine N-type or P-type buffer
+                if soft_cell.Ntype
+                    top = "VDD"; bot = "VSS";
+                    device = nch;
+                else
+                    top = "VSS"; bot = "VDD";
+                    device = pch;
                 end
-                fprintf(fid, '\tB2 (vout1p vbias VSS VSS) %s w=Wload2 l=Lload2\n', nch);
-                fprintf(fid, '\tB3 (vout1m vbias VSS VSS) %s w=Wload2 l=Lload2\n', nch);
-                fprintf(fid, '\tBbias (vbias vbias VSS VSS) %s w=Wload2 l=Lload2\n', nch);
-                fprintf(fid, '\tIbias (VDD vbias) isource dc=ID2 type=dc\n');
+                
+                fprintf(fid, '\t// second stage netlist (voltage buffer)\n');
+                fprintf(fid, '\tCs1 (vsp %s) capacitor c=Cs\n', top);
+                fprintf(fid, '\tCs2 (vsm %s) capacitor c=Cs\n', top);
+                if soft_cell.Av > 0 % positive gain
+                    fprintf(fid, '\tB0 (%s vsp vout1p vout1p) %s w=Wg2 l=Lg2\n', top, device);
+                    fprintf(fid, '\tB1 (%s vsm vout1m vout1m) %s w=Wg2 l=Lg2\n', top, device);
+                else % negative gain
+                    fprintf(fid, '\tB0 (%s vsm vout1p vout1p) %s w=Wg2 l=Lg2\n', top, device);
+                    fprintf(fid, '\tB1 (%s vsp vout1m vout1m) %s w=Wg2 l=Lg2\n', top, device);
+                end
+                fprintf(fid, '\tB2 (vout1p vbias %s %s) %s w=Wload2 l=Lload2\n', bot, bot, device);
+                fprintf(fid, '\tB3 (vout1m vbias %s %s) %s w=Wload2 l=Lload2\n', bot, bot, device);
+                fprintf(fid, '\tBbias (vbias vbias %s %s) %s w=Wload2 l=Lload2\n', bot, bot, device);
+                if soft_cell.Ntype
+                    fprintf(fid, '\tIbias (VDD vbias) isource dc=ID2 type=dc\n');
+                else
+                    fprintf(fid, '\tIbias (vbias VSS) isource dc=ID2 type=dc\n');
+                end
                 fprintf(fid, '\n');
 
             elseif isa(soft_cell, 'MvClass')

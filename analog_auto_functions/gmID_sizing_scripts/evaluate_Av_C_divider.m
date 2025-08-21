@@ -6,24 +6,24 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL)
     % the DC gain produced may seem inaccurate until CL is loaded. 
 
     % Inputs:
-    %   Av: DC voltage gain
-    %   Coptimal: optimal capacitor value for C1
-    %   CL: expected load
+    %   Av [num]: DC voltage gain
+    %   Coptimal [num]: optimal capacitor value for C1
+    %   CL [num]: expected load capacitance
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the OTA with added/modified fields:
-    %       topology: voltage gain cell hardware topology
-    %       Av: voltage gain
-    %       C1: capacitor between Vin & Vout
-    %       C2: capacitor between Vout & AC gnd
-    %       Rin: input resistance of the stage
-    %       Rout: output resistance of the stage
-    %       Cin: input capacitance of the stage
-    %       Cout: output capacitance of the stage
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart of capacitive divider
+    %       topology [str]: voltage gain cell hardware topology
+    %       Av [num]: voltage gain
+    %       C1 [num]: capacitor between Vin & Vout
+    %       C2 [num]: capacitor between Vout & AC gnd
+    %       Rin [num]: input resistance of the stage
+    %       Rout [num]: output resistance of the stage
+    %       Cin [num] input capacitance of the stage
+    %       Cout [num]: output capacitance of the stage
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
     
     % FIXED SPECIFICATIONS:
     Cmin = 100e-15; Cmax = 10e-12;

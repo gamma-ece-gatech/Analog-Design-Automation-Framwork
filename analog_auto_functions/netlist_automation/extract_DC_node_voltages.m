@@ -8,16 +8,15 @@ function [new_netlist, data_out] = extract_DC_node_voltages(netlist, path)
     % on the # of simulations that must be run.
 
     % Inputs:
-    %   soft_cell: soft cell / subcircuit we want the Gm of
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print data to
+    %   data_out [str]: path to file in which OCEAN will print data to
 
     %% modifying netlist
     % search the netlist directory to see if we already have a netlist that

@@ -1,9 +1,11 @@
 classdef IVSink < SinkClass
     % This is a subclass of SinkClass for probes of current or voltage type.
-    % Additionally defines:
-    %   1) input impedance
-    %   2) input common-mode level (if defined)
-    %   3) inherent load capacitance
+
+    % Properties:
+    %   Rin [num]: input node resistance (Ohms)
+    %   Cin [num]: input node capacitance (F)
+    %   VICM [num]: input common-mode level (V)
+    %   CL [num]: inherent loading capacitance (F)
 
     properties
         Rin {mustBeNumeric} = Inf
@@ -23,8 +25,6 @@ classdef IVSink < SinkClass
             add_block('analog_soft_cells/Current-Voltage Probe', block_name);  
             set_param(block_name, 'LinkStatus', 'none');
             set_param(block_name  + "/Probe", 'VariableName', unique_name);
-
-            % can add RL as an input later to define Rin
 
             % set properties
             obj.Rin = Inf;
@@ -56,6 +56,18 @@ classdef IVSink < SinkClass
         end
 
         function modify_Rin(obj, Rin, ~)
+            % if the signal is current type, and Rin is finite, calculate
+            % output voltage
+
+            if matches(obj.input_type, "current") && isfinite(Rin)
+                % modify transfer function
+                obj.tf.Numerator{1} = Rin;
+
+                % modify simulink
+                gain_name = obj.path + "/" + obj.unique_name + "/R";
+                set_param(gain_name, 'Gain', num2str(Rin));
+            end
+
             obj.Rin = Rin;
         end
 

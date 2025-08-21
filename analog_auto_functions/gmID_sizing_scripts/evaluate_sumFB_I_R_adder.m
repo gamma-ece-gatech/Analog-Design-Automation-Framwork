@@ -4,19 +4,19 @@ function [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight)
     % will be eventually used to close a feedback loop.
 
     % Inputs:
-    %   Rweight1: resistance between Iin1/Iin2 and Iout ports
+    %   Rweight1 [num]: resistance between Iin1/Iin2 and Iout ports
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the adder with added/modified fields:
-    %       topology: sum cell hardware topology
-    %       Ai1: current gain Iout/Iin1
-    %       Ai2: current gain Iout/Iin2
-    %       R1: resistor between Iin1 & Iout
-    %       R2: resistor between Iin2 & Iout
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart of the adder with added/modified fields:
+    %       topology [str]: sum cell hardware topology
+    %       Ai1 [num]: current gain Iout/Iin1
+    %       Ai2 [num]: current gain Iout/Iin2
+    %       R1 [num]: resistor between Iin1 & Iout
+    %       R2 [num]: resistor between Iin2 & Iout
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
     
     % FIXED SPECIFICATIONS:
     % VDD = 5; VSS = 0; % V

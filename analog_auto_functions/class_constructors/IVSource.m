@@ -1,8 +1,10 @@
 classdef IVSource < SourceClass
     % This is a subclass of SourceClass for current or voltage sources.
-    % Additionally defines:
-    %   1) output impedance
-    %   2) output common-mode level
+    
+    % Properties:
+    %   Rout [num]: output node resistance (Ohms)
+    %   Cout [num]: output node capacitance (F)
+    %   VOCM [num]: output common-mode level (V)
 
     properties
         Rout {mustBeNumeric} = Inf

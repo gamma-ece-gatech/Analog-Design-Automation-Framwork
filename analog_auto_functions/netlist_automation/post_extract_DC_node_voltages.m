@@ -3,11 +3,11 @@ function node_voltage = post_extract_DC_node_voltages(net_name, spectre_dc)
     % spectre.dc.
 
     % Inputs:
-    %   net_name: name of the net whose DC node voltage we want
-    %   spectre_dc: path to spectre.dc
+    %   net_name [str]: name of the net whose DC node voltage we want
+    %   spectre_dc [str]: path to spectre.dc
 
     % Outputs:
-    %   node_voltage: numerical value of desired DC node voltage
+    %   node_voltage [num]: numerical value of desired DC node voltage
 
     % open textfile and extract strings (should be singular string)
     fid = fopen(spectre_dc, 'r');

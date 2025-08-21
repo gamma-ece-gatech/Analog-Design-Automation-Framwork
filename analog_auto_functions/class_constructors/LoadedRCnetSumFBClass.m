@@ -2,9 +2,9 @@ classdef LoadedRCnetSumFBClass < RCnetSumFBClass
     % This is a subclass of RCnetSumFBClass for the general case where it
     % has an output load RC. This is necessary to create Rauch filters.
 
-    % Additionally defines:
-    %   1) CL: intentional output node capacitance
-    %   2) RL: intentional output node resistance
+    % Properties:
+    %   CL [num]: intentional output node capacitance
+    %   RL [num]: intentional output node resistance
 
     properties
         RL {mustBeNumeric} = Inf

@@ -1,14 +1,25 @@
 classdef SoftCellClass < handle
-    % This base class represents a soft cell that contains:
-    %   1) a tf model object representing a soft cell's frequency response
-    %   2) a unique reference to a Simulink block that represents the soft
-    %   cell's time domain response
-    %   3) if this cell is in a feedback loop(s), stores the name of the
-    %   sumblk that closes that loop. if this cell is nested in multiple
-    %   feedback loops, the first sumblk cell in this cell array is the
-    %   innermost loop, as if in a stack configuration
-    %   4) the PDK used to design this system
-    %   5) system supply voltages
+    % This is the base class for soft cell objects.
+
+    % Properties:
+    %   tf: tf model object representing soft cell's freq. response
+    %   path [str]: path/reference to Simulink block that represents this
+    %       soft cell's transient response
+    %   unique_name [str]: unique name for this soft cell object
+    %   PDK [str]: specifies which PDK this soft cell shall use
+    %   feedback_sumblks [struct]: if this soft cell is part of a feedback
+    %       loop, this struct stores properties about that feedback loop
+    %       used to calculate impedance loading
+    %       1. sumblk [cell array]: cell array of SoftCellClass objects.
+    %           For each FB loop this soft cell is inside, the sumblk
+    %           closing that FB loop is added to this cell array.
+    %       2. loopgain [num array]: array containing loop gain values of
+    %           each FB loop this soft cell is inside
+    %       3. mixing_type [cell array]: cell array of entries that are 
+    %           either "shunt" or "series", to mark if each FB loop this
+    %           cell is inside is of shunt or series mixing type
+    %   VDD [num]: positive supply of the specified PDK
+    %   VSS [num]: negative supply of the specified PDK
 
     properties
         tf % Control Systems Toolbox tf object
@@ -21,7 +32,6 @@ classdef SoftCellClass < handle
         feedback_sumblks = struct('sumblk', {[]}, 'loopgain', [], 'mixing_type', {[]})
         VDD = NaN
         VSS = NaN
-        differential = 0 % marks if cell topology is differential or not
     end
 
     methods    

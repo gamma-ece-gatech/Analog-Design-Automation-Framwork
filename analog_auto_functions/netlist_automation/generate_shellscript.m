@@ -3,20 +3,20 @@ function tcsh = generate_shellscript(filename, netlist_cell, ocn_cell, netlist_p
     % automatically in the terminal. 
 
     % NOTE: If we want to place the shellscript in the same directory as
-    % the netlist & other scripts, then set netlist_path = -1.
+    % the netlist & other scripts, then set netlist_path = "".
 
     % Inputs:
-    %   name: name of shellscript to generate
-    %   netlist_cell: cell containing name or path of spectre netlist(s) 
+    %   name [str]: name of shellscript to generate
+    %   netlist_cell [cell array]: array containing name or path of spectre netlist(s) 
     %       to simulate
-    %   ocn: cell containing name or path of OCEAN script(s) that will 
+    %   ocn [cell array]: array containing name or path of OCEAN script(s) that will 
     %       process spectre sim
-    %   netlist_path: path that netlist & ocn are in; can be specified
+    %   netlist_path [str]: path that netlist & ocn are in; can be specified
     %       relative to 'path'
-    %   path: path to write tcsh script into
+    %   path [str]: path to write tcsh script into
 
     % Outputs:
-    %   tcsh: path of generated shellscript
+    %   tcsh [str]: path of generated shellscript
 
     % % create source.me
     % source = fullfile(path, "source.me");
@@ -24,8 +24,6 @@ function tcsh = generate_shellscript(filename, netlist_cell, ocn_cell, netlist_p
     % fid_source = fopen(source, 'wt+');
     % fprintf(fid_source, 'source /tools/software/cadence/ic/cshrc.latest\n');
     % fclose(fid_source);cat
-
-    clc;
 
     % initalize shellscript
     tcsh = fullfile(path, filename + ".tcsh");
@@ -54,12 +52,15 @@ function tcsh = generate_shellscript(filename, netlist_cell, ocn_cell, netlist_p
 
     % print shellscript
     fprintf(fid, '#!/bin/tcsh\n\n');
+    
     % for some reason, needs ASSURAHOME to run spectre in the command line
     fprintf(fid, 'setenv ASSURAHOME /tools/software/cadence/assura/618/latest\n');
     fprintf(fid, 'source /tools/software/cadence/ic/cshrc.latest\n');
-    if isstring(netlist_path)
+
+    if ~matches(netlist_path, "") % if netlist_path is specified
         fprintf(fid, 'cd %s\n', netlist_path);
     end
+
     fprintf(fid, '\n# run spectre simulation(s)\n');
     for i = 1:1:num_netlist
         fprintf(fid, 'spectre %s\n', netlist(i));

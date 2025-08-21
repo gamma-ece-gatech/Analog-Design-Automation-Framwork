@@ -3,12 +3,12 @@ function [Cin, Cout, Cs] = post_extract_caps(textfile)
     % produced via OCEAN script.
 
     % Inputs:
-    %   textfile: path to .txt file storing capacitance data
+    %   textfile [str]: path to .txt file storing capacitance data
 
     % Outputs:
-    %   Cin: input capacitance
-    %   Cout: output capacitance
-    %   Cs: compensation capacitance (0 if it doesn't exist)
+    %   Cin [num]: input capacitance
+    %   Cout [num]: output capacitance
+    %   Cs [num]: compensation capacitance (0 if it doesn't exist)
 
     % open textfile and extract strings
     fid = fopen(textfile);
