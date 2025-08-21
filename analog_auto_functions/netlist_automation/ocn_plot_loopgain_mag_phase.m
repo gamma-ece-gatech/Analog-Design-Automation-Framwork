@@ -8,19 +8,19 @@ function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_loopgain_ma
     % summation block. 
 
     % Inputs:
-    %   break_block: soft cell at whose output we break the loop
-    %   break_block_num: relevant output port number of break block
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   break_block: SoftCellClass obj at whose output we break the loop
+    %   break_block_num [int]: relevant output port number of break block
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out_mag: path to file in which OCEAN will print magnitude data
-    %   data_out_phase: path to file in which OCEAN will print phase data
+    %   data_out_mag [str]: path to file in which OCEAN will print magnitude data
+    %   data_out_phase [str]: path to file in which OCEAN will print phase data
 
 
     %% modifying netlist    

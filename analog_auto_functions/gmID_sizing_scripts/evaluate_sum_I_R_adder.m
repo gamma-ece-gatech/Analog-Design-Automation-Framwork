@@ -3,20 +3,20 @@ function [possible, sizing_chart] = evaluate_sum_I_R_adder(Rweight)
     % currents Iin1 and Iin2.
 
     % Inputs:
-    %   Rweight: resistance between Iin1/Iin2 and Iout ports
+    %   Rweight [num]: resistance between Iin1/Iin2 and Iout ports
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the adder with added/modified fields:
-    %       topology: sum cell hardware topology
-    %       Ai1: current gain Iout/Iin1
-    %       Ai2: current gain Iout/Iin2
-    %       R1: resistor between Iin1 & Iout
-    %       R2: resistor between Iin2 & Iout
-    %       Cout: output capacitance of the stage
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart of the current summer
+    %       topology [str]: sum cell hardware topology
+    %       Ai1 [num]: current gain Iout/Iin1
+    %       Ai2 [num]: current gain Iout/Iin2
+    %       R1 [num]: resistor between Iin1 & Iout
+    %       R2 [num]: resistor between Iin2 & Iout
+    %       Cout [num]: output capacitance of the stage
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
 
     
     % FIXED SPECIFICATIONS:

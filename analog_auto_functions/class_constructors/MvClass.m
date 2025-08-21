@@ -4,14 +4,20 @@ classdef MvClass < SumFBClass
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
-    % NOTE: Cannot be differential!
+    % NOTE: Always differential-to-single ended form. The first input port
+    % represents the positive side and contains an extra mirror pole and
+    % zero.
 
-    % Additionally defines:
-    %   1) Av: DC voltage gain
-    %   2) fs: bandwidth
-    %   3) fout: output pole
-    %   4) Rs: first-stage output impedance
-    %   5) pm & zmx: mirror pole and zero
+    % Properties:
+    %   Av [num]: DC differential voltage gain
+    %   fs [num]: bandwidth / dominant pole (Hz)
+    %   fout [num]: output / non-dominant pole (Hz)
+    %   pm [num]: mirror pole (Hz)
+    %   zmx [num]: reversal mirror zero (Hz)
+    %   gm_OTA [num]: transconductance of OTA stage (S)
+    %   gm_buffer [num]: transconductance of buffer stage (S)
+    %   Rs [num]: node resistance at first-stage output (Ohms)
+    %   Cs [num]: node capacitance at first-stage output (F)
 
     properties
         Av {mustBeNumeric} = 0
@@ -25,17 +31,13 @@ classdef MvClass < SumFBClass
         gm_OTA {mustBeNumeric} = 0 % gm of OTA stage 
         gm_buffer {mustBeNumeric} = 0
         Rs {mustBeNumeric} = Inf
-        Cs_intentional {mustBeNumeric} = 0 % compensation cap
+        Cs {mustBeNumeric} = 0
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function Mv = MvClass(unique_name, Av_min, GBW_min, Cs, expected_CL, differential, path) 
+        function Mv = MvClass(unique_name, gm_OTA, Av_min, GBW_min, Cs, expected_CL, NP, path) 
             % user may choose minimum (magnitude) specifications
-
-            if differential
-                error("ERROR: Current implementations of Mv must be single-ended! No Mv cell generated!\n");
-            end
 
             % create sumblk expression
             in1_route = unique_name + "_in1";
@@ -50,13 +52,16 @@ classdef MvClass < SumFBClass
             % gain cannot be less than 1!
             % no point in inverting gain --> just flip input terminals
             if (Av_min <= 1)
-                error("Gain of a gained voltage subtractor must be positive and greater than 1. No Mv cell generated!\n");
+                error("Gain of a gained voltage subtractor must be positive and greater than 1. No Mv cell generated!");
+            end
+            if (gm_OTA < 0)
+                error("Gm of the OTA should be positive. No Mv cell generated!");
             end
             
             % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(abs(Av_min), GBW_min, Cs, expected_CL, Mv.PDK);
+            [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(abs(gm_OTA), abs(Av_min), GBW_min, Cs, expected_CL, NP, Mv.PDK);
             if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Mv cell generated!\n");
+                error("This combination of specifications is not possible to implement in hardware. No Mv cell generated!");
             end
 
             % get transfer function parameters
@@ -68,12 +73,19 @@ classdef MvClass < SumFBClass
             pm = sizing_chart.pm;
             zmx = sizing_chart.zmx;
 
-            % DEFINE TRANSFER FUNCTION
-            Rs = sizing_chart.Rs;
-            s_BW = 1/Rs/sizing_chart.Cs;
+            % calculate poles & zeros
+            Rs = sizing_chart.OTA_Rout;
+            Cs = sizing_chart.OTA_Cout;
+            s_BW = 1/Rs/Cs;
             BW = s_BW/2/pi;
             s_pm = pm*2*pi; s_zmx = zmx*2*pi;
-            Mv.tf = Mv.tf * tf(gain.*[1/(s_zmx) 1], [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1]);
+
+            % DEFINE TRANSFER FUNCTION
+            % only the first input side has the mirror pz pair!
+            Mv.tf.Numerator{1} = gain.*[1/s_zmx 1];
+            Mv.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+            Mv.tf.Numerator{2} = -gain;
+            Mv.tf.Denominator{2} = [1/s_BW 1];
         
             % name tf model input and output uniquely
             Mv.tf.InputName{1} = char(in1_route);
@@ -97,7 +109,7 @@ classdef MvClass < SumFBClass
             Mv.chart.topology = "differential to single-ended " + Mv.chart.topology;
         
             % modify properties
-            Mv.input_type =  "voltage";
+            Mv.input_type = "voltage";
             Mv.output_type = "voltage";
 
             Mv.Rin = [rin, rin];
@@ -115,7 +127,7 @@ classdef MvClass < SumFBClass
             Mv.gm_OTA = sizing_chart.Gm;
             Mv.fs = BW;
             Mv.Rs = Rs;
-            Mv.Cs_intentional = Cs;
+            Mv.Cs = Cs;
             Mv.pm = pm;
             Mv.zmx = zmx;
 
@@ -126,8 +138,8 @@ classdef MvClass < SumFBClass
 
         %% BACK-ANNOTATION
         function backannotate_gm_OTA(obj, Gm)
-            if Gm*obj.gm_OTA < 0
-                error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
+            if (Gm < 0)
+                error('ERROR: OTA Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
             end
 
             % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
@@ -138,7 +150,7 @@ classdef MvClass < SumFBClass
             % update tf model
             s_zmx = obj.zmx*2*pi;
             obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            obj.tf.Numerator{2} = -new_Av.*[1/s_zmx 1];
+            obj.tf.Numerator{2} = -new_Av;
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
@@ -152,7 +164,7 @@ classdef MvClass < SumFBClass
         function backannotate_gm_buffer(obj, gm_buffer)
             % modify Gm post-simulation
             if (gm_buffer < 0)
-                error('ERROR: Buffer Gm is of the wrong polarity for cell %s! No back-annotation performed.\n', obj.unique_name);
+                error('ERROR: Buffer Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
             end
 
             % NOTE: this function modifies the effects of changes in
@@ -166,7 +178,7 @@ classdef MvClass < SumFBClass
             % update tf model
             s_zmx = obj.zmx*2*pi;
             obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            obj.tf.Numerator{2} = -new_Av.*[1/s_zmx 1];
+            obj.tf.Numerator{2} = -new_Av;
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
@@ -216,14 +228,14 @@ classdef MvClass < SumFBClass
             % update tf model
             s_zmx = obj.zmx*2*pi; s_pm = obj.pm*2*pi;
             obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            obj.tf.Numerator{2} = -new_Av.*[1/s_zmx 1];
+            obj.tf.Numerator{2} = -new_Av;
             if obj.fout == Inf
                 obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                obj.tf.Denominator{2} = [1/s_BW 1];
             else
                 s_out = obj.fout*2*pi;
                 obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                obj.tf.Denominator{2} = [1/(s_BW*s_out) + (1/s_BW + 1/s_out) 1];
             end
 
             % update simulink model
@@ -356,7 +368,7 @@ classdef MvClass < SumFBClass
                 s_BW = obj.fs*2*pi;
                 s_pm = obj.pm*2*pi;
                 obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                obj.tf.Denominator{2} = [1/s_BW 1];
 
                 % remove loading pole from Simulink model
                 block_name = obj.path + "/" + obj.unique_name;
@@ -397,7 +409,7 @@ classdef MvClass < SumFBClass
                     % update tf function
                     s_BW = obj.fs*2*pi; s_pm = obj.pm*2*pi;
                     obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
 
                     % modify property
                     obj.fout = new_fout;
@@ -432,7 +444,7 @@ classdef MvClass < SumFBClass
                 % update tf function
                 s_BW = obj.fs*2*pi; s_pm = obj.pm*2*pi;
                 obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
                 
                 % update simulink parameter
                 block_name = obj.path + "/" + obj.unique_name;
@@ -447,7 +459,6 @@ classdef MvClass < SumFBClass
         end
 
         function modify_Cs(obj, Cs)
-
             % update BW if it exists
             if obj.fs ~= Inf
                 % calculate new BW
@@ -459,10 +470,10 @@ classdef MvClass < SumFBClass
                 if obj.fout ~= Inf
                     s_out = obj.fout*2*pi;
                     obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
                 else
                     obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
                 end
 
                 % update simulink model

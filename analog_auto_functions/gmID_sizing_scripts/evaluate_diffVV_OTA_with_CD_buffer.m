@@ -8,39 +8,39 @@ function [possible, sizing_chart] = evaluate_diffVV_OTA_with_CD_buffer(K, C_idea
     % specification). R is calculated from the differentiator constant C.
 
     % Inputs:
-    %   K: differentiator constant gain factor
-    %   C_ideal: desired C for RC network
-    %   Av: desired DC voltage gain of the internal op-amp
-    %   GBW: desired gain-bandwidth product of the internal op-amp
-    %   Cs: internal stabilization capacitor value
-    %   CL: expected capacitive load of op-amp
-    %   PDK: name of PDK used to size this system
+    %   K [num]: differentiator constant gain factor
+    %   C_ideal [num]: desired C for RC network
+    %   Av [num]: desired DC voltage gain of the internal op-amp
+    %   GBW [num]: desired gain-bandwidth product of the internal op-amp
+    %   Cs [num]: internal stabilization capacitor value
+    %   CL [num]: expected capacitive load of op-amp
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the OTA with added/modified fields:
-    %       topology: integrator cell hardware topology
-    %       Av: voltage gain
-    %       R: inverting op-amp RC network R value
-    %       C: inverting op-amp RC network C value
-    %       gm_buffer: transconductance of transconductor transistor
-    %       buffer_gain: buffer voltage gain
-    %       OTA_gain: OTA voltage gain
-    %       Rs: R value of dominant pole
-    %       Cs: (loaded) value of internal stabilization capacitance
-    %       buffer_W_gm: width of transconductor transistor
-    %       buffer_L_gm: length of transconductor transistor
-    %       buffer_W_load: width of load transistor
-    %       buffer_L_load: length of load transistor
-    %       ID2: DC bias current for buffer stage
-    %       Rout: output resistance of the stage
-    %       Cout: output capacitance of the stage
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
-    %       VOH_OTA: VOH of the OTA stage
-    %       VOL_OTA: VOL of the OTA stage
-    %       VOCM: single-ended output common-mode level
+    %   sizing_chart [struct]: sizing chart of the OTA with added/modified fields:
+    %       topology [str]: integrator cell hardware topology
+    %       Av [num]: voltage gain
+    %       R [num]: inverting op-amp RC network R value
+    %       C [num]: inverting op-amp RC network C value
+    %       gm_buffer [num]: transconductance of transconductor transistor
+    %       buffer_gain [num]: buffer voltage gain
+    %       OTA_gain [num]: OTA voltage gain
+    %       Rs [num]: R value of dominant pole
+    %       Cs [num]: (loaded) value of internal stabilization capacitance
+    %       buffer_W_gm [num]: width of transconductor transistor
+    %       buffer_L_gm [num]: length of transconductor transistor
+    %       buffer_W_load [num]: width of load transistor
+    %       buffer_L_load [num]: length of load transistor
+    %       ID2 [num]: DC bias current for buffer stage
+    %       Rout [num]: output resistance of the stage
+    %       Cout [num]: output capacitance of the stage
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
+    %       VOH_OTA [num]: VOH of the OTA stage
+    %       VOL_OTA [num]: VOL of the OTA stage
+    %       VOCM [num]: single-ended output common-mode level
     
     % FIXED SPECIFICATIONS:
     N_type = 1; % choose input type

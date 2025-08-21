@@ -34,34 +34,35 @@ ddxProcessArgument - screen - Found Valid ``@Monitor'' = 1 arg
 (==) Setting XLOCALEDIR path to XLOCALEDIR=C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\locale
 (==) Logfile set to "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\XWin.0.log"
 (==) Setting XKB path to C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\xkb
-[306794.656] winUpdateDpi - primary monitor native DPI x 96 y 96
-[306794.718] winDetectSupportedEngines - RemoteSession: no
-[306794.875] winDetectSupportedEngines - DirectDraw4 installed, allowing ShadowDDNL
-[306794.921] winDetectSupportedEngines - Returning, supported engines 00000005
-[306794.921] winSetEngine - Multi Window or Rootless => ShadowGDI
-[306794.921] winScreenInit - Using Windows display depth of 32 bits per pixel
-[306795.031] winAllocateFBShadowGDI - Creating DIB with width: 5760 height: 1080 depth: 32
-[306795.031] winFinishScreenInitFB - Masks: 00ff0000 0000ff00 000000ff
-[306795.031] winInitVisualsShadowGDI - Masks 00ff0000 0000ff00 000000ff BPRGB 8 d 24 bpp 32
-[306795.109] (II) IGLX: Loaded and initialized swrast
-[306795.109] (II) GLX: Initialized DRISWRAST GL provider for screen 0
-[306795.218] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124" file successfully created.
-[306795.218] (II) [XKB]  Launching xkbcomp.exe with the following command:
-[306795.218] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\bin\xkbcomp_w32.exe" -w 1 "-RC:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\xkb" -xkm "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\server-0.xkm"
-[306795.218] (II) [XKB]  LaunchXkbComp(II) :  succeeded
-[306795.453] (II) [XKB]  Successfully created keyboard mapping file "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a21124"
-[306795.453] winPointerWarpCursor - Discarding first warp: 2880 540
-[306795.453] (--) 16 mouse buttons found
-[306795.453] (--) Setting autorepeat to delay=500, rate=31
-[306795.468] (--) Windows keyboard layout: "00000409" (00000409) "US", type 7
-[306795.468] (--) Found matching XKB configuration "English (USA)"
-[306795.468] (--) Model = "pc105" Layout = "us" Variant = "none" Options = "none"
-[306795.468] Rules = "base" Model = "pc105" Layout = "us" Variant = "none" Options = "none"
-[306795.468] winInitMultiWindowWM - DISPLAY=127.0.0.1:0.0
-[306795.468] winMultiWindowXMsgProc - DISPLAY=127.0.0.1:0.0
-[306795.468] winMultiWindowXMsgProc - xcb_connect() returned and successfully opened the display.
-[306795.468] winProcEstablishConnection - winInitClipboard returned.
-[306795.468] winClipboardThreadProc - DISPLAY=127.0.0.1:0.0
-[306795.468] winInitMultiWindowWM - xcb_connect () returned and successfully opened the display.
-[306795.468] winClipboardProc - xcb_connect () returned and successfully opened the display.
-[306795.468] Using Composite redirection
+[276517.093] winUpdateDpi - primary monitor native DPI x 96 y 96
+[276517.125] winDetectSupportedEngines - RemoteSession: no
+[276517.218] winDetectSupportedEngines - DirectDraw4 installed, allowing ShadowDDNL
+[276517.234] winDetectSupportedEngines - Returning, supported engines 00000005
+[276517.234] winSetEngine - Multi Window or Rootless => ShadowGDI
+[276517.234] winScreenInit - Using Windows display depth of 32 bits per pixel
+[276517.250] winAllocateFBShadowGDI - Creating DIB with width: 5760 height: 1080 depth: 32
+[276517.250] winFinishScreenInitFB - Masks: 00ff0000 0000ff00 000000ff
+[276517.250] winInitVisualsShadowGDI - Masks 00ff0000 0000ff00 000000ff BPRGB 8 d 24 bpp 32
+[276517.312] (II) IGLX: Loaded and initialized swrast
+[276517.312] (II) GLX: Initialized DRISWRAST GL provider for screen 0
+[276517.421] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a05200" file successfully created.
+[276517.421] (II) [XKB]  Launching xkbcomp.exe with the following command:
+[276517.421] (II) [XKB]  "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\bin\xkbcomp_w32.exe" -w 1 "-RC:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\usr\share\X11\xkb" -xkm "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a05200" -em1 "The XKEYBOARD keymap compiler (xkbcomp) reports:" -emp "> " -eml "Errors from xkbcomp are not fatal to the X server" "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\server-0.xkm"
+[276517.421] (II) [XKB]  LaunchXkbComp(II) :  succeeded
+[276517.656] (II) [XKB]  Successfully created keyboard mapping file "C:\Users\andre\OneDrive\DOCUME~1\MATLAB\analog_automation_project\local_xterm\slash\andre_diannao\var\log\xwin\xkb_a05200"
+[276517.656] winPointerWarpCursor - Discarding first warp: 2880 540
+[276517.656] (--) 16 mouse buttons found
+[276517.656] (--) Setting autorepeat to delay=500, rate=31
+[276517.656] (--) Windows keyboard layout: "00000409" (00000409) "US", type 7
+[276517.656] (--) Found matching XKB configuration "English (USA)"
+[276517.656] (--) Model = "pc105" Layout = "us" Variant = "none" Options = "none"
+[276517.656] Rules = "base" Model = "pc105" Layout = "us" Variant = "none" Options = "none"
+[276517.656] winInitMultiWindowWM - DISPLAY=127.0.0.1:0.0
+[276517.656] winMultiWindowXMsgProc - DISPLAY=127.0.0.1:0.0
+[276517.656] winInitMultiWindowWM - xcb_connect () returned and successfully opened the display.
+[276517.656] winProcEstablishConnection - winInitClipboard returned.
+[276517.656] winClipboardThreadProc - DISPLAY=127.0.0.1:0.0
+[276517.656] winMultiWindowXMsgProc - xcb_connect() returned and successfully opened the display.
+[276517.656] winClipboardProc - xcb_connect () returned and successfully opened the display.
+[276517.671] Using Composite redirection
+[276522.625] winWindowProc - WM_EXITSIZEMOVE

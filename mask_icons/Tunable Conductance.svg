@@ -1,17 +1,9 @@
 <?xml-stylesheet href="defaultstyles.css" type="text/css"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg_3" width="360" height="330" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock">
-	<defs>
-		<style>
-			.font-size-extra-large {
-				font-size:144px;}
-					</style>
-	</defs>
 	<g id="layer_5" title="layer_0">
-		<line id="line_11" class="line" style="stroke-width: 7;stroke-linecap: round;" x1="84.95" y1="254.44" x2="262.97" y2="54.97"/>
-		<line id="line_16" class="line" style="stroke-width: 7;stroke-linecap:round;" x1="262.97" y1="54.97" x2="221.7" y2="66.97"/>
-		<line id="line_17" class="line" style="stroke-width: 7;stroke-linecap:round;" x1="256.4" y1="94.22" x2="262.97" y2="54.97"/>
-		<text id="text_6" class="text font-size-extra-large" x="123.99" y="84.6">
-			<tspan dx="0" dy="130.4" x="123.99">G</tspan>
-		</text>
+		<line id="line_11" class="line" style="stroke-width: 7;stroke-linecap: round;" transform="matrix(0.9816271835,0.1908089953,-0.1908089953,0.9816271835,34.7472364427,-31.1738454542)" x1="100.68" y1="255.42" x2="257.82" y2="74.27"/>
+		<line id="line_16" class="line" style="stroke-width: 7;stroke-linecap:round;" transform="matrix(0.9816271835,0.1908089953,-0.1908089953,0.9816271835,22.3569738958,-46.4260569097)" x1="272.89" y1="86.88" x2="231.62" y2="98.88"/>
+		<line id="line_17" class="line" style="stroke-width: 7;stroke-linecap:round;" transform="matrix(0.9816271835,0.1908089953,-0.1908089953,0.9816271835,25.8057425817,-48.8728787756)" x1="263.4" y1="129.19" x2="269.97" y2="89.94"/>
+		<path id="Resistor" class="path" style="stroke-opacity: 1;stroke-width: 5;" transform="matrix(0,1,-1,0,345.0111236572,-14.9913787842)" d=" M 48.501369049034565,165.0111511546859 L 74.80136904903458,165.0111511546859 L 87.95136904903455,133.43829043691244 L 114.2513690490346,196.58401187245937 L 140.55136904903455,133.43829043691244 L 166.85136904903453,196.58401187245937 L 193.1513690490345,133.43829043691244 L 219.45136904903458,196.58401187245937 L 245.7513690490346,133.43829043691244 L 272.05136904903463,196.58401187245937 L 285.2013690490346,165.0111511546859 L 311.5013690490346,165.0111511546859"/>
 	</g>
 </svg>

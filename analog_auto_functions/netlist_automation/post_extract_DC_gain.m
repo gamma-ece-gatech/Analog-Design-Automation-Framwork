@@ -3,11 +3,10 @@ function gain_DC = post_extract_DC_gain(textfile_mag)
     % OCEAN script. 
 
     % Inputs:
-    %   textfile_gain: path to .txt file storing magnitude information
+    %   textfile_gain [str]: path to .txt file storing magnitude information
 
     % Outputs:
-    %   gain_DC: DC gain in linear scale
-
+    %   gain_DC [num]: DC gain in linear scale
 
     % open textfile and extract strings
     fid_mag = fopen(textfile_mag);

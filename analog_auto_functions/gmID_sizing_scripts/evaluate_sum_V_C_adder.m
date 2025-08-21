@@ -3,21 +3,21 @@ function [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Cop
     % voltages Vin1 and Vin2.
 
     % Inputs:
-    %   weight1: relative weight of Vin1 w.r.t. Vin2
-    %   weight2: relative weight of Vin2 w.r.t. Vin1
-    %   Coptimal: optimal value for C1
+    %   weight1 [num]: relative weight of Vin1 w.r.t. Vin2
+    %   weight2 [num]: relative weight of Vin2 w.r.t. Vin1
+    %   Coptimal [num]: optimal value for C1
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the adder with added/modified fields:
-    %       topology: sum cell hardware topology
-    %       Av1: Vout/Vin1
-    %       Av2: Vout/Vin2
-    %       C1: capacitor between Vin1 & Vout
-    %       C2: capacitor between Vin2 & Vout
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart for the voltage summer
+    %       topology [str]: sum cell hardware topology
+    %       Av1 [num]: Vout/Vin1
+    %       Av2 [num]: Vout/Vin2
+    %       C1 [num]: capacitor between Vin1 & Vout
+    %       C2 [num]: capacitor between Vin2 & Vout
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
 
     
     % FIXED SPECIFICATIONS:

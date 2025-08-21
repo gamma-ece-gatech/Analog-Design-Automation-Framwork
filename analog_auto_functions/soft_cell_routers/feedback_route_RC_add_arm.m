@@ -6,14 +6,16 @@ function feedback_route_RC_add_arm(sum, operation, R3, C3, in, in_num, loop_cell
     % NOTE: operation will be the same as the original sum operation!
 
     % Inputs:
-    %   sum: the sumblk cell that we are adding an additional input to
-    %   operation: whether this arm's signal is added or subtracted from
+    %   sum: the sumblk SoftCellClass obj that we are adding an additional input to
+    %   operation [str]: whether this arm's signal is added or subtracted from
     %       the 1st sum input; indicated with "+" or "-"
-    %   R3: the series resistance between the input port & output port
-    %   C3: the series capacitance between the input port & output port
-    %   in: soft cell feeding new input
-    %   in_num: relevant output number/port number of the new input
-    %   loop_cells: all cells in this feedback loop
+    %   R3 [num]: the series resistance between the input port & output port
+    %   C3 [num]: the series capacitance between the input port & output port
+    %   in: SoftCellClass obj feeding new input
+    %   in_num [int]: relevant output number/port number of the new input
+    %   loop_cells [cell array]: array of all SoftCellClass objects in this feedback loop
+
+    % Outputs: No outputs. Modifies input arg "sum". 
    
 
     % operation can only be "+" or "-"

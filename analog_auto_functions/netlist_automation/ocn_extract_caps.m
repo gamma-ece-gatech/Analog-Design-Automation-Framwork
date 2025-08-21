@@ -9,15 +9,15 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
     % of capacitance at the + input.
 
     % Inputs:
-    %   soft_cell: soft cell in top level netlist to find caps of
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   soft_cell: SoftCellClass obj in top level netlist to find caps of
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
-    %   data_out: path to file in which OCEAN will print data to
+    %   data_out [str]: path to file in which OCEAN will print data to
 
 
     %% modifying netlist

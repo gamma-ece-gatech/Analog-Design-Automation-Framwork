@@ -7,25 +7,25 @@ function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, i
     % sumblk_route() in order to finish routing the tf models.
 
     % Inputs:
-    %   unique_name: a string defining a unique name for the system
-    %   opstring: string or char control variable that determines whether addition
+    %   unique_name [str]: a string defining a unique name for the system
+    %   opstring [str]: string or char control variable that determines whether addition
     %       or substraction is performed between inputs.
     %       "+" = addition; "-" = subtraction
-    %   weight1: relative weight of input w.r.t. feedback signal
-    %   weight2: relative weight of feedback signal w.r.t. input
-    %   in: soft cell feeding input
-    %   in_num: relevant output number/port number of the input
-    %   fb: soft cell feeding feedback port
-    %   fb_num: relevant output number/port number of the feedback port
-    %   error: soft cell receiving error signal
-    %   error_num: relevant input number/port number of the error port
-    %   out: soft cell receiving sum output
-    %   out_num: relevant input number/port number of the output
-    %   loop_cells: all cells in this feedback loop
-    %   path: Simulink destination path
+    %   weight1 [num]: relative weight of input w.r.t. feedback signal
+    %   weight2 [num]: relative weight of feedback signal w.r.t. input
+    %   in: SoftCellClass obj feeding input
+    %   in_num [int]: relevant output number/port number of the input
+    %   fb: SoftCellClass obj feeding feedback port
+    %   fb_num [int]: relevant output number/port number of the feedback port
+    %   error: SoftCellClass obj receiving error signal
+    %   error_num [int]: relevant input number/port number of the error port
+    %   out: SoftCellClass obj receiving sum output
+    %   out_num [int]: relevant input number/port number of the output
+    %   loop_cells [cell array]: array of all SoftCellClass objects in this feedback loop
+    %   path [str]: Simulink destination path
     %
     % Outputs:
-    %   sum: a soft cell object that stores
+    %   sum: SoftCellClass obj that stores
     %       sum_sys: tf model object representing transfer function
     %       block_path: path/name of the associated Simulink block  
 

@@ -4,15 +4,15 @@ function cap = post_extract_captabs(net, soft_cell, textfile)
     % cell / subcircuit name.
 
     % Inputs:
-    %   net: name of the net at which we wish to extract the node capacitance
-    %   soft_cell: name of soft cell/subcircuit containing the net
+    %   net [str]: name of the net at which we wish to extract the node capacitance
+    %   soft_cell [str]: name of soft cell/subcircuit containing the net
     %       *if net is at the top-level, set soft_cell = "none"
-    %   textfile: path to .txt file storing output impedance data
+    %   textfile [str]: path to .txt file storing output impedance data
 
     % Outputs:
-    %   Cin: input capacitance
-    %   Cout: output capacitance
-    %   Cs: compensation capacitance (0 if it doesn't exist)
+    %   Cin [num]: input capacitance
+    %   Cout [num]: output capacitance
+    %   Cs [num]: compensation capacitance (0 if it doesn't exist)
 
     % open textfile and extract data
     fid = fopen(textfile);

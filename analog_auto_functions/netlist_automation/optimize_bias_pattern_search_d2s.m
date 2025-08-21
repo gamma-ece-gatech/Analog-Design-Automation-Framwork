@@ -1,4 +1,4 @@
-function [tcsh, spectre, ocn] = optimize_bias_pattern_search_2(init_VCASN, init_VCASP, wingspan, wingstep, soft_cell, inp_net, inm_net, out_net, soft_cell_netlist, top_level_netlist, path)
+function [tcsh, spectre, ocn] = optimize_bias_pattern_search_d2s(init_VCASN, init_VCASP, wingspan, wingstep, soft_cell, inp_net, inm_net, out_net, soft_cell_netlist, top_level_netlist, path)
     % Finds the optimal DC bias point of the given soft cell through 
     % guessing and iteration. We will generate a shellscript that will
     % iterate the soft_cell_netlist's bias & resimulate the top-level 
@@ -17,25 +17,25 @@ function [tcsh, spectre, ocn] = optimize_bias_pattern_search_2(init_VCASN, init_
     % wingspan if the search position remains stagnant for multiple steps.
 
     % Inputs:
-    %   init_VCASN: initial guess for VCASN
-    %   init_VCASP: initial guess for VCASP
-    %   wingspan: initial wingspan of pattern search
-    %   wingstep: amount to decrement wingspan by per unsuccessful
+    %   init_VCASN [num]: initial guess for VCASN
+    %   init_VCASP [num]: initial guess for VCASP
+    %   wingspan [num]: initial wingspan of pattern search
+    %   wingstep [num]: amount to decrement wingspan by per unsuccessful
     %       iteration
-    %   soft_cell: soft cell object whose bias we wish to optimize
-    %   inp_net: net name of + system input (used to define gain)
-    %   inm_net: net name of - system input (used to define gain)
-    %   out_net: net name of system output (used to define gain)
-    %   soft_cell_netlist: path to the netlist of the soft cell whose bias
+    %   soft_cell: SoftCellClass obj whose bias we wish to optimize
+    %   inp_net [str]: net name of + system input (used to define gain)
+    %   inm_net [str]: net name of - system input (used to define gain)
+    %   out_net [str]: net name of system output (used to define gain)
+    %   soft_cell_netlist [str]: path to the netlist of the soft cell whose bias
     %       we wish to optimize
-    %   top_level_netlist: path to top-level netlist that contains the soft
+    %   top_level_netlist [str]: path to top-level netlist that contains the soft
     %       cell. we will optimize for this system's overall DC gain
-    %   path: path to write new scripts into
+    %   path [str]: path to write new scripts into
 
     % Outputs:
-    %   tcsh: path of generated shellscript
-    %   spectre: path of generated spectre netlist used in optimization sims
-    %   ocn: path of generated OCEAN script used to process optimization sims
+    %   tcsh [str]: path of generated shellscript
+    %   spectre [str]: path of generated spectre netlist used in optimization sims
+    %   ocn [str]: path of generated OCEAN script used to process optimization sims
 
     % initalize file names
     sim_name = sprintf('optimize_%s_bias', soft_cell.unique_name);

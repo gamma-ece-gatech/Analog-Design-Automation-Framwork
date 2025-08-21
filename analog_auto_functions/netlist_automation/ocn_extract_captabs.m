@@ -5,15 +5,14 @@ function [ocn, new_netlist, data_out] = ocn_extract_captabs(netlist, path)
     % post-simulation.
 
     % Inputs:
-    %   netlist: path of the top-level netlist to run captabs dc sim on
-    %   path: netlist path
+    %   netlist [str]: path of the top-level netlist to run captabs dc sim on
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
-    %   data_out: path to file in which OCEAN will print data to
-
+    %   data_out [str]: path to file in which OCEAN will print data to
 
     %% modifying netlist
     % search the netlist directory to see if we already have a netlist that

@@ -1,4 +1,4 @@
-function p = post_extract_gain_vid_curve(n, textfile)
+function p = post_extract_gain_vid_curve(n, textfile, plot)
     % Extract the DC gain vs. vid curve from simulation data produced via
     % OCEAN script, using the form 1/(x^n). Plots the simulated and fitted
     % gain curves, and returns the polyfit coefficients.
@@ -7,12 +7,13 @@ function p = post_extract_gain_vid_curve(n, textfile)
     % reconstruct the fitted curve, use 1./(polyval(p, vid)).
 
     % Inputs:
-    %   n: the order of the polynomial curve fit
-    %   textfile: path to .txt file storing waveform information
+    %   n [int]: the order of the polynomial curve fit
+    %   textfile [str]: path to .txt file storing waveform information
+    %   plot [bool]: if true, then also produce MATLAB plot for the
+    %       transient response waveform
 
     % Outputs:
-    %   p: coefficients of the polynomial fit for the curve 1/gain
-
+    %   p [num array]: coefficients of the polynomial fit for the curve 1/gain
 
     % reading OCEAN data file:
     % open textfile and extract strings
@@ -48,15 +49,16 @@ function p = post_extract_gain_vid_curve(n, textfile)
     % p = polyfit([vid(1) vid(end)], [gain(1) gain(end)], 1);
     % gain_fit = p(1).*vid + p(2);
     
-    % plot gain vs. vid curve
-    figure()
-    title("DC Gain vs. vid Curve")
-    hold on
-    plot(vid, gain);
-    plot(vid, gain_fit);
-    legend('Simulation', sprintf('Order %d Polyfit', n));
-    ylabel("DC Gain");
-    xlabel("Differential Input Voltage (V)");
-    hold off
-
+    if plot
+        % plot gain vs. vid curve
+        figure()
+        title("DC Gain vs. vid Curve")
+        hold on
+        plot(vid, gain);
+        plot(vid, gain_fit);
+        legend('Simulation', sprintf('Order %d Polyfit', n));
+        ylabel("DC Gain");
+        xlabel("Differential Input Voltage (V)");
+        hold off
+    end
 end

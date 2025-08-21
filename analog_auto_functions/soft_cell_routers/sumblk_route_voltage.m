@@ -11,22 +11,22 @@ function sum = sumblk_route_voltage(unique_name, opstring, in1, in1_num, weight1
     % sumblk_route() in order to finish routing the tf models.
 
     % Inputs:
-    %   unique_name: a string defining a unique name for the system
-    %   opstring: string or char control variable that determines whether addition
+    %   unique_name [str]: a string defining a unique name for the system
+    %   opstring [str]: string or char control variable that determines whether addition
     %       or substraction is performed between inputs.
     %       "+" = addition; "-" = subtraction
-    %   in1: soft cell feeding 1st input
-    %   in1_num: relevant output number/port number of the first input
-    %   weight1: relative weight of input 1 w.r.t. input 2
-    %   in2: soft cell feeding 2nd input
-    %   in2_num: relevant output number/port number of the second input
-    %   weight2: relative weight of input 2 w.r.t. input 1
-    %   out: soft cell receiving sum output
-    %   out_num: relevant input number/port number of the output
-    %   path: Simulink destination path
+    %   in1: SoftCellClass obj feeding 1st input
+    %   in1_num [int]: relevant output number/port number of the first input
+    %   weight1 [num]: relative weight of input 1 w.r.t. input 2
+    %   in2: SoftCellClass obj feeding 2nd input
+    %   in2_num [int]: relevant output number/port number of the second input
+    %   weight2 [num]: relative weight of input 2 w.r.t. input 1
+    %   out: SoftCellClass obj receiving sum output
+    %   out_num [int]: relevant input number/port number of the output
+    %   path [str]: Simulink destination path
     %
     % Outputs:
-    %   sum: a soft cell object that stores
+    %   sum: SoftCellClass obj that stores
     %       sum_sys: tf model object representing transfer function
     %       block_path: path/name of the associated Simulink block  
 

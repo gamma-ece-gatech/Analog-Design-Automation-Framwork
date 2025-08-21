@@ -1,17 +1,18 @@
-function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, textfile_phase)
+function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, textfile_phase, plot)
     % Extract voltage gain magnitude and phase from simulation data
     % produced via OCEAN script. The magnitude & phase arrays are returned,
     % alongside their MATLAB graphs w.r.t. log frequency.
 
     % Inputs:
-    %   textfile_gain: path to .txt file storing magnitude information
-    %   textfile_phase: path to. txt file storing phase information
+    %   textfile_gain [str]: path to .txt file storing magnitude information
+    %   textfile_phase [str]: path to. txt file storing phase information
+    %   plot [bool]: if true, then also produce MATLAB plot for the
+    %       transient response waveform
 
     % Outputs:
-    %   gain_mag: gain magnitude array (dB)
-    %   gain_phase: gain phase array (deg)
-    %   s: frequency array (Hz)
-
+    %   gain_mag [num array]: gain magnitude array (dB)
+    %   gain_phase [num array]: gain phase array (deg)
+    %   s [num array]: frequency array (Hz)
 
     % open textfile and extract strings
     fid_mag = fopen(textfile_mag);
@@ -42,22 +43,21 @@ function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, text
         gain_phase(i) = spectre2num(phase_cell{i});
     end
     
-    return
-
     %% plot gain phase & magnitude
-    % plot gain mag vs. log frequency
-    s_log = log10(s);
-
-    figure()
-    title("Simulated Netlist Bode Response")
-    hold on
-    yyaxis left
-    plot(s_log, gain_mag);
-    ylabel("Magnitude (dB)");
-    yyaxis right
-    plot(s_log, gain_phase);
-    ylabel("Phase (deg)");
-    xlabel("Log Frequency (Hz)");
-    hold off
-
+    if plot
+        % plot gain mag vs. log frequency
+        s_log = log10(s);
+    
+        figure()
+        title("Simulated Netlist Bode Response")
+        hold on
+        yyaxis left
+        plot(s_log, gain_mag);
+        ylabel("Magnitude (dB)");
+        yyaxis right
+        plot(s_log, gain_phase);
+        ylabel("Phase (deg)");
+        xlabel("Log Frequency (Hz)");
+        hold off
+    end
 end

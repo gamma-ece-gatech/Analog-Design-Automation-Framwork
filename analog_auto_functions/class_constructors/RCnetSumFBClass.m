@@ -5,22 +5,26 @@ classdef RCnetSumFBClass < SumFBClass
     % connects each input port to the summing node. This is for the purpose
     % of active filter synthesis. 
 
-    % Additionally defines:
-    %   1) Av1: voltage gain from input port 1 to output port
-    %   2) Av2: voltage gain from input port 2 to output port
-    %   3) Cin_par/Cout_par: parasitic port capacitances not contributed by
-    %       C1 & C2
-    %   4) Rin_par/Rout_par: parasitic port resistances not contributed by
-    %       R1 & R2
-    %   5) BW: possible poles that can be introduced by
-    %       the placement of an integrating capacitor. always the same.
-    %   6) fz: possible zero(s) in Av2 or Av3 that can be introduced by the
-    %       placement of an integrating capacitor
-
     % NOTE: Since this RC network is designed to be placed in direct
     % negative feedback, any parasitic RCs at the input and output of the
     % op-amp will cancel out of the closed-loop gain of ~Av1/Av2. Thus,
     % their effects are not modeled for simplicity.
+
+    % Properties:
+    %   Av [num array]: voltage gain for each summation input
+    %   BW [num]: bandwidth/output pole (Hz)
+    %   fz [num array]: feed-forward zeros associated with each input arm 
+    %       (Hz)
+    %   C [num array]: capacitance associated with each input arm (F)
+    %   R [num array]: resistance associated with each input arm (Ohms)
+    %   Cin_par [num array]: externally loaded shunt capacitance at each
+    %       input node (F)
+    %   Cout_par [num]: externally loaded shunt capacitance at output node
+    %       (F)
+    %   Rin_par [num array]: externally loaded shunt resistance at each
+    %       input node (Ohms)
+    %   Rout_par [num]: externally loaded shunt resistance at output node
+    %       (Ohms)
 
     properties
         Av {mustBeNumeric} = [0, 0]

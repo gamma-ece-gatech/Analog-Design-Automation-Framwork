@@ -9,34 +9,34 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
     % is allowed to be a short branch!
 
     % Inputs:
-    %   R1: series resistance between input port 1 and output port
-    %   C1: series capacitance between input port 1 and output port
-    %   R2: series resistance between input port 2 and output port
-    %   C2: series capacitance between input port 2 and output port
-    %   RL: intentional load resistance at output port
-    %   CL: intentional load capacitance at output port
-    %   operation: a string that tells us whether we are adding or
+    %   R1 [num]: series resistance between input port 1 and output port
+    %   C1 [num]: series capacitance between input port 1 and output port
+    %   R2 [num]: series resistance between input port 2 and output port
+    %   C2 [num]: series capacitance between input port 2 and output port
+    %   RL [num]: intentional load resistance at output port
+    %   CL [num]: intentional load capacitance at output port
+    %   operation [str]: a string that tells us whether we are adding or
     %       subtracting voltages at this junction. if operation = "+", we
     %       are 
     
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: struct that contains sizing calculated using gm/ID
-    %       topology: name of hardware topology used to calculate param.
-    %       Av1: voltage gain from input 1 to output
-    %       Av2: voltage gain from input 2 to output
-    %       BW: pole in the response of Av1 & Av2 (may not exist)
-    %       fz1: zero in the response of Av1 (may not exist)
-    %       fz2: zero in the response of Av2 (may not exist)
-    %       Rin1: input resistance of port 1
-    %       Rin2: input resistance of port 2
-    %       Rout: output resistance
-    %       Cin1: input capacitance of port 1
-    %       Cin2: input capacitance of port 2
-    %       Cout: output capacitance
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart for the voltage summer
+    %       topology [str]: name of hardware topology used to calculate param.
+    %       Av1 [num]: voltage gain from input 1 to output
+    %       Av2 [num]: voltage gain from input 2 to output
+    %       BW [num]: pole in the response of Av1 & Av2 (may not exist)
+    %       fz1 [num]: zero in the response of Av1 (may not exist)
+    %       fz2 [num]: zero in the response of Av2 (may not exist)
+    %       Rin1 [num]: input resistance of port 1
+    %       Rin2 [num]: input resistance of port 2
+    %       Rout [num]: output resistance
+    %       Cin1 [num]: input capacitance of port 1
+    %       Cin2 [num]: input capacitance of port 2
+    %       Cout [num]: output capacitance
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
 
     possible = 0;
     if (C1 == Inf) || (C2 == Inf)

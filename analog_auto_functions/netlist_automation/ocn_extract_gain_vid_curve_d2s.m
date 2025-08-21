@@ -1,4 +1,4 @@
-function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve_2(soft_cell, inp_net, inm_net, out_net, source_cellp, source_cellm, vid_start, vid_step, vid_stop, netlist, path)
+function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve_d2s(soft_cell, inp_net, inm_net, out_net, source_cellp, source_cellm, vid_start, vid_step, vid_stop, netlist, path)
     % This function prepares a complete netlist to simulate how the
     % system's DC gain changes with input voltage vid. An OCEAN script will
     % be produced that will automatically extract the desired results 
@@ -7,27 +7,27 @@ function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve_2(soft_cell, 
     % This function supports differential-to-single ended gain extraction.
 
     % Inputs:
-    %   soft_cell whose gain we are sweeping
-    %   inp_net: net name of + system input (used to define gain)
-    %   inm_net: net name of - system input (used to define gain)
-    %   out_net: net name of system output (used to define gain)
-    %   source_cellp: the + simulation source whose vid we will step
+    %   soft_cell: SoftCellClass obj whose gain we are sweeping
+    %   inp_net [str]: net name of + system input (used to define gain)
+    %   inm_net [str]: net name of - system input (used to define gain)
+    %   out_net [str]: net name of system output (used to define gain)
+    %   source_cellp: the +input SoftCellClass obj source whose vid we will step
     %       *set to 0 to insert our own dc source
-    %   source_cellm: the + simulation source whose vid we will step
+    %   source_cellm: the -input SoftCellClass obj source whose vid we will step
     %       *set to 0 to insert our own dc source
-    %   vid_start: starting value for differential input voltage sweep
-    %   vid_step: step value for vid sweep
-    %   vid_stop: stopping value for differential input voltage sweep
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   vid_start [num]: starting value for differential input voltage sweep
+    %   vid_step [num]: step value for vid sweep
+    %   vid_stop [num]: stopping value for differential input voltage sweep
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str] full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print transient waveform
+    %   data_out [str]: path to file in which OCEAN will print transient waveform
 
 
     %% modifying netlist    

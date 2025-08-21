@@ -2,10 +2,10 @@ function oppoint = post_extract_oppoint(textfile)
     % Extract oppoint from simulation data produced via OCEAN script.
 
     % Inputs:
-    %   textfile: path to .txt file storing operating point data
+    %   textfile [str]: path to .txt file storing operating point data
 
     % Outputs:
-    %   oppoint: whatever operating point was simulated for previously
+    %   oppoint [num]: whatever operating point was simulated for previously
 
     % open textfile and extract strings (should be singular string)
     fid = fopen(textfile);

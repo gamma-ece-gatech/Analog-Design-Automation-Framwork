@@ -1,4 +1,4 @@
-function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_phase_2(inp_net, inm_net, out_net, netlist, path)
+function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_phase_d2s(inp_net, inm_net, out_net, netlist, path)
     % This function prepares a complete netlist to simulate the voltage
     % gain from point 'in_net' to point 'out_net'. Magnitude and phase info
     % will both be extracted. An OCEAN script will be produced that will
@@ -12,20 +12,20 @@ function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_ph
     % unique, however.
 
     % Inputs:
-    %   inp_net: net name of + system input (used to define gain)
-    %   inm_net: net name of - system input (used to define gain)
-    %   out_net: shared name of the "output" terminals for finding gain
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   inp_net [str]: net name of + system input (used to define gain)
+    %   inm_net [str]: net name of - system input (used to define gain)
+    %   out_net [str]: shared name of the "output" terminals for finding gain
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out_mag: path to file in which OCEAN will print magnitude data
-    %   data_out_phase: path to file in which OCEAN will print phase data
+    %   data_out_mag [str]: path to file in which OCEAN will print magnitude data
+    %   data_out_phase [str]: path to file in which OCEAN will print phase data
 
 
     %% modifying netlist    

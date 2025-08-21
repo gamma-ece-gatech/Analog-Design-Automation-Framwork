@@ -1,13 +1,53 @@
 classdef SumClass < SoftCellClass
     % This is a subclass of SoftCellClass for a sum or difference cell.
-    % Additionally defines:
-    %   1) operation: specifies whether addition or subtraction is being performed 
-    %   2) input type and output type restricted
-    %   3) input and output impedance
-    %   4) references to all source & destination blocks routed to this block
-    %   5) input and output voltage clipping levels
-    %   6) input and output common-mode voltage levels
-    %   7) original Zin/Zout of the block
+    
+    % Properties:
+    %   operation [cell array]: cell array containing singular string
+    %       element, either "+" to indicate addition operation, or "-"
+    %       to indicate subtraction
+    %   input_type [str]: input signal type definition
+    %   output_type [str]: output signal type definition
+    %   Rin [num array]: node resistances for each input branch (Ohms)
+    %   Rout [num]: output node resistance (Ohms)
+    %   Cin [num array]: node capacitances for each input branch (F)
+    %   Cout [num]: output node capacitance (F)
+    %   VICM [num array]: common-mode level for each input branch (V)
+    %   VOCM [num]: output common-mode level (V)
+    %   VOH [num]: max output headroom level (V)
+    %   VOL [num]: min output headroom level (V)
+    %   
+    %   src_blocks [cell array]: cell array of structs that contain
+    %       references to all blocks that feed into this soft cell block
+    %       1. block: SoftCellClass obj feeding signal to this cell 
+    %       2. port [int]: output port number of 'block' that feeds this
+    %           connection
+    %       3. net [str]: name of net connecting this cell and 'block'
+    %       *This cell array only has one entry, because we only have one
+    %       input port.AAAAAAAAAA
+    %   dst_blocks [cell array]: cell array of structs that contain
+    %       references to all blocks that this soft cell block feeds into
+    %       1. block: SoftCellClass obj receiving signal from this cell 
+    %       2. port [int]: input port number of 'block' that receives this
+    %           connection
+    %       3. net [str]: name of net connecting this cell and 'block'
+    %       *This cell array only has one entry, because we only have one
+    %       output port.AAAAAAAAAA
+    %
+    %   chart [struct]: a struct that stores the sizing charts produced by
+    %       the gmID methodology scripts
+    %
+    %   inherent_Rin [num array]: inherent node resistance for each input 
+    %       branch (Ohms)
+    %   inherent_Rout [num]: inherent output node resistance (Ohms)
+    %   inherent_Cin [num array]: inherent node capacitance for each input
+    %       branch (F)
+    %   inherent_Cout [num]: inherent output node capacitance (F)
+    %
+    %   unload_flag [bool]: if true, means that this soft cell's output
+    %       pole has been unloaded by the succeeding stage, which has
+    %       assumed responsibility of modeling that interstage pole
+    %   differential [bool]: if true, build this soft cell in a
+    %       differential manner
 
     properties
         % offset {mustBeNumeric} = 0;
@@ -37,7 +77,8 @@ classdef SumClass < SoftCellClass
         inherent_Cout {mustBeNumeric}
 
         % flag to indictate that the output pole is 'unloaded'
-        unload_flag = 0
+        unload_flag logical = 0
+        differential logical = 0
     end
 
     methods     

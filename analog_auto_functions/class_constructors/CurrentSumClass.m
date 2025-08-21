@@ -1,11 +1,14 @@
 classdef CurrentSumClass < SumClass
     % This is a subclass of SumClass for a current sum or difference cell.
-    % Additionally defines:
-    %   1) Ai1: current gain from input port 1 to output port
-    %   2) Ai2: current gain from input port 2 to output port
-    %   3) BW: bandwidth seen by input ports 1 & 2 if we load Cout
-    %   5) Rin_par/Rout_par: parasitic port resistances not contributed by
-    %       R1 & R2
+
+    % Properties:
+    %   Ai [num array]: current gain for each summation input
+    %   R [num array]: resistance associated with each input arm (Ohms)
+    %   BW [num]: bandwidth/output pole (Hz)
+    %   Rin_par [num array]: externally loaded shunt resistance at each
+    %       input node (Ohms)
+    %   Rout_par [num]: externally loaded shunt resistance at output node
+    %       (Ohms)
 
     properties
         Ai {mustBeNumeric} = [0, 0]

@@ -1,16 +1,20 @@
 classdef VoltageSumFBClass < SumFBClass
     % This is a subclass of SumFBClass for a voltage sum or difference cell.
     % This adder is intended to be used in feedback.
-    % Additionally defines:
-    %   1) Av1: voltage gain from input port 1 to output port
-    %   2) Av2: voltage gain from input port 2 to output port
-    %   3) BW: bandwidth seen by input ports 1 & 2 if we load Rout
-    %   4) fz: coupling zeros seen by input ports 1 & 2 if we load Rout
-    %   5) Cin_par/Cout_par: parasitic port capacitances not contributed by
-    %       C1 & C2
 
     % NOTE: Designed for direct feedback usage (output port --> 2nd input
     % port).
+
+    % Properties:
+    %   Av [num array]: voltage gain for each summation input
+    %   C [num array]: capacitance associated with each input arm (F)
+    %   BW [num]: bandwidth/output pole (Hz)
+    %   fz [num array]: feed-forward zeros associated with each input arm 
+    %       (Hz)
+    %   Cin_par [num array]: externally loaded shunt capacitance at each
+    %       input node (F)
+    %   Cout_par [num]: externally loaded shunt capacitance at output node
+    %       (F)
 
     properties
         Av {mustBeNumeric} = [0, 0]

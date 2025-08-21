@@ -3,13 +3,12 @@ function [BW, fnd, GBW] = post_extract_BW_fnd_GBW(textfile)
     % from simulation data produced via OCEAN script.
 
     % Inputs:
-    %   textfile: path to .txt file storing output data
+    %   textfile [str]: path to .txt file storing output data
 
     % Outputs:
-    %   BW: system gain bandwidth (Hz)
-    %   fnd: system gain non-dominant pole (Hz)
-    %   GBW: system gain-bandwidth product (Hz)
-
+    %   BW [num]: system gain bandwidth (Hz)
+    %   fnd [num]: system gain non-dominant pole (Hz)
+    %   GBW [num]: system gain-bandwidth product (Hz)
 
     % open textfile and extract strings
     fid = fopen(textfile);

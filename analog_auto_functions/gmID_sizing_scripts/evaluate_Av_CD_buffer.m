@@ -1,39 +1,49 @@
-function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, PDK)   
+function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)   
     % This function takes the specifications for a voltage amplifier
     % consisting of a common-drain output buffer sizes it using the gm/ID 
     % methodology. 
+    
     % The goal is to meet the minimum specs while minimizing power.
 
     % Inputs:
-    %   Av: DC voltage gain
-    %   GBW: gain-bandwidth product
-    %   CL: expected capacitive load
-    %   PDK: name of PDK used to size this system
+    %   Av [num]: DC voltage gain
+    %   GBW [num]: gain-bandwidth product
+    %   CL [num]: expected capacitive load
+    %   NP [str]: "N" if buffer is NMOS; "P" if buffer is PMOS
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the buffer
-    %       topology: voltage gain cell hardware topology
-    %       Av: buffer voltage gain
-    %       gm_buffer: transconductance of transconductor transistor
-    %       W_gm: width of transconductor transistor
-    %       L_gm: length of transconductor transistor
-    %       W_load: width of load transistor
-    %       L_load: length of load transistor
-    %       ID: DC bias current for buffer stage
-    %       Rin: input resistance of the stage
-    %       Rout: output resistance of the stage
-    %       Cin: input capacitance of the stage
-    %       Cout: output capacitance of the stage
-    %       VICM_minus_VOCM: relation between input & output CM level for CD buffers
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
+    %   sizing_chart [struct]: sizing chart of the buffer
+    %       topology [str]: voltage gain cell hardware topology
+    %       Av [num]: buffer voltage gain
+    %       gm_buffer [num]: transconductance of transconductor transistor
+    %       W_gm [num]: width of transconductor transistor
+    %       L_gm [num]: length of transconductor transistor
+    %       W_load [num]: width of load transistor
+    %       L_load [num]: length of load transistor
+    %       ID [num]: DC bias current for buffer stage
+    %       Rin [num]: input resistance of the stage
+    %       Rout [num]: output resistance of the stage
+    %       Cin [num]: input capacitance of the stage
+    %       Cout [num]: output capacitance of the stage
+    %       VICM_minus_VOCM [num]: relation between input & output CM level for CD buffers
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
     
     % FIXED SPECIFICATIONS:
-    N_type = 1; % choose input type
     gmID_gm_const = 12; % balanced between weak and strong inversion
     gmID_load_const = 7; % strong inversion for high rop, low headroom consumption, and reduced system noise
+
+    % determine device type
+    if matches(NP, "N")
+        N_type = 1;
+    elseif matches(NP, "P")
+        N_type = 0;
+    else
+        error("Argument NP must be either 'N' or 'P' to indicate NMOS or PMOS device type!");
+    end
     
     % PDK SPECIFICATION:
     if matches(PDK, "3400_180nm")
@@ -76,19 +86,18 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, PDK)
         fT_Gm_chart = fT_L_chart;
         id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
         id_W_Gm_chart = id_W_L_chart;
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_P.csv'));
+        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'));
         gmID_Gm_chart = gmID_L_chart;
     end
     
-   
     %% GM/ID METHODOLOGY
     % write gm/ID parameter equations
     gm_min = GBW*2*pi*CL;
     % no constraint on self gain? Av = self_gain/(1 + self_gain) roughly
     % pick arbitrary self gain minimum --> determines buffer accuracy
-    self_gain_min = 50;
+    self_gain_min = 10;
     fT_min = 10*GBW;
-
+    
     % sizing the buffer stage
     possible = 0; sizing_chart = struct();
 
@@ -191,11 +200,22 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, PDK)
                 VOH = VDD - (VGS_Gm - VTH);
                 VOL = VSS + (VGS_L - VTH);
                 VICM_minus_VOCM = VGS_Gm;
+            else
+                % calculate Cin & Cout
+                [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+                Cin = cgd_gm;
+                Cout = cgd_load;
+
+                % calculate VOH & VOL_minus_VICM
+                VOH = VDD - (VGS_L - VTH);
+                VOL = VSS + (VGS_Gm - VTH);
+                VICM_minus_VOCM = -VGS_Gm;
             end
 
             sizing_chart = struct('topology', "common drain buffer", 'Av', buffer_gain, 'gm_buffer', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, ...
                 'L_load', L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VICM_minus_VOCM', VICM_minus_VOCM, ...
-                'VOH', VOH, 'VOL', VOL);
+                'VOH', VOH, 'VOL', VOL, 'Ntype', N_type);
             break
         end
     end

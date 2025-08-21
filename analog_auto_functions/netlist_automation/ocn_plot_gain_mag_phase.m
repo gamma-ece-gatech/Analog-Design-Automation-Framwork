@@ -13,21 +13,21 @@ function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_ph
     % unique, however.
 
     % Inputs:
-    %   in_net: shared name of the "input" terminals for finding gain
-    %   out_net: shared name of the "output" terminals for finding gain
-    %   differential: boolean that indicates if in_net & out_net are
+    %   in_net [str]: shared name of the "input" terminals for finding gain
+    %   out_net [str]: shared name of the "output" terminals for finding gain
+    %   differential [bool]: boolean that indicates if in_net & out_net are
     %       a differential pair
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out_mag: path to file in which OCEAN will print magnitude data
-    %   data_out_phase: path to file in which OCEAN will print phase data
+    %   data_out_mag [str]: path to file in which OCEAN will print magnitude data
+    %   data_out_phase [str]: path to file in which OCEAN will print phase data
 
 
     %% modifying netlist    

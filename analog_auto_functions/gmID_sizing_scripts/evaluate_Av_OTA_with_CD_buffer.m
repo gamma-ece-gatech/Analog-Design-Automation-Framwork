@@ -1,45 +1,59 @@
-function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, CL, PDK)   
+function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, CL, NP, PDK)   
     % This function takes the specifications for a voltage amplifier
     % consisting of an appropriate OTA + a common-drain output buffer and
     % sizes it using the gm/ID methodology. The voltage amplifier is
     % internally stabilized with a set capacitance Cs. 
+
     % The goal is to meet the minimum specs while minimizing power.
 
+    % NOTE: If Gm is specified, Cs is ignored. Otherwise, if Gm = 0, 
+    % then Gm is calculated from specified Cs & GBW.
+
     % Inputs:
-    %   Av: DC voltage gain
-    %   GBW: gain-bandwidth product
-    %   Cs: internal stabilization capacitor value
-    %   CL: expected output load
-    %   PDK: name of PDK used to size this system
+    %   Av [num]: DC voltage gain
+    %   GBW [num]: minimum required gain-bandwidth product
+    %   Cs [num]: internal stabilization capacitor value
+    %   CL [num]: expected output load
+    %   NP [str]: "N" if buffer is NMOS; "P" if buffer is PMOS
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible: boolean value that indicates whether input specs are
+    %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart: sizing chart of the OTA with added/modified fields:
-    %       topology: voltage gain cell hardware topology
-    %       Av: voltage gain
-    %       gm_buffer: transconductance of transconductor transistor
-    %       buffer_gain: buffer voltage gain
-    %       OTA_gain: OTA voltage gain
-    %       Rs: R value of dominant pole
-    %       Cs: (loaded) value of internal stabilization capacitance
-    %       buffer_W_gm: width of transconductor transistor
-    %       buffer_L_gm: length of transconductor transistor
-    %       buffer_W_load: width of load transistor
-    %       buffer_L_load: length of load transistor
-    %       ID2: DC bias current for buffer stage
-    %       Rout: output resistance of the stage
-    %       Cout: output capacitance of the stage
-    %       VOH: maximum output voltage before we exit saturation
-    %       VOL: minimum output voltage before we exit saturation
-    %       VOH_OTA: VOH of the OTA stage
-    %       VOL_OTA: VOL of the OTA stage
-    %       VICM_minus_VOCM_buffer = relationship between VICM & VOCM for output buffer;
+    %   sizing_chart [struct]: sizing chart of the OTA with added/modified fields:
+    %       topology [str]: voltage gain cell hardware topology
+    %       Av [num]: voltage gain
+    %       gm_buffer [num]: transconductance of transconductor transistor
+    %       buffer_gain [num]: buffer voltage gain
+    %       OTA_gain [num]: OTA voltage gain
+    %       Rs [num]: R value of dominant pole
+    %       Cs [num]: (loaded) value of internal stabilization capacitance
+    %       buffer_W_gm [num]: width of transconductor transistor
+    %       buffer_L_gm [num]: length of transconductor transistor
+    %       buffer_W_load [num]: width of load transistor
+    %       buffer_L_load [num]: length of load transistor
+    %       ID2 [num]: DC bias current for buffer stage
+    %       Rout [num]: output resistance of the stage
+    %       Cout [num]: output capacitance of the stage
+    %       VOH [num]: maximum output voltage before we exit saturation
+    %       VOL [num]: minimum output voltage before we exit saturation
+    %       VOH_OTA [num]: VOH of the OTA stage
+    %       VOL_OTA [num]: VOL of the OTA stage
+    %       VICM_minus_VOCM_buffer [num]: relationship between VICM & VOCM 
+    %           for output buffer
     
     % FIXED SPECIFICATIONS:
-    N_type = 1; % choose input type
     gmID_gm_const = 12; % balanced between weak and strong inversion
     gmID_load_const = 7; % strong inversion for high rop, low headroom consumption, and reduced system noise
+
+    % determine device type
+    if matches(NP, "N")
+        N_type = 1;
+    elseif matches(NP, "P")
+        N_type = 0;
+    else
+        error("Argument NP must be either 'N' or 'P' to indicate NMOS or PMOS device type!");
+    end
     
     % PDK SPECIFICATION:
     if matches(PDK, "3400_180nm")
@@ -82,7 +96,7 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
         fT_Gm_chart = fT_L_chart;
         id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
         id_W_Gm_chart = id_W_L_chart;
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_P.csv'));
+        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'));
         gmID_Gm_chart = gmID_L_chart;
     end
 
@@ -90,12 +104,16 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
     possible = 0; sizing_chart = struct();
 
     % write gm/ID parameter equations
+    % if Gm == 0
     gm_OTA = GBW*2*pi*Cs;
+    % else
+    %     gm_OTA = Gm;
+    % end
+
     % no constraint on self gain? Av = self_gain/(1 + self_gain) roughly
     % pick arbitrary self gain minimum
-    self_gain_min = 20; % doesn't need that much accuracy
+    self_gain_min = 10; % doesn't need that much accuracy
     fT_min = 10*GBW;
-    fnd = 3*GBW;
     gm_min = fnd*2*pi*CL;
 
     % size OTA
@@ -108,7 +126,7 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
         [possible_OTA, sizing_chart_OTA] = evaluate_Gm_folded_cascode_OTA(gm_OTA, Av, -1, 0, PDK);
     end
     if ~possible_OTA
-        fprintf(2, 'OTA unable to be generated in Av cell!\n');
+        error('OTA unable to be generated in Av cell!');
         return % not possible to generate an OTA that means gain & gm requirements
     end
 
@@ -214,6 +232,15 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
                 % calculate VOH & VOL
                 VOH = VDD - (VGS_Gm - VTH);
                 VOL = VSS + (VGS_L - VTH);
+            else
+                % calculate Cin & Cout
+                % [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+                Cout = cgd_load;
+
+                % calculate VOH & VOL_minus_VICM
+                VOH = VDD - (VGS_L - VTH);
+                VOL = VSS + (VGS_Gm - VTH);
             end
 
             sizing_chart = struct('topology', sizing_chart_OTA.topology + " with CD buffer", 'Gm', sizing_chart_OTA.Gm, ...
@@ -222,8 +249,7 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
                 sizing_chart_OTA.L_load, 'buffer_W_gm', W_gm, 'buffer_L_gm', L_gm, 'buffer_W_load', W_load, ...
                 'buffer_L_load', L_load, 'ID', sizing_chart_OTA.ID, 'ID2', ID, 'Rs', sizing_chart_OTA.Rout, 'Cs', Cs, ...
                 'Rin', sizing_chart_OTA.Rin, 'Rout', Rout, 'Cin', sizing_chart_OTA.Cin, 'Cout', Cout, 'VOH', VOH, 'VOL', VOL, ...
-                'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx);
-
+                'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx, 'Ntype', N_type);
             break
         end
     end

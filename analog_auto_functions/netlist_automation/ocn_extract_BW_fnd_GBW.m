@@ -6,20 +6,20 @@ function [ocn, new_netlist, data_out] = ocn_extract_BW_fnd_GBW(in_net, out_net, 
     % in_net to out_net.
 
     % Inputs:
-    %   in_net: input net of system
-    %   out_net: output net of system
-    %   differential: boolean that indicates if in_net & out_net are
+    %   in_net [str]: input net of system
+    %   out_net [str]: output net of system
+    %   differential [bool]: boolean that indicates if in_net & out_net are
     %       a differential pair
-    %   netlist: path of the netlist file to add spectre simulation to
-    %   path: netlist path
+    %   netlist [str]: path of the netlist file to add spectre simulation to
+    %   path [str]: netlist path
 
     % Outputs:
-    %   ocn: full file path of the resulting OCEAN script
-    %   new_netlist: a copy of netlist with additional spectre simulation
+    %   ocn [str]: full file path of the resulting OCEAN script
+    %   new_netlist [str]: a copy of netlist with additional spectre simulation
     %       code appended
     %       ** If we are modifying an existing simulation netlist, return that
     %       netlist name instead.
-    %   data_out: path to file in which OCEAN will print data
+    %   data_out [str]: path to file in which OCEAN will print data
 
 
     %% modifying netlist    

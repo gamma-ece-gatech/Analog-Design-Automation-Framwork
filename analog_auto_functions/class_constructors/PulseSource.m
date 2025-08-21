@@ -1,10 +1,12 @@
 classdef PulseSource < IVSource
     % This is a subclass of IVSource for pulse sources.
-    % Additionally defines:
-    %   1) input frequency (Hz)
-    %   2) input signal amplitude 
-    %   3) duty cycle (from 0 to 1)
-    %   4) rising & falling times (for netlist only)
+
+    % Properties:
+    %   frequency [num]: input frequency (Hz)
+    %   amplitude [num]: input pulse amplitude (V or A)
+    %   rise_fall_times [num]: rise/fall time of pulse wave (s)
+    %       *Only relevant for netlist simulations
+    %   duty_cycle [num]: input pulse duty cycle (from 0 to 1)
 
     properties
         frequency {mustBeNumeric}
