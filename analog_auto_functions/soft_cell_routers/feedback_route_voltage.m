@@ -114,6 +114,13 @@ function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, i
     fb.load_Cout(sum_Cin2, fb_num);
     error.load_Cin(sum_Cout, error_num);
 
+    if matches(class(out), 'integCoClass') % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
+        % integrator cell already models Cout loading
+
+        % remove extraneous output pole from in if it already exists
+        sum.unload_Cout;
+    end
+
     % match common-mode voltages
     % match common-mode voltages for input port 1
     in_level = in.VOCM(in_num);

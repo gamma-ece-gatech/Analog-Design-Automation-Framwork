@@ -100,6 +100,6 @@ function [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(Av, Roptimal, 
     end
     
     sizing_chart = struct('topology', "resistive divider with Cs", 'Av', res_gain, 'R1', R1, 'R2', R2, 'Rin', Rin, ...
-        'Rout', Rout, 'Cs', Cs, 'zs', zs, 'psx', psx, 'Cin', 0, 'Cout', 0, 'VOH', Inf, 'VOL', -Inf); 
+        'Rout', Rout, 'Cs', Cs, 'zs', zs, 'psx', psx, 'Cin', Cs, 'Cout', 0, 'VOH', Inf, 'VOL', -Inf); 
     
 end

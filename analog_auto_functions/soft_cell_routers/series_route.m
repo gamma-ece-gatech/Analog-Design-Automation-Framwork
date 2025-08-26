@@ -38,7 +38,8 @@ function series_route(in, in_num, out, out_num, path)
     in.load_Cout(out_Cin, in_num);
     out.load_Cin(in_Cout, out_num);
 
-    if matches(class(out), 'integIVClass') % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
+    if matches(class(out), 'integIVClass') || matches(class(out), 'integCoClass')
+        % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
         % integrator cell already models Cout loading
 
         % remove extraneous output pole from in if it already exists

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="400" height="376" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock;">
+	<defs>
+		<style>
+			.font-size-xxl {
+				font-size: 188px; stroke-width: 4.7px;
+			}
+					</style>
+	</defs>
+	<g id="part" title="part_0" ie-ports="left:simulink*simulink,top:,right:simulink,bottom:">
+		<text id="text" class="text font-size-xxl" x="120.88" y="80.5">
+			<tspan dx="0" dy="170.4" x="120.88">G</tspan>
+		</text>
+		<path id="line" class="path" style="stroke-width: 8;stroke-linecap:round;" d=" M 64,308.7 L 324,62.7"/>
+		<path id="line_1" class="path" style="stroke-width: 8;stroke-linecap:round;" d=" M 259,75.75 L 324,60.7"/>
+		<path id="line_2" class="path" style="stroke-width: 8;stroke-linecap:round;" d=" M 313.65,120.8 L 324,62.7"/>
+	</g>
+</svg>

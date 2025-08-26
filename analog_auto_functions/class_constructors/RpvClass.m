@@ -40,7 +40,7 @@ classdef RpvClass < SumFBClass
             Rpv.expression = sumblk_expression;
 
             % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Rpv_PMOS_Sp(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, Rpv.PDK);
+            [possible, sizing_chart] = evaluate_Gp_PMOS_Sp(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, Rpv.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No Rpv cell generated!");
             end
