@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Rpv_PMOS_Sp(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
+function [possible, sizing_chart] = evaluate_Gp_PMOS_Sp(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
     % This function takes the specifications for a tunable impedance
     % divider cell and sizes it using Cadence design charts.
     % The goal is to meet the minimum specs over all specified output
@@ -132,7 +132,7 @@ function [possible, sizing_chart] = evaluate_Rpv_PMOS_Sp(vdo, io_nom, io_max, Rp
         VOL = VSS; % no limit to how low drain voltage can go 
     
         % calculate zby (RHP)
-        zby = -Gpo_imax/2/pi/cgd;
+        zby = -Gpo_inom/2/pi/cgd;
 
         % construct sizing chart
         sizing_chart = struct('topology', "PMOS pass transistor", 'Gpo', Gpo_inom, 'Rpo', Rpo_inom, ...

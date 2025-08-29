@@ -19,34 +19,37 @@ classdef PassiveAvClass < AvClass
     end
 
     properties (Hidden = true)
-        % for passive impedance divider loading
+        Cin_par {mustBeNumeric} = 0
+        Rin_par {mustBeNumeric} = Inf
         Cout_par {mustBeNumeric} = 0
         Rout_par {mustBeNumeric} = Inf
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function Av = PassiveAvClass(unique_name, Av_min, optZ, GBW, expected_CL, differential, path) 
+        function Av = PassiveAvClass(unique_name, Av_min, vocm, iQ, GBW, expected_CL, differential, path) 
             % user may choose minimum (magnitude) specifications
             Av@AvClass(unique_name, path);
 
-            % if optZ >= 100 (Rmin), then it must be a resistance. else, assume it's
-            % a capacitance.
+            % if iq = 0 (expected quiescent current draw), then it must be
+            % a capacitive divider. else, use a resistive divider. 
             FF_zero = 0;
-            if abs(optZ) >= 100
-                if ~isNaN(GBW) && (GBW > 0) % if argument GBW is finite, try with Cs
-                    [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(abs(Av_min), optZ, Inf, GBW);
+            if iQ > 0
+                if ~isnan(GBW) && (GBW > 0) % if argument GBW is finite, try with Cs
+                    [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(abs(Av_min), vocm, iQ, Inf, GBW);
                     FF_zero = possible;
 
                     if ~possible
                         % if finite Cs cannot be calculated, do not use Cs
-                        [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), optZ, Inf);
+                        [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf);
                     end
                 else
-                    [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), optZ, Inf);
+                    [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf);
                 end
             else
-                [possible, sizing_chart] = evaluate_Av_C_divider(abs(Av_min), optZ, expected_CL);
+                % by default, start with C1 = 1e-12 for the capacitive
+                % divider sizing
+                [possible, sizing_chart] = evaluate_Av_C_divider(abs(Av_min), 1e-12, expected_CL);
             end
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No Av cell generated!")
@@ -65,12 +68,14 @@ classdef PassiveAvClass < AvClass
             end
 
             % DEFINE TRANSFER FUNCTION
-            Av_tf = tf(gain);
             if FF_zero
-                Av.zc = sizing_chart.zc;
-                s_zc = Av.zc*2*pi;
-                Av_tf = Av_tf * tf([1/s_zc 1]); % add FF zero
-            end
+                zc = sizing_chart.zs;
+                s_zc = zc*2*pi;
+                Av_tf = tf(gain.*[1/s_zc 1], 1); % add FF zero
+                Av.zc = zc;
+            else
+                Av_tf = tf(gain);
+            end 
 
             % name tf model input and output uniquely
             Av_tf.InputName = unique_name + "_in";
@@ -86,6 +91,10 @@ classdef PassiveAvClass < AvClass
             set_param(path + "/" + unique_name,'LinkStatus','none');
             
             if FF_zero
+                % add zc as a parameter
+                objMask = Simulink.Mask.get(block_name);
+                objMask.addParameter('Type', 'edit', 'Name', 'zc', 'Value', num2str(zc), 'Prompt', 'Feed-forward Zero (Hz)', 'Container', 'ParameterGroupVar');
+                    
                 % add & route zc to simulink model
                 add_block('analog_soft_cells/Zero', block_name + "/Feed-forward Zero");
                 set_param(block_name + "/Feed-forward Zero", 'z', 'zc');
@@ -119,6 +128,12 @@ classdef PassiveAvClass < AvClass
             % set headroom limits
             Av.VOH = sizing_chart.VOH;
             Av.VOL = sizing_chart.VOL;
+
+            % if resistive divider-type, set VICM & VOCM
+            if contains(sizing_chart.topology, "resistive")
+                Av.VICM = sizing_chart.VICM;
+                Av.VOCM = sizing_chart.VOCM;
+            end
         end
 
         %% LOAD NODE IMPEDANCES
@@ -174,6 +189,26 @@ classdef PassiveAvClass < AvClass
                 end
 
                 obj.modify_Rout(new_Rout);
+            end
+        end
+
+        function load_Rin(obj, Rp, ~)
+            % load parasitic Rp to input node node
+            if contains(obj.chart.topology, "resistive divider") 
+                new_Rin_par = eval_parallel([obj.Rin_par, Rp]);
+                obj.modify_Rin_par(new_Rin_par);
+            else
+                load_Rin@AvClass(obj, Rp); 
+            end
+        end
+
+        function load_Cin(obj, Cp, ~)
+            % load parasitic Cp to input node node
+            if contains(obj.chart.topology, "capacitive divider") 
+                new_Cin_par = eval_parallel([obj.Cin_par, Cp]);
+                obj.modify_Cin_par(new_Cin_par);
+            else
+                load_Cin@AvClass(obj, Cp); 
             end
         end
 
@@ -362,10 +397,55 @@ classdef PassiveAvClass < AvClass
                     obj.BW = new_BW;
                 end
 
+                % modify Rin
+                new_Rin = eval_parallel([obj.Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, Rout_par])]); 
+
+
+                % calculate new VICM & VOCM due to new Rout
+                new_VICM = obj.chart.iQ*(obj.chart.R1 + eval_parallel([Rout_par, obj.chart.R2]));
+                new_VOCM = obj.chart.iQ*eval_parallel([Rout_par, obj.chart.R2]);
+
+                % update all VICM of any cell connected to obj's output
+                dest = obj.dst_blocks{1}; % SISO block --> 1 dest cell
+                if ~isempty(dest)
+                    dest_num = length(dest.block);
+                    for i = 1:1:dest_num
+                        dest_cell = dest.block{i};
+
+                        % update VICM
+                        dest_cell.set_VICM(new_VOCM, dest.port(i));
+                    end
+                end
+                % update all VOCM of any cell connected to obj's input
+                src = obj.src_blocks{1};
+                if ~isempty(src.block)
+                    src_cell = src.block{1};
+                    
+                    % update VOCM
+                    src_cell.set_VOCM(new_VOCM, src.port);
+                end
+
                 % modify property
                 obj.Av = new_Av;
                 obj.Rout = new_Rout;
                 obj.Rout_par = Rout_par;
+                obj.Rin = new_Rin;
+                obj.VICM = new_VICM;
+                obj.VOCM = new_VOCM;
+            end
+        end
+
+        function modify_Rin_par(obj, Rin_par, ~)
+            % NOTE: only used by resistive dividers
+            % modifies Rin, VICM
+
+            if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par)
+                % modify Rin
+                new_Rin = eval_parallel([Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, obj.Rout_par])]); 
+
+                % modify property
+                obj.Rin_par = Rin_par;
+                obj.Rin = new_Rin;
             end
         end
 
@@ -438,9 +518,27 @@ classdef PassiveAvClass < AvClass
                     obj.BW = new_BW;
                 end
 
+                % modify Cin
+                new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + Cout_par]) + obj.Cin_par; 
+
                 % modify property
                 obj.Cout = new_Cout;
                 obj.Cout_par = Cout_par;
+                obj.Cin = new_Cin;
+            end
+        end
+
+        function modify_Cin_par(obj, Cin_par, ~)
+            % NOTE: only used by capacitive dividers
+            % modifies Cin
+
+            if (Cin_par ~= 0) && (Cin_par ~= obj.Cin_par)
+                % modify Cin
+                new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + obj.Cout_par]) + Cin_par; 
+
+                % modify property
+                obj.Cin_par = Cin_par;
+                obj.Cin = new_Cin;
             end
         end
 

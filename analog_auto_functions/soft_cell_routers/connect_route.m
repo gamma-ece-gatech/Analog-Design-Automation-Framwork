@@ -33,6 +33,9 @@ function H = connect_route(cell_array, input, input_port, output, output_port)
                 src = curr_cell.src_blocks{v};
                 src_cell = src.block{1};
                 src_VICM = src_cell.VOCM(src.port(1));
+                if isnan(src_VICM)
+                    continue
+                end
     
                 if isnan(curr_cell.VICM(v))
                     % try and match curr_cell with adjacent cell
@@ -42,7 +45,8 @@ function H = connect_route(cell_array, input, input_port, output, output_port)
                     else
                         curr_cell.set_VICM(src_VICM, v);
                     end    
-                elseif (curr_cell.VICM(v) ~= src_VICM)
+                elseif abs(curr_cell.VICM(v) - src_VICM) > 1e-3
+                    abs(curr_cell.VICM(v) - src_VICM)
                     % every port has one source; make sure source's VOCM and this
                     % VICM are matching
                     error('ERROR: %s''s VICM at input port %d does not match its source cell %s''s VOCM. Terminating routing.\n', curr_cell.unique_name, v, src_cell.unique_name);

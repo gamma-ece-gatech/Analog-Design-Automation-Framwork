@@ -176,6 +176,9 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
         % transistors. this transistor only exists in a 2-stage Av cell
         spectre_oppoint = "gm"; % match input opppoint with spectre oppoint
         device = "B0";
+    elseif matches(oppoint, "gds_gm")
+        spectre_oppoint = "gds"; % match input opppoint with spectre oppoint
+        device = "M0";
     else
         fprintf(2, 'ERROR: Invalid oppoint specified! Terminating...\n');
         return

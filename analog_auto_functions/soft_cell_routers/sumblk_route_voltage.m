@@ -109,6 +109,13 @@ function sum = sumblk_route_voltage(unique_name, opstring, in1, in1_num, weight1
     in2.load_Cout(sum_Cin2, in2_num);
     out.load_Cin(sum_Cout, out_num);
 
+    if matches(class(out), 'integCoClass') % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
+        % integrator cell already models Cout loading
+
+        % remove extraneous output pole from in if it already exists
+        sum.unload_Cout;
+    end
+
     % make sure the node impedance is updated for all cells sourced by in
     dest1 = in1.dst_blocks{in1_num};
     if ~isempty(dest1)

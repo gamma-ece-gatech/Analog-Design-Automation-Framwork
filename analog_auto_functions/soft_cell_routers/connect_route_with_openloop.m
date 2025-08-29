@@ -42,6 +42,9 @@ function [H, L] = connect_route_with_openloop(cell_array, input, input_port, out
                 src = curr_cell.src_blocks{v};
                 src_cell = src.block{1};
                 src_VICM = src_cell.VOCM(src.port(1));
+                if isnan(src_VICM)
+                    continue
+                end
     
                 if isnan(curr_cell.VICM(v))
                     % try and match curr_cell with adjacent cell
@@ -51,7 +54,7 @@ function [H, L] = connect_route_with_openloop(cell_array, input, input_port, out
                     else
                         curr_cell.set_VICM(src_VICM, v);
                     end    
-                elseif (curr_cell.VICM(v) ~= src_VICM)
+                elseif abs(curr_cell.VICM(v) - src_VICM) > 1e-3
                     % every port has one source; make sure source's VOCM and this
                     % VICM are matching
                     error('ERROR: %s''s VICM at input port %d does not match its source cell %s''s VOCM. Terminating routing.\n', curr_cell.unique_name, v, src_cell.unique_name);
@@ -68,7 +71,7 @@ function [H, L] = connect_route_with_openloop(cell_array, input, input_port, out
                     dest_cell = dest.block{1};
                     new_VOCM = dest_cell.VICM(dest.port(1));
                     if isnan(new_VOCM)
-                        error('ERROR: %s''s VOCM at input port %d is not set. Terminating routing.\n', curr_cell.unique_name, w);
+                        error('ERROR: %s''s VOCM at input port %d is not set. Terminating routing.', curr_cell.unique_name, w);
                     else
                         curr_cell.set_VOCM(new_VOCM, w);
                     end

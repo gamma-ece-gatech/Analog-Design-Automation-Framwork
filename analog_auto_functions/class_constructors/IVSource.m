@@ -6,7 +6,7 @@ classdef IVSource < SourceClass
     %   Cout [num]: output node capacitance (F)
     %   VOCM [num]: output common-mode level (V)
 
-    properties
+    properties (Hidden = true)
         Rout {mustBeNumeric} = Inf
         Cout {mustBeNumeric} = 0
         VOCM {mustBeNumeric} = NaN

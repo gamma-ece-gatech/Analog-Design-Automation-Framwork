@@ -138,6 +138,13 @@ function sum = feedback_route_RC_loaded(unique_name, opstring, R1, C1, R2, C2, R
     sum_Cfb = sum.get_Cin(2) - fb_Cout;
     fb.load_Cout(sum_Cfb, fb_num);
 
+    if matches(class(out), 'integCoClass') % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
+        % integrator cell already models Cout loading
+
+        % remove extraneous output pole from in if it already exists
+        sum.unload_Cout;
+    end
+
     % make sure the node impedance is updated for all cells sourced by in
     if ~(in == 0)
         dest_in = in.dst_blocks{in_num};

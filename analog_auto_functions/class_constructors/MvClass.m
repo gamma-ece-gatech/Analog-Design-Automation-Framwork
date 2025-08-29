@@ -32,11 +32,14 @@ classdef MvClass < SumFBClass
         gm_buffer {mustBeNumeric} = 0
         Rs {mustBeNumeric} = Inf
         Cs {mustBeNumeric} = 0
+
+        % choose to add or remove pm/zmx from model
+        enable_mirror_pz = 1;
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function Mv = MvClass(unique_name, gm_OTA, Av_min, GBW_min, Cs, expected_CL, NP, path) 
+        function Mv = MvClass(unique_name, Av_min, GBW_min, fnd_min, expected_CL, path) 
             % user may choose minimum (magnitude) specifications
 
             % create sumblk expression
@@ -54,12 +57,9 @@ classdef MvClass < SumFBClass
             if (Av_min <= 1)
                 error("Gain of a gained voltage subtractor must be positive and greater than 1. No Mv cell generated!");
             end
-            if (gm_OTA < 0)
-                error("Gm of the OTA should be positive. No Mv cell generated!");
-            end
             
             % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(abs(gm_OTA), abs(Av_min), GBW_min, Cs, expected_CL, NP, Mv.PDK);
+            [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av_min, GBW_min, fnd_min, expected_CL, Mv.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No Mv cell generated!");
             end
@@ -82,8 +82,13 @@ classdef MvClass < SumFBClass
 
             % DEFINE TRANSFER FUNCTION
             % only the first input side has the mirror pz pair!
-            Mv.tf.Numerator{1} = gain.*[1/s_zmx 1];
-            Mv.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+            if Mv.enable_mirror_pz
+                Mv.tf.Numerator{1} = gain.*[1/s_zmx 1];
+                Mv.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+            else
+                Mv.tf.Numerator{1} = gain;
+                Mv.tf.Denominator{1} = [1/s_BW 1];
+            end
             Mv.tf.Numerator{2} = -gain;
             Mv.tf.Denominator{2} = [1/s_BW 1];
         
@@ -98,11 +103,30 @@ classdef MvClass < SumFBClass
             add_block('analog_soft_cells/Gained Voltage Mixer', block_name);
             set_param(block_name, 'Av', num2str(gain));
             set_param(block_name, 'BW', num2str(BW));
-            set_param(block_name, 'pm', num2str(pm));
-            set_param(block_name, 'zmx', num2str(zmx));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name,'LinkStatus','none');
+
+            if Mv.enable_mirror_pz
+                % add BW as mask parameter
+                objMask = Simulink.Mask.get(block_name);
+                objMask.addParameter('Type', 'edit', 'Name', 'zmx', 'Value', num2str(zmx), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+                objMask.addParameter('Type', 'edit', 'Name', 'pm', 'Value', num2str(pm), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+
+                % add pz to Simulink model
+                add_block('analog_soft_cells/Pole', block_name + "/Mirror Pole");
+                set_param(block_name + "/Mirror Pole", 'p', 'pm');
+                add_block('analog_soft_cells/Zero', block_name + "/Mirror Zero");
+                set_param(block_name + "/Mirror Zero", 'z', 'zmx');
+                
+                % route pole block
+                delete_line(block_name, "in1(t)/1", "Main Sum/1");
+                add_line(block_name, "in1(t)/1", "Mirror Zero/1");
+                add_line(block_name, "Mirror Zero/1", "Mirror Pole/1");
+                add_line(block_name, "Mirror Pole/1", "Main Sum/1");
+
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+            end
 
             % set Av's parameters
             Mv.chart = sizing_chart;
@@ -133,7 +157,6 @@ classdef MvClass < SumFBClass
 
             % set headroom limits
             Mv.VOH = sizing_chart.VOH;
-            Mv.VOL = sizing_chart.VOL;
         end
 
         %% BACK-ANNOTATION
@@ -148,8 +171,12 @@ classdef MvClass < SumFBClass
             new_Av = obj.Av*Gm/obj.gm_OTA;
 
             % update tf model
-            s_zmx = obj.zmx*2*pi;
-            obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
+            if obj.enable_mirror_pz
+                s_zmx = obj.zmx*2*pi;
+                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
+            else
+                obj.tf.Numerator{1} = new_Av;
+            end
             obj.tf.Numerator{2} = -new_Av;
 
             % update simulink model
@@ -176,8 +203,12 @@ classdef MvClass < SumFBClass
             new_Av = obj.Av * gm_buffer/obj.gm_buffer;
 
             % update tf model
-            s_zmx = obj.zmx*2*pi;
-            obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
+            if obj.enable_mirror_pz
+                s_zmx = obj.zmx*2*pi;
+                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
+            else
+                obj.tf.Numerator{1} = new_Av;
+            end
             obj.tf.Numerator{2} = -new_Av;
 
             % update simulink model
@@ -226,16 +257,30 @@ classdef MvClass < SumFBClass
             s_BW = new_fs*2*pi;
 
             % update tf model
-            s_zmx = obj.zmx*2*pi; s_pm = obj.pm*2*pi;
-            obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            obj.tf.Numerator{2} = -new_Av;
-            if obj.fout == Inf
-                obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/s_BW 1];
+            if obj.enable_mirror_pz
+                s_zmx = obj.zmx*2*pi;
+                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
+                obj.tf.Numerator{2} = -new_Av;
+                s_pm = obj.pm*2*pi;
+                if obj.fout == Inf
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+                else
+                    s_out = obj.fout*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
             else
-                s_out = obj.fout*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_out) + (1/s_BW + 1/s_out) 1];
+                obj.tf.Numerator{1} = new_Av;
+                obj.tf.Numerator{2} = -new_Av;
+                if obj.fout == Inf
+                    obj.tf.Denominator{1} = [1/s_BW 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+                else
+                    s_out = obj.fout*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
             end
 
             % update simulink model
@@ -249,38 +294,38 @@ classdef MvClass < SumFBClass
             obj.Rs = Rs;
         end
 
-        function backannotate_intentional_Cin(obj, new_intentional_Cin, in_num)
+        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
             % updates the inherent Cin of this soft cell
 
             % calculate parasitic capacitance
             Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
 
             % update new Cin
-            new_Cin = new_intentional_Cin + Cin_par;
+            new_Cin = new_inherent_Cin + Cin_par;
             obj.modify_Cin(new_Cin, in_num);
 
             % reload source of this soft cell
-            obj.reload_intentional_Cin(in_num, new_Cin, new_intentional_Cin);
+            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
 
             % update properties
-            obj.inherent_Cin(in_num) = new_intentional_Cin;
+            obj.inherent_Cin(in_num) = new_inherent_Cin;
         end
 
-        function backannotate_intentional_Cout(obj, new_intentional_Cout)
+        function backannotate_inherent_Cout(obj, new_inherent_Cout)
             % updates the inherent Cout of this soft cell
 
             % calculate parasitic capacitance
             Cout_par = obj.Cout - obj.inherent_Cout;
 
             % update new Cout
-            new_Cout = new_intentional_Cout + Cout_par;
+            new_Cout = new_inherent_Cout + Cout_par;
             obj.modify_Cout(new_Cout);
 
             % reload any destination cells of this soft cell 
-            obj.reload_intentional_Cout(out_num, new_Cout, new_intentional_Cout);
+            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
 
             % update properties
-            obj.inherent_Cout = new_intentional_Cout;
+            obj.inherent_Cout = new_inherent_Cout;
         end
 
         function backannotate_Cs(obj, new_Cs)
@@ -485,7 +530,7 @@ classdef MvClass < SumFBClass
             end
 
             % modify property
-            obj.Cs_intentional = Cs;
+            obj.Cs = Cs;
         end
 
         %% modify set_VICM
@@ -496,6 +541,11 @@ classdef MvClass < SumFBClass
             % the two VICMs of the differential inputs must match
             other_num = (-1)*in_num + 3;
             set_VICM@SumClass(obj, VICM, other_num);
+
+            % if VOL is unset, use VICM to finish calculating VOL
+            if obj.VOL == -Inf
+                obj.VOL = obj.chart.VOL_minus_VICM + VICM;
+            end
         end
     end
 end

@@ -181,10 +181,11 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
         fprintf(fid, 'gds_gm = OP("inst_%s.%s" "gds")\n', softcell_name, Mgm);
         fprintf(fid, 'gds_load = OP("inst_%s.%s" "gds")\n', softcell_name, Mload);
         fprintf(fid, 'cgd_gm = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm);
+        fprintf(fid, 'cgs_gm = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm);
         fprintf(fid, 'cgd_load = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mload);
         fprintf(fid, 'Rout = 1/(gds_gm + gds_load)\n');
 
-        fprintf(fid, 'Cin = cgd_gm\n');
+        fprintf(fid, 'Cin = cgd_gm + cgs_gm\n');
         fprintf(fid, 'Cout = cgd_gm + cgd_load\n');
 
         if contains(topology, "with CD buffer")
@@ -194,11 +195,16 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
             Mgm_buffer = "B0"; Mload_buffer = "B2"; Cs = "Cs1";
             fprintf(fid, '\n; buffer stage\n');
             fprintf(fid, 'cgd_gm_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm_buffer);
+            fprintf(fid, 'cgs_gm_B = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm_buffer);
             fprintf(fid, 'cgd_load_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mload_buffer);
-            fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
-
+           
             fprintf(fid, 'Cout_buffer = cgd_load_B\n');
-            fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + Cout\n');
+            if contains(topology, "single-ended")
+                fprintf(fid, 'Cs_loaded = cgd_gm_B + cgs_gm_B + Cout\n');
+            else
+                fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
+                fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + cgs_gm_B + Cout\n');
+            end
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout_buffer Cs_loaded)\n', data_out);
         else
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
@@ -224,11 +230,16 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
             Mgm_buffer = "B0"; Mload_buffer = "B2"; Cs = "Cs1";
             fprintf(fid, '\n; buffer stage\n');
             fprintf(fid, 'cgd_gm_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm_buffer);
+            fprintf(fid, 'cgs_gm_B = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm_buffer);
             fprintf(fid, 'cgd_load_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mload_buffer);
-            fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
 
             fprintf(fid, 'Cout_buffer = cgd_load_B\n');
-            fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + Cout\n');
+            if contains(topology, "single-ended")
+                fprintf(fid, 'Cs_loaded = cgd_gm_B + cgs_gm_B + Cout\n');
+            else
+                fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
+                fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + cgs_gm_B + Cout\n');
+            end
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout_buffer Cs_loaded)\n', data_out);
         else
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
@@ -257,11 +268,16 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
             Mgm_buffer = "B0"; Mload_buffer = "B2"; Cs = "Cs1";
             fprintf(fid, '\n; buffer stage\n');
             fprintf(fid, 'cgd_gm_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm_buffer);
+            fprintf(fid, 'cgs_gm_B = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm_buffer);
             fprintf(fid, 'cgd_load_B = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mload_buffer);
-            fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
 
             fprintf(fid, 'Cout_buffer = cgd_load_B\n');
-            fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + Cout\n');
+            if contains(topology, "single-ended")
+                fprintf(fid, 'Cs_loaded = cgd_gm_B + cgs_gm_B + Cout\n');
+            else
+                fprintf(fid, 'Cs = OP("inst_%s.%s" "cap")\n', softcell_name, Cs);
+                fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + cgs_gm_B + Cout\n');
+            end
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout_buffer Cs_loaded)\n', data_out);
         else
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
@@ -330,6 +346,16 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
 
         fprintf(fid, 'Cin = cgd_gm\n');
         fprintf(fid, 'Cout = cgd_load\n');
+        fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
+
+    elseif matches(topology, "PMOS pass transistor")
+        Mgm = "M0";
+        fprintf(fid, '\n; calculating caps for %s\n', softcell_name);
+        fprintf(fid, 'cgd_gm = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm);
+        fprintf(fid, 'cgs_gm = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm);
+
+        fprintf(fid, 'Cin = cgd_gm + cgs_gm\n');
+        fprintf(fid, 'Cout = cgd_gm\n');
         fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
 
     else
