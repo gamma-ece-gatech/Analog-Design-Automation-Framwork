@@ -17,11 +17,12 @@ classdef RpvClass < SumFBClass
         Av {mustBeNumeric} = [0, 0] % voltage gain
         BW {mustBeNumeric} = Inf % output pole / bandwidth
         zby {mustBeNumeric} = Inf % bypass zero from cgd
-        Gpo {mustBeNumeric} = 0 % gm
-        Rpo {mustBeNumeric} = Inf % rds
     end
 
     properties (Hidden = true)
+        Gpo {mustBeNumeric} = 0 % gm
+        Rpo {mustBeNumeric} = Inf % rds
+
         % for passive impedance divider loading
         Rout_par {mustBeNumeric} = Inf
     end
@@ -115,6 +116,142 @@ classdef RpvClass < SumFBClass
             Rpv.VOL = sizing_chart.VOL;
         end
 
+        %% BACK-ANNOTATION
+        function backannotate_Gpo(obj, Gpo)
+            % modify Gpo post-simulation
+            if Gpo < 0
+                error('ERROR: Gpo must be positive! No back-annotation performed.');
+            end
+
+            % calculate new Av
+            new_Av1 = -Gpo*obj.Rout;
+            if isfinite(obj.Rout_par)
+                new_Av2 = (1 + Gpo*obj.Rpo)*obj.Rout_par/(obj.Rpo + obj.Rout_par);
+            else
+                new_Av2 = (1 + Gpo*obj.Rpo);
+            end
+
+            % calculate zby (RHP)
+            new_zby = obj.zby*Gpo/obj.Gpo;
+
+            % update tf model
+            obj.tf.Numerator{1} = new_Av1.*[1/(new_zby*2*pi) 1];
+            obj.tf.Numerator{2} = new_Av2; 
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Av1', num2str(new_Av1));
+            set_param(block_name, 'Av2', num2str(new_Av2));
+            set_param(block_name, 'zby', num2str(new_zby));
+            
+            % modify parameters
+            obj.Av = [new_Av1, new_Av2];
+            obj.zby = new_zby;
+            obj.Gpo = Gpo;
+        end
+
+        function backannotate_Rpo(obj, Rpo)
+            % modify Rpo after all routing & initial simulation is
+            % completed in order to improve model
+            
+
+            % all changes will be handled in modify_Rout
+            Rout = eval_parallel([Rpo, obj.Rout_par]);
+
+            if (Rout ~= Inf)
+                % change soft cell's output impedance
+                % calculate new Rout
+                % calculate new Av
+                new_Av1 = -obj.Gpo*Rout;
+                if isinf(obj.Rout_par)
+                    new_Av2 = (1 + obj.Gpo*Rpo);
+                else
+                    new_Av2 = (1 + obj.Gpo*Rpo)*obj.Rout_par/(Rpo + obj.Rout_par);
+                end
+
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'Av1', num2str(new_Av1));
+                set_param(block_name, 'Av2', num2str(new_Av2));
+
+                % update tf function
+                obj.tf.Numerator{1} = new_Av1.*[1/(obj.zby*2*pi) 1];
+                obj.tf.Numerator{2} = new_Av2;
+          
+                % update BW
+                if obj.BW ~= Inf
+                    % calculate new output pole
+                    s_BW = 1/Rout/obj.Cout;
+                    new_BW = s_BW/2/pi;
+
+                    % update simulink model
+                    set_param(block_name, 'BW', num2str(new_BW));
+
+                    % update tf function
+                    obj.tf.Denominator{1} = [(1/s_BW) 1];
+                    obj.tf.Denominator{2} = [(1/s_BW) 1];
+
+                    % modify property
+                    obj.BW = new_BW;
+                end
+
+                % modify properties
+                obj.Av = [new_Av1, new_Av2];
+                obj.Rout = Rout;
+
+                % update node impedance of connecting cells
+                obj.reload_Rout(Rout);
+            end
+        end
+
+        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
+            % updates the inherent Cin of this soft cell
+
+            % calculate parasitic capacitance
+            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
+
+            % update new Cin
+            new_Cin = new_inherent_Cin + Cin_par;
+            obj.modify_Cin(new_Cin, in_num);
+
+            % reload source of this soft cell
+            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
+
+            % update properties
+            obj.inherent_Cin(in_num) = new_inherent_Cin;
+        end
+
+        function backannotate_inherent_Cout(obj, new_inherent_Cout)
+            % updates the inherent Cout of this soft cell
+
+            % calculate zby (RHP)
+            % NOTE: the inherent Cout of this cell is just cgd
+            new_zby = -obj.Gpo/2/pi/new_inherent_Cout;
+
+            % update tf model
+            obj.tf.Numerator{1} = obj.Av(1).*[1/(new_zby*2*pi) 1];
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'zby', num2str(new_zby));
+            
+            % modify parameters
+            obj.zby = new_zby;
+
+            % calculate parasitic capacitance
+            Cout_par = obj.Cout - obj.inherent_Cout;
+
+            % update new Cout
+            new_Cout = new_inherent_Cout + Cout_par;
+            obj.modify_Cout(new_Cout);
+
+            % reload any destination cells of this soft cell 
+            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
+
+            % update properties
+            obj.inherent_Cout = new_inherent_Cout;
+        end
+
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
@@ -178,7 +315,7 @@ classdef RpvClass < SumFBClass
         function unload_Cout(obj, ~)
             % remove output pole if we are following this stage with
             % integrator cell
-
+            
             % remove BW if it exists
             if obj.BW ~= Inf
                 % return tf model to original form
@@ -209,7 +346,7 @@ classdef RpvClass < SumFBClass
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout_par(obj, Rout_par, ~)
-            if (Rout_par ~= Inf) && (Rout_par ~= obj.Rout_par)
+            if (Rout_par ~= Inf)
                 % calculate new Rout
                 Rout = eval_parallel([obj.Rpo, Rout_par]);
 
@@ -223,8 +360,8 @@ classdef RpvClass < SumFBClass
                 set_param(block_name, 'Av2', num2str(new_Av2));
 
                 % update tf function
-                obj.tf.Numerator{1} = Av1.*[1/(obj.zby*2*pi) 1];
-                obj.tf.Numerator{2} = Av2;
+                obj.tf.Numerator{1} = new_Av1.*[1/(obj.zby*2*pi) 1];
+                obj.tf.Numerator{2} = new_Av2;
           
                 % update BW
                 if obj.BW ~= Inf
@@ -243,8 +380,11 @@ classdef RpvClass < SumFBClass
                     obj.BW = new_BW;
                 end
 
-                % reload all dest cells of Gt
-                % dest = obj.dst_blocks{1};
+                % % calculate new VOCM due to new Rout
+                % new_VOCM = obj.chart.io*Rout_par;
+                % 
+                % % update all VICM of any cell connected to obj's output
+                % dest = obj.dst_blocks{1}; % SISO block --> 1 dest cell
                 % if ~isempty(dest)
                 %     dest_num = length(dest.block);
                 %     for i = 1:1:dest_num
@@ -259,6 +399,7 @@ classdef RpvClass < SumFBClass
                 obj.Av = [new_Av1, new_Av2];
                 obj.Rout = Rout;
                 obj.Rout_par = Rout_par;
+                % obj.VOCM = new_VOCM;
             end
         end
 

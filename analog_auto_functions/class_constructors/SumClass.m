@@ -54,15 +54,16 @@ classdef SumClass < SoftCellClass
         operation = {"+"} % must be either "+" or "-"
         input_type string = "none" 
         output_type string = "none"
+    end
+
+    properties (Hidden = true)
         Rin {mustBeNumeric} = [0,0]
         Rout {mustBeNumeric} = 0
         Cin {mustBeNumeric} = [0,0]
         Cout {mustBeNumeric} = 0
+        
         VICM {mustBeNumeric} = [NaN, NaN]
         VOCM {mustBeNumeric} = NaN
-    end
-
-    properties (Hidden = true)
         VOH {mustBeNumeric} = Inf
         VOL {mustBeNumeric} = -Inf
         

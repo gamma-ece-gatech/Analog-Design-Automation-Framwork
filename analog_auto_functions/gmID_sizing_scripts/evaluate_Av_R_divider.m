@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)   
+function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL)   
     % This function takes the specifications for a resistive divider. 
     % The resistive (and thus gain) range used is fixed.
 
@@ -7,7 +7,8 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
 
     % Inputs:
     %   Av [num]: DC voltage gain
-    %   Roptimal [num]: optimal resistor value for R1
+    %   vocm [num]: expected/desired output voltage DC level
+    %   iQ [num]: expected/desired quiescent current draw
     %   RL [num]: expected load resistance
 
     % Outputs:
@@ -22,6 +23,9 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
     %       Rout [num]: output resistance of the stage
     %       Cin [num]: input capacitance of the stage
     %       Cout [num]: output capacitance of the stage
+    %       iQ [num]: expected/desired quiescent current draw
+    %       VICM [num]: expected input common-mode voltage level
+    %       VOCM [num]: expected output common-mode voltage level
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
     
@@ -33,7 +37,7 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
     Av_min = Rmin/(Rmin + Rmax);
     Av_max = Rmax/(Rmin + Rmax);
 
-    % sizing the capacitor divider
+    % sizing the resistive divider
     possible = 0; sizing_chart = struct();
 
     % check against design limits
@@ -43,10 +47,11 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
     
     % Av = R2/(R1 + R2)
     if isfinite(RL)
-        R1 = Roptimal;
-        R2eff = Av*R1/(1 - Av);
+        % calculate R2 s.t. we satisfy vocm & iQ
+        R2eff = vocm/iQ;
+        R1 = R2eff*(1 - Av)/Av;    
         R2 = R2eff*RL/(RL - Reff);
-    
+           
         if R2 > Rmax
             R2 = Rmax;
             R2eff = RL*R2/(RL + R2);
@@ -64,8 +69,9 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
         Rin = R1 + R2eff;
         Rout = R1*R2eff/(R1 + R2eff);
     else
-        R1 = Roptimal;
-        R2 = Av*R1/(1 - Av);
+        % calculate R2 s.t. we satisfy vocm & iQ
+        R2 = vocm/iQ;
+        R1 = R2*(1 - Av)/Av;  
     
         if R2 > Rmax
             R2 = Rmax;
@@ -83,7 +89,12 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, Roptimal, RL)
         Rout = R1*R2/(R1 + R2);
     end
 
+    % calculate VICM/VOCM
+    VICM = (R1 + R2)*iQ;
+    VOCM = R2*iQ;
+
     possible = 1;
-    sizing_chart = struct('topology', "resistive divider", 'Av', res_gain, 'R1', R1, 'R2', R2, 'Rin', Rin, 'Rout', Rout, 'Cin', 0, 'Cout', 0, 'VOH', Inf, 'VOL', -Inf); 
+    sizing_chart = struct('topology', "resistive divider", 'Av', res_gain, 'R1', R1, 'R2', R2, 'iQ', iQ, ...
+        'Rin', Rin, 'Rout', Rout, 'Cin', 0, 'Cout', 0, 'VICM', VICM, 'VOCM', VOCM, 'VOH', Inf, 'VOL', -Inf); 
     
 end

@@ -64,6 +64,11 @@ function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_ph
                 end
             end
 
+            % % disable all ac sources not on inp_net
+            % if contains(tline, "mag=1") && ~contains(tline, inp_net)
+            %     tline = strrep(tline, "mag=1", "mag=0");
+            % end
+
             % copy old netlist into new netlist
             fprintf(fid_new, "%s\n", tline);
 
@@ -90,8 +95,15 @@ function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_ph
             if ~ischar(tline)
                 break
             end
+
+            % % disable all ac sources not on inp_net
+            % if contains(tline, "mag=1") && ~contains(tline, inp_net)
+            %     tline = strrep(tline, "mag=1", "mag=0");
+            % end
+
             % copy each line into new_netlist
             fprintf(fid_new, "%s\n", tline);
+            
             % add header line
             if contains(tline, "// Programmatically created top-level netlist.")
                 fprintf(fid_new, '// Simulate gain phase and magnitude from nets %s and %s to %s.\n', inp_net, inm_net, out_net);

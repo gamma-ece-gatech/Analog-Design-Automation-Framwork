@@ -132,7 +132,7 @@ function [possible, sizing_chart] = evaluate_Gp_PMOS_Sp(vdo, io_nom, io_max, Rpo
         VOL = VSS; % no limit to how low drain voltage can go 
     
         % calculate zby (RHP)
-        zby = -Gpo_imax/2/pi/cgd;
+        zby = -Gpo_inom/2/pi/cgd;
 
         % construct sizing chart
         sizing_chart = struct('topology', "PMOS pass transistor", 'Gpo', Gpo_inom, 'Rpo', Rpo_inom, ...

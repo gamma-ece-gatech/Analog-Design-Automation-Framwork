@@ -45,15 +45,16 @@ classdef SISOCellClass < SoftCellClass
     properties
         input_type string = "none" 
         output_type string = "none";
+    end
+
+    properties (Hidden = true)
         Rin {mustBeNumeric} = Inf
         Rout {mustBeNumeric} = Inf
         Cin {mustBeNumeric} = 0
         Cout {mustBeNumeric} = 0
+        
         VICM {mustBeNumeric} = NaN
         VOCM {mustBeNumeric} = NaN
-    end
-
-    properties (Hidden = true)
         VOH {mustBeNumeric} = Inf
         VOL {mustBeNumeric} = -Inf
         

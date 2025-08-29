@@ -12,56 +12,49 @@ classdef integCoClass < SISOCellClass
     % an IVSink object. 
 
     % Properties:
-    %   BW [num]: output pole / bandwidth (Hz)
+    %   fo [num]: output capacitor pole / bandwidth (Hz)
     %   zco [num]: ESR zero (Hz)
+    %   fld [num]: loading / non-dominant pole (Hz)
+    %   Co [num]: output capacitance value (F)
 
     properties
-        BW {mustBeNumeric} = Inf % dominant pole
+        Co {mustBeNumeric}
+        fo {mustBeNumeric} = Inf % dominant pole
         zco {mustBeNumeric} = Inf % ESR zero
+        fld {mustBeNumeric} = Inf % non-dominant pole
     end
 
     properties (Hidden = true)
-        Rpar {mustBeNumeric} = Inf
-        Cpar {mustBeNumeric} = Inf
+        Rp {mustBeNumeric} = Inf
+        Cp {mustBeNumeric} = 0
+        Rin_par {mustBeNumeric} = Inf
+        Cin_par {mustBeNumeric} = 0
+        Rout_par {mustBeNumeric} = Inf
+        Cout_par {mustBeNumeric} = 0
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function integ = integCoClass(unique_name, BW, Rout, Resr, path)
+        function integ = integCoClass(unique_name, Co, Resr, path)
             % user may choose minimum specifications
             integ@SISOCellClass(unique_name, tf(1), path);
 
             % size capacitor such to try to meet BW given Rout
-            [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integCo cell generated!\n");
-            end
+            % [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr);
+            % if ~possible
+            %     error("This combination of specifications is not possible to implement in hardware. No integCo cell generated!");
+            % end
 
             % get tf parameters
-            % rin = sizing_chart.Rin;
-            rin = sizing_chart.R;
-            rout = sizing_chart.Rout;
-            cin = sizing_chart.Cin;
-            cout = sizing_chart.Cout;
-            R = sizing_chart.R;
-            C = sizing_chart.C;
-            Cs = sizing_chart.Cs;
-            Rs = sizing_chart.Rs;
-            Av = sizing_chart.Av;
-
-            % calculate transfer function parameters
-            s_BW = 1/R/C/(1 + Av);
-            s_fnd = (1 + Av)/Cs/Rs;
-            new_BW = s_BW/2/pi;
-            new_fnd = s_fnd/2/pi;
-
-            % flip polarity of gain if necessary
-            if K < 0
-                Av = -Av;
-            end
+            % Co = sizing_chart.Co;
+            % zco = sizing_chart.zco;
+            
+            % NO SIZING:
+            zco = 1/2/pi/Co/Resr;
+            sizing_chart = struct('topology', 'output capacitor', 'Co', Co, 'Resr', Resr, 'VOH', Inf, 'VOL', -Inf);
 
             % DEFINE TRANSFER FUNCTION
-            integ_tf = tf(Av, [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1]);
+            integ_tf = tf([1/(zco*2*pi) 1], 1);
             
             % name tf model input and output uniquely
             integ_tf.InputName = unique_name + "_in";
@@ -71,32 +64,23 @@ classdef integCoClass < SISOCellClass
             block_name = path + "/" + unique_name;
             add_block('analog_soft_cells/Integrator', block_name);
 
-            % unlink block from custom library so we may modify block
+            % modify block parameters
+            set_param(block_name, 'K', num2str(1)); 
             set_param(block_name, 'LinkStatus','none'); 
 
-            % add mask parameters
+            % add zco to integrator block
+            % add zco as mask parameter
             objMask = Simulink.Mask.get(block_name);
-            objMask.addParameter('Type', 'edit', 'Name', 'Rm', 'Value', num2str(Av), 'Prompt', 'Voltage Gain (V/V)', 'Container', 'ParameterGroupVar');
-            objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Miller Pole (Hz)', 'Container', 'ParameterGroupVar');
-            objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+            objMask.addParameter('Type', 'edit', 'Name', 'zco', 'Value', num2str(zco), 'Prompt', 'ESR Zero (Hz)', 'Container', 'ParameterGroupVar');
 
-            % delete original Integ response
-            delete_line(block_name, "in1(t)/1", "Integ/1");
-            delete_line(block_name, "Integ/1", "out1(t)/1")
-            delete_block(block_name + "/Integ");
-
-            % add finite integrator response
-            add_block('analog_soft_cells/Finite Integ', block_name + "/Integ");
-            add_line(block_name, "in1(t)/1", "Integ/1");
-            set_param(block_name + "/Integ", 'LinkStatus','none');
-
-            % add pole block to Simulink model
-            add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-            set_param(block_name + "/Output Pole", 'p', 'fnd');
+            % add zero to Simulink model
+            add_block('analog_soft_cells/Zero', block_name + "/ESR Zero");
+            set_param(block_name + "/ESR Zero", 'z', 'zco');
             
-            % route pole block
-            add_line(block_name, "Integ/1", "Output Pole/1");
-            add_line(block_name, "Output Pole/1", "out1(t)/1");
+            % route zero block
+            delete_line(block_name, "in1(t)/1", "Integ/1");
+            add_line(block_name, "in1(t)/1", "ESR Zero/1");
+            add_line(block_name, "ESR Zero/1", "Integ/1");
 
             Simulink.BlockDiagram.arrangeSystem(block_name);
            
@@ -104,230 +88,315 @@ classdef integCoClass < SISOCellClass
             integ.chart = sizing_chart;
             integ.tf = integ_tf;
   
-            integ.input_type =  "voltage";
+            integ.input_type = "voltage";
             integ.output_type = "voltage";
 
-            integ.Rin = rin;
-            integ.Rout = rout;
-            integ.Cin = cin;
-            integ.Cout = cout;
+            integ.Rin = Inf;
+            integ.Rout = Inf;
+            integ.Cin = Co;
+            integ.Cout = Co;
 
-            integ.inherent_Rin = rin;
-            integ.inherent_Rout = rout;
-            integ.inherent_Cin = cin;
-            integ.inherent_Cout = cout;
-            integ.Cs_intentional = Cs;
-            integ.Rs = Rs;
+            integ.inherent_Rin = Inf;
+            integ.inherent_Rout = Inf;
+            integ.inherent_Cin = Co;
+            integ.inherent_Cout = Co;
 
             % set parameters
-            integ.K = K;
-            integ.Av = Av;
-            integ.BW = new_BW;
-            integ.fnd = new_fnd;
-            integ.gm_OTA = sizing_chart.Gm;
+            integ.Co = Co;
+            integ.zco = zco;
 
             % set headroom limits
             integ.VOH = sizing_chart.VOH;
             integ.VOL = sizing_chart.VOL;
-
-            if ~differential
-                % single-ended integVV has VOCM fixed by FB loop
-                integ.set_VOCM(sizing_chart.VOCM);
-            end
-            integ.differential = differential;
-        end
-
-        %% BACK-ANNOTATION
-        function backannotate_gm_OTA(obj, Gm)
-            if Gm < 0
-                error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
-            end
-
-            % modify Gm post-simulation
-            % Gm affects gain (therefore also changes BW & fnd)
-            new_Av = obj.Av*Gm/obj.gm_OTA;
-            new_BW = obj.BW*(1 + abs(obj.Av))/(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
-            new_fnd = obj.fnd/(1 + abs(obj.Av))*(1 + abs(new_Av));
-            s_fnd = new_fnd*2*pi; 
-
-            % update tf model
-            obj.tf.Numerator{1} = new_Av;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(new_Av));
-            set_param(block_name, 'BW', num2str(new_BW));
-            set_param(block_name, 'fnd', num2str(new_fnd));
-
-            % modify property
-            obj.gm_OTA = Gm;
-            obj.BW = new_BW;
-            obj.fnd = new_fnd;
-            obj.Av = new_Av;
-        end
-
-        function backannotate_Rs(obj, Rs)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % back-annotate Rs (first-stage output impedance) for 2-stage Av
-            % update gain, BW (due to gain change)
-            % fnd doesn't change due to Rs cancellation in GBW term
-            new_Av = obj.Av*Rs/obj.Rs;
-            new_BW = obj.BW*(1 + abs(obj.Av))/(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
-            s_fnd = (1 + abs(new_Av))/Rs/obj.Cs_intentional;
-            new_fnd = s_fnd/2/pi;
-
-            % update tf model
-            obj.tf.Numerator{1} = new_Av;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(new_Av));
-            set_param(block_name, 'BW', num2str(new_BW));
-            set_param(block_name, 'fnd', num2str(new_fnd));
-
-            % modify properties
-            obj.BW = new_BW;
-            obj.Av = new_Av;
-            obj.Rs = Rs;
-            obj.fnd = new_fnd;
-        end
-
-        function backannotate_Cs(obj, new_Cs)
-            % back-annotate Cs of two-stage Av cell
-
-            % since there are no other source/dest cells connected to this
-            % node, just modify Cs directly
-            obj.modify_Cs(new_Cs);
-        end
-
-        function backannotate_inherent_Cin(obj, new_inherent_Cin)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin - obj.inherent_Cin;
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % new_inherent_Cout includes chart.C!
-            new_inherent_Cout = new_inherent_Cout + obj.chart.C;
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
         end
 
         %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
         function load_Rin(obj, Rp, ~)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin, Rp]);
+            % load parasitic Rp to output/input node
+            new_Rp = eval_parallel([obj.Rp, Rp]);
 
-            obj.modify_Rin(new_Rin);
-        end
+            if isfinite(Rp)
+                % additionally must load this Rp to any connected cells on
+                % the input side, because input node == output node
+                % physically
 
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
+                % update any cells connected to the output port
+                dest = obj.dst_blocks{1};
+                if ~isempty(dest.block)
+                    dest_num = length(dest.block);
+                    for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                        dest_cell = dest.block{g};
+                        dest_cell.load_Rin(Rp, dest.port(g))
+                    end
+                end
 
-            obj.modify_Cin(new_Cin);
-        end
+                % if there is no fo pole, add it to the system
+                % create pole in simulink and then let modify_Rp calculate
+                % the true values
+                if isinf(obj.fo)
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'fo', 'Value', num2str(1), 'Prompt', 'Output Capacitor Pole (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Co Pole");
+                    set_param(block_name + "/Co Pole", 'p', 'fo');
+                    
+                    % route pole block
+                    delete_line(block_name, "ESR Zero/1", "Integ/1");
+                    add_line(block_name, "Co Pole/1", "Integ/1");
+                    add_line(block_name, "ESR Zero/1", "Co Pole/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
 
-        function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node
-            % for our op-amp, we are ignoring its own non-dominant pole
-            new_Cout = obj.Cout + Cp;
-
-            obj.modify_Cout(new_Cout);
-        end
-
-        function unload_Cout(obj, ~)
-            % remove output pole if we are following this stage with
-            % integrator cell
-
-            % our op-amp model does not have an output pole, as we assume
-            % its frequency response is extended by the RC FB loop
-
-            % set unload_flag = 1
-            obj.unload_flag = 1;
-        end
-
-        %% MODIFY NODE IMPEDANCES
-        function modify_Rout(obj, Rout, ~)
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                % since we don't include the output pole of the op-amp,
-                % Rout does not affect our frequency response
-                obj.Rout = Rout;
+                    % let modify_Rp calculate fo's value
+                    obj.fo = 1;
+                end
+    
+                % modify properties
+                obj.modify_Rp(new_Rp);
             end
         end
 
-        function modify_Rin(obj, Rin, ~)
-            % modify property
-            obj.Rin = Rin;
+        function load_Rout(obj, Rp, ~)
+            % load parasitic Rp to output/input node
+            new_Rp = eval_parallel([obj.Rp, Rp]);
+
+            if isfinite(Rp)
+                % additionally must load this Rp to any connected cells on
+                % the output side, because input node == output node
+                % physically
+    
+                % modify properties
+                obj.modify_Rp(new_Rp);
+
+                % update any cells connected to the input port
+                src = obj.src_blocks{1};
+                if ~isempty(src.block)
+                    % load sourcing cells with Rp as well
+                    src_cell = src.block{1};
+                    src_cell.load_Rout(Rp, src.port);
+                end
+            end
         end
 
-        function modify_Cin(obj, Cin, ~)
-            % modify property
-            obj.Cin = Cin;
+        function load_Cin(obj, Cp, ~)
+            % load parasitic Cp to output/input node
+            new_Cp = obj.Cp + Cp;
+
+            if (Cp > 0)
+                % additionally must load this Cp to any connected cells on
+                % the output side, because input node == output node
+                % physically
+    
+                % modify properties
+                obj.modify_Cp(new_Cp);
+
+                % update any cells connected to the output port
+                dest = obj.dst_blocks{1};
+                if ~isempty(dest.block)
+                    dest_num = length(dest.block);
+                    for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                        dest_cell = dest.block{g};
+                        dest_cell.load_Cin(Cp, dest.port(g))
+                    end
+                end
+            end
         end
 
-        function modify_Cout(obj, Cout, ~)
-            % since we don't include the output pole of the op-amp,
-            % Cout does not affect our frequency response
+        function load_Cout(obj, Cp, ~)
+            % load parasitic Cp to output/input node
+            new_Cp = obj.Cp + Cp;
 
-            % modify property
-            obj.Cout = Cout;
+            if (Cp > 0)
+                % additionally must load this Cp to any connected cells on
+                % the input side, because input node == output node
+                % physically
+
+                % update any cells connected to the input port
+                src = obj.src_blocks{1};
+                if ~isempty(src.block)
+                    % load sourcing cells with Rp as well
+                    src_cell = src.block{1};
+                    src_cell.load_Cout(Cp, src.port);
+                end
+
+                % if there is no fld pole, add it to the system
+                % create pole in simulink and then let modify_Cp calculate
+                % the true values
+                if isinf(obj.fld) && (obj.Rp ~= Inf)
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'fld', 'Value', num2str(1), 'Prompt', 'Loading Pole (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Loading Pole");
+                    set_param(block_name + "/Loading Pole", 'p', 'fld');
+                    
+                    % route pole block
+                    delete_line(block_name, "Integ/1", "out1(t)/1");
+                    add_line(block_name, "Integ/1", "Loading Pole/1");
+                    add_line(block_name, "Loading Pole/1", "out1(t)/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+
+                    % let modify_Cp calculate fo's value
+                    obj.fld = 1;
+                end
+    
+                % modify properties
+                obj.modify_Cp(new_Cp);
+            end
         end
 
-        function modify_Cs(obj, Cs)
-            % update non-dominant pole
-            % calculate new fnd
-            s_fnd = (1 + abs(obj.Av))/Cs/obj.Rs;
-            new_fnd = s_fnd/2/pi;
+        %% MODIFY NODE IMPEDANCES
+        function modify_Rin_par(obj, Rp, ~)
+            obj.modify_Rp(Rp);
+        end
+        
+        function modify_Rout_par(obj, Rp, ~)
+            obj.modify_Rp(Rp);
+        end
 
-            % update tf model
-            s_BW = obj.BW*2*pi;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+        function modify_Cin_par(obj, Cp, ~)
+            obj.modify_Cp(Cp);
+        end
+        
+        function modify_Cout_par(obj, Cp, ~)
+            obj.modify_Cp(Cp);
+        end
 
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fnd', num2str(new_fnd));
+        function modify_Cp(obj, Cp)
+            % NOTE: the loading function with ensure Cp ~= 0 and Cp ~=
+            % obj.Cp
+
+            % calculate new Cin/Cout
+            ctotal= obj.Co + Cp;
+
+            if isfinite(obj.fld)
+                % calculate new fld
+                s_fld = 1/Cp/obj.chart.Resr;
+                new_fld = s_fld/2/pi;
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'fld', num2str(new_fld));
+    
+                % update tf model
+                if isfinite(obj.fo)
+                    % calculate new fo
+                    s_fo = 1/obj.Rin/ctotal;
+                    new_fo = s_fo/2/pi;
+    
+                    % update tf model
+                    obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+    
+                    % update simulink model
+                    set_param(block_name, 'fo', num2str(new_fo));
+    
+                    % modify properties
+                    obj.fo = new_fo;
+                else
+                    % update tf model
+                    obj.tf.Denominator = [1/s_fld 1];
+                end
+
+                % modify property
+                obj.fld = new_fld;
+
+            elseif isfinite(obj.fo)
+                % calculate new fo
+                s_fo = 1/obj.Rin/ctotal;
+                new_fo = s_fo/2/pi;
+
+                % update tf model
+                obj.tf.Denominator = [1/s_fo 1];
+
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'fo', num2str(new_fo));
+
+                % modify properties
+                obj.fo = new_fo;
+            end
 
             % modify property
-            obj.fnd = new_fnd;
-            obj.Cs_intentional = Cs;
+            obj.Cp = Cp;
+            obj.Cin_par = Cp;
+            obj.Cout_par = Cp;
+            obj.Cin = ctotal;
+            obj.Cout = ctotal;
+        end
+
+        function modify_Rp(obj, Rp)
+            % NOTE: the loading function with ensure Rp ~= 0 and Rp ~=
+            % obj.Rp
+
+            if isfinite(obj.fo)
+                % calculate new fo
+                s_fo = 1/Rp/obj.Cout;
+                new_fo = s_fo/2/pi;
+
+                % update tf model
+                if isfinite(obj.fld)
+                    s_fld = obj.fld*2*pi;
+                    obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+                else
+                    obj.tf.Denominator = [1/s_fo 1];
+                end
+
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'fo', num2str(new_fo));
+
+                % modify properties
+                obj.fo = new_fo;
+            end
+
+            % modify properties
+            obj.Rin = Rp;
+            obj.Rout = Rp;
+            obj.Rp = Rp;
+            obj.Rin_par = Rp;
+            obj.Rout_par = Rp;
+        end
+
+
+        %% modify set_VICM & set_VOCM to account for shared node
+        function set_VICM(obj, VICM, ~)
+            % VICM = VOCM for this cell
+            
+            if isnan(obj.VICM)
+                set_VICM@SISOCellClass(obj, VICM);
+
+                % VICM and VOCM are actually the same node
+                if isnan(obj.VOCM)
+                    obj.set_VOCM(VICM);
+                elseif (obj.VOCM ~= VICM)
+                    error("ERROR: Setting VICM conflicts with existing VOCM in %s RzClass cell!\n", obj.unique_name);
+                end   
+            end
+        end
+
+        function set_VOCM(obj, VOCM, ~)
+            % VICM = VOCM for this cell
+
+            if isnan(obj.VOCM)
+                set_VOCM@SISOCellClass(obj, VOCM);
+                
+                % VICM and VOCM are actually the same node
+                if isnan(obj.VICM)
+                    obj.set_VICM(VOCM);
+                elseif (obj.VICM ~= VOCM)
+                    error("ERROR: Setting VOCM conflicts with existing VICM in %s RzClass cell!\n", obj.unique_name);
+                end  
+            end
         end
     end
 end

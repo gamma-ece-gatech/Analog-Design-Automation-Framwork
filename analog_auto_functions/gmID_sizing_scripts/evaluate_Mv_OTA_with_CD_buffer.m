@@ -37,62 +37,12 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
     %       VOL_OTA [num]: VOL of the OTA stage
     %       VICM_minus_VOCM_buffer [num]: relationship between VICM & VOCM 
     %           for output buffer
-    
-    % FIXED SPECIFICATIONS:
-    gmID_gm_const = 12; % balanced between weak and strong inversion
-    gmID_load_const = 7; % strong inversion for high rop, low headroom consumption, and reduced system noise
-    N_type = 1; % always N-type for now
-    
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
-    else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
-    end
-    
-    %% wrap N vs. P as an if-else statement with chart select
-    if N_type
-        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'));
-        self_gain_L_chart = self_gain_Gm_chart;
-        fT_Gm_chart = readtable(fullfile(path, 'fT_N_gmID.csv'));
-        fT_L_chart = fT_Gm_chart;
-        id_W_Gm_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'));
-        id_W_L_chart = id_W_Gm_chart;
-        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'));
-        gmID_L_chart = gmID_Gm_chart;
-    else
-        self_gain_L_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'));
-        self_gain_Gm_chart = self_gain_L_chart;
-        fT_L_chart = readtable(fullfile(path, 'fT_P_gmID.csv'));
-        fT_Gm_chart = fT_L_chart;
-        id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
-        id_W_Gm_chart = id_W_L_chart;
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'));
-        gmID_Gm_chart = gmID_L_chart;
-    end
 
     %% GM/ID METHODOLOGY
     possible = 0;
 
     % size the buffer
-    [possible_buffer, sizing_chart_buffer] = evaluate_Av_CD_buffer(1, fnd, CL, "N", PDK);
+    [possible_buffer, sizing_chart_buffer] = evaluate_Av_CD_buffer(1, fnd, CL, "P", PDK);
 
     if ~possible_buffer
         fprintf(2, 'Buffer unable to be generated in Mv cell!\n');
@@ -124,8 +74,9 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
         OTA_gain = sizing_chart_OTA.Gm*sizing_chart_OTA.Rout;
         total_Av = OTA_gain*buffer_gain;
 
-        % calculate 
+        % calculate other parameters
         Cs = sizing_chart_OTA.Cout + sizing_chart_buffer.Cin;
+        VOL_minus_VICM = sizing_chart_OTA.VOL_minus_VICM - sizing_chart_buffer.VICM_minus_VOCM;
 
         sizing_chart = struct('topology', sizing_chart_OTA.topology + " with CD buffer", 'Av', total_Av, ...
             'Gm', sizing_chart_OTA.Gm, 'OTA_gain', OTA_gain, 'gm_buffer', sizing_chart_buffer.gm_buffer, 'buffer_gain', buffer_gain, ...
@@ -134,6 +85,6 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
             'buffer_W_load', sizing_chart_buffer.W_load, 'buffer_L_load', sizing_chart_buffer.L_load, 'ID', sizing_chart_OTA.ID, ...
             'ID2', sizing_chart_buffer.ID, 'OTA_Rout', sizing_chart_OTA.Rout, 'Rin', sizing_chart_OTA.Rin, 'Rout', sizing_chart_buffer.Rout, ...
             'OTA_Cout', Cs, 'Cin', sizing_chart_OTA.Cin, 'Cout', sizing_chart_buffer.Cout, 'VOH', sizing_chart_buffer.VOH, ...
-            'VOL', sizing_chart_buffer.VOL, 'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx);
+            'VOL_minus_VICM', VOL_minus_VICM, 'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx);
     end
 end

@@ -2,7 +2,7 @@
 m="start"
 while [ "$m" = "start" ] || [ "$m" = "r" ] || [ "$m" = "R" ]; do
   [ "$m" != "start" ] && builtin echo -e "\n\n\n\n\e[31mRECONNECTING, PLEASE WAIT...\e[0m\n\n\n\n"
-  ssh "ece-linlab08.ece.gatech.edu" -l "sli741" -p 22 -Y -o ForwardX11Trusted=yes -o ForwardX11=yes  -C -o Compression=yes  -Z 
+  ssh "shaolan-srv2.ece.gatech.edu" -l "sli741" -p 22 -Y -o ForwardX11Trusted=yes -o ForwardX11=yes  -C -o Compression=yes  -Z 
   i0=0
   s0=""
   while [ "$i0" -lt "${COLUMNS:-80}" ]; do

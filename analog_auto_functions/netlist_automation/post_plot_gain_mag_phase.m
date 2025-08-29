@@ -46,16 +46,14 @@ function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, text
     %% plot gain phase & magnitude
     if plot
         % plot gain mag vs. log frequency
-        s_log = log10(s);
-    
         figure()
         title("Simulated Netlist Bode Response")
         hold on
         yyaxis left
-        plot(s_log, gain_mag);
+        plot(log10(s), gain_mag);
         ylabel("Magnitude (dB)");
         yyaxis right
-        plot(s_log, gain_phase);
+        plot(log10(s), gain_phase);
         ylabel("Phase (deg)");
         xlabel("Log Frequency (Hz)");
         hold off

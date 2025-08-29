@@ -5,18 +5,24 @@ classdef IVSink < SinkClass
     %   Rin [num]: input node resistance (Ohms)
     %   Cin [num]: input node capacitance (F)
     %   VICM [num]: input common-mode level (V)
+    %   RL [num]: inherent loading resistance (Ohms)
     %   CL [num]: inherent loading capacitance (F)
 
     properties
+        RL {mustBeNumeric} = Inf
+        CL {mustBeNumeric} = 0
+    end
+
+    properties (Hidden = true)
         Rin {mustBeNumeric} = Inf
         Cin {mustBeNumeric} = 0
+
         VICM {mustBeNumeric} = NaN
-        CL {mustBeNumeric} = 0
     end
 
     methods   
         %% CLASS CONSTRUCTOR
-        function obj = IVSink(unique_name, signal_type, Cload, differential, sys_path)
+        function obj = IVSink(unique_name, signal_type, Rload, Cload, differential, sys_path)
             % construct source cell (creates tf = 1 model)
             obj@SinkClass(unique_name, signal_type, sys_path);
 
@@ -27,10 +33,11 @@ classdef IVSink < SinkClass
             set_param(block_name  + "/Probe", 'VariableName', unique_name);
 
             % set properties
-            obj.Rin = Inf;
-            obj.differential = differential;
+            obj.Rin = Rload;
+            obj.RL = Rload;
             obj.Cin = Cload;
             obj.CL = Cload;
+            obj.differential = differential;
         end
 
         %% SET VICM

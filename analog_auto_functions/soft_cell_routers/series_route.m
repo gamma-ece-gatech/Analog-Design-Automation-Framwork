@@ -78,5 +78,4 @@ function series_route(in, in_num, out, out_num, path)
     % add in to the src_blocks of out
     out.src_blocks{out_num}.block = [out.src_blocks{out_num}.block, {in}];
     out.src_blocks{out_num}.port = [out.src_blocks{out_num}.port, in_num];
-
 end
