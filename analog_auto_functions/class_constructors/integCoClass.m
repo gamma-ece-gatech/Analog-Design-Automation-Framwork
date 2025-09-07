@@ -120,15 +120,15 @@ classdef integCoClass < SISOCellClass
                 % the input side, because input node == output node
                 % physically
 
-                % update any cells connected to the output port
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest.block)
-                    dest_num = length(dest.block);
-                    for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                        dest_cell = dest.block{g};
-                        dest_cell.load_Rin(Rp, dest.port(g))
-                    end
-                end
+                % % update any cells connected to the output port
+                % dest = obj.dst_blocks{1};
+                % if ~isempty(dest.block)
+                %     dest_num = length(dest.block);
+                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                %         dest_cell = dest.block{g};
+                %         dest_cell.load_Rin(Rp, dest.port(g))
+                %     end
+                % end
 
                 % if there is no fo pole, add it to the system
                 % create pole in simulink and then let modify_Rp calculate
@@ -173,13 +173,13 @@ classdef integCoClass < SISOCellClass
                 % modify properties
                 obj.modify_Rp(new_Rp);
 
-                % update any cells connected to the input port
-                src = obj.src_blocks{1};
-                if ~isempty(src.block)
-                    % load sourcing cells with Rp as well
-                    src_cell = src.block{1};
-                    src_cell.load_Rout(Rp, src.port);
-                end
+                % % update any cells connected to the input port
+                % src = obj.src_blocks{1};
+                % if ~isempty(src.block)
+                %     % load sourcing cells with Rp as well
+                %     src_cell = src.block{1};
+                %     src_cell.load_Rout(Rp, src.port);
+                % end
             end
         end
 
@@ -195,15 +195,15 @@ classdef integCoClass < SISOCellClass
                 % modify properties
                 obj.modify_Cp(new_Cp);
 
-                % update any cells connected to the output port
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest.block)
-                    dest_num = length(dest.block);
-                    for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                        dest_cell = dest.block{g};
-                        dest_cell.load_Cin(Cp, dest.port(g))
-                    end
-                end
+                % % update any cells connected to the output port
+                % dest = obj.dst_blocks{1};
+                % if ~isempty(dest.block)
+                %     dest_num = length(dest.block);
+                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                %         dest_cell = dest.block{g};
+                %         dest_cell.load_Cin(Cp, dest.port(g))
+                %     end
+                % end
             end
         end
 
@@ -216,13 +216,13 @@ classdef integCoClass < SISOCellClass
                 % the input side, because input node == output node
                 % physically
 
-                % update any cells connected to the input port
-                src = obj.src_blocks{1};
-                if ~isempty(src.block)
-                    % load sourcing cells with Rp as well
-                    src_cell = src.block{1};
-                    src_cell.load_Cout(Cp, src.port);
-                end
+                % % update any cells connected to the input port
+                % src = obj.src_blocks{1};
+                % if ~isempty(src.block)
+                %     % load sourcing cells with Rp as well
+                %     src_cell = src.block{1};
+                %     src_cell.load_Cout(Cp, src.port);
+                % end
 
                 % if there is no fld pole, add it to the system
                 % create pole in simulink and then let modify_Cp calculate
@@ -257,18 +257,88 @@ classdef integCoClass < SISOCellClass
 
         %% MODIFY NODE IMPEDANCES
         function modify_Rin_par(obj, Rp, ~)
+            % update any cells connected to the output port
+            dest = obj.dst_blocks{1};
+            if ~isempty(dest.block)
+                dest_num = length(dest.block);
+                for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                    % load destination cells with Rp as well
+                    dest_cell = dest.block{g};
+                    try
+                        Rin_other = extract_parallel(obj.Rp, dest_cell.Rin(dest.port(g)));
+                        new_Rin = eval_parallel([Rin_other, Rp]);
+                        dest_cell.modify_Rin(new_Rin, dest.port(g));
+                    catch
+                        Rin_par_other = extract_parallel(obj.Rp, dest_cell.Rin_par(dest.port(g)));
+                        new_Rin_par = eval_parallel([Rin_par_other, Rp]);
+                        dest_cell.modify_Rin_par(new_Rin_par, dest.port(g));
+                    end
+                end
+            end
+
+            % modify Rp
             obj.modify_Rp(Rp);
         end
         
         function modify_Rout_par(obj, Rp, ~)
+            % update any cells connected to the input port
+            src = obj.src_blocks{1};
+            if ~isempty(src.block)
+                % load sourcing cells with Rp as well
+                src_cell = src.block{1};
+                try
+                    Rout_other = extract_parallel(obj.Rp, dest_cell.Rout(dest.port(g)));
+                    new_Rout = eval_parallel([Rout_other, Rp]);
+                    src_cell.modify_Rout(new_Rout, src.port);
+                catch
+                    Rout_par_other = extract_parallel(obj.Rp, src_cell.Rout_par(src.port));
+                    new_Rout_par = eval_parallel([Rout_par_other, Rp]);
+                    src_cell.modify_Rout_par(new_Rout_par, src.port);
+                end
+            end
+
+            % modify Rp
             obj.modify_Rp(Rp);
         end
 
         function modify_Cin_par(obj, Cp, ~)
+            % update any cells connected to the output port
+            dest = obj.dst_blocks{1};
+            if ~isempty(dest.block)
+                dest_num = length(dest.block);
+                for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                    % load destination cells with Cp as well
+                    dest_cell = dest.block{g};
+                    try
+                        new_Cin = dest_cell.Cin(dest.port(g)) - obj.Cp + Cp;
+                        dest_cell.modify_Cin(new_Cin, dest.port(g));
+                    catch
+                        new_Cin_par = dest_cell.Cin_par(dest.port(g)) - obj.Cp + Cp;
+                        dest_cell.modify_Cin_par(new_Cin_par, dest.port(g));
+                    end
+                end
+            end
+
+            % modify Cp
             obj.modify_Cp(Cp);
         end
         
         function modify_Cout_par(obj, Cp, ~)
+            % update any cells connected to the input port
+            src = obj.src_blocks{1};
+            if ~isempty(src.block)
+                % load sourcing cells with Cp as well
+                src_cell = src.block{1};
+                try
+                    new_Cout = src_cell.Cout(src.port) - obj.Cp + Cp;
+                    src_cell.modify_Cout(new_Cout, src.port);
+                catch
+                    new_Cout_par = src_cell.Cout_par(src.port) - obj.Cp + Cp;
+                    src_cell.modify_Cout_par(new_Cout_par, src.port);
+                end
+            end
+
+            % modify Cp
             obj.modify_Cp(Cp);
         end
 

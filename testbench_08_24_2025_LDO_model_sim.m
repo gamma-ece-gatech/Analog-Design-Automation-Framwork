@@ -2,7 +2,7 @@
 % Simulating entire LDO model
 
 clear; clc; 
-cd 'C:\Users\andre\OneDrive\Documents\MATLAB\analog_automation_project';
+cd 'C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project';
 
 % add function/class library
 addpath(genpath('analog_auto_functions'));
@@ -11,15 +11,15 @@ addpath('analog_soft_cell_library');
 
 %% initialize testbench
 mymodel = 'LDO_model';
-dump = "C:\Users\andre\OneDrive\Documents\MATLAB\dump";
+dump = "C:\Users\sandr\OneDrive\Documents\MATLAB\dump";
 open_system(new_system(mymodel)); % create new simulink file programmatically
 
 %% input parameters
-Fs = 5000; % number of samples
+Fs = 20000; % number of samples
 input_freq = 1e3;
 amplitude = -0.1;
 t_start = 0;
-t_stop = 10/input_freq;
+t_stop = 100/input_freq;
 t = linspace(t_start, t_stop, Fs); % time interval
 tstep = t(2) - t(1);
 
@@ -37,7 +37,7 @@ vocm = 1.5; iQ = 5e-6; GBW = 37e6;
 Co = 5e-6; ESR = 0.1;
 
 %% netlist?
-netlist_only = 1;
+netlist_only = 0;
 
 %% create system
 % create soft cells
@@ -280,6 +280,7 @@ plot(tvin, vin_tran);
 ylabel("Signal (V)");
 xlabel("Time (s)");
 legend('Simulink', 'Netlist');
+xlim([out1.tout(19500), out1.tout(end)]);
 hold off
 
 figure()
@@ -290,6 +291,7 @@ plot(tvout, vout_tran);
 ylabel("Signal (V)");
 xlabel("Time (s)");
 legend('Simulink', 'Netlist');
+xlim([out1.tout(19500), out1.tout(end)]);
 hold off
 
 % figure()

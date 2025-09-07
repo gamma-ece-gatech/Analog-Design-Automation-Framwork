@@ -46,7 +46,11 @@ function [H, L, soft_cell_array] = generate_LDO(vin, vo, vr, ALNR_max, Rout_max,
     % iteratively size Mv & Sp, which rely on each other
     Sp = RpvClass("Sp", vdo, io_nom, io_max, Rpo_max, Gpo_min, 0.5, mymodel);
     Mv = MvClass("Mv", Mv_min, Mv_GBW_min, Mv_fnd_min, Sp.Cin(1), mymodel);
-    VGS_max = vin - (Mv.VOL_minus_VICM + vref);
+    if isfield(Mv.chart, "VOL_minus_VICM")
+        VGS_max = vin - (Mv.VOL_minus_VICM + vref);
+    else
+        VGS_max = vin - Mv.VOL;
+    end
     Sp = RpvClass("Sp", vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, mymodel);
     Mv = MvClass("Mv", Mv_min, Mv_GBW_min, Mv_fnd_min, Sp.Cin(1), mymodel);
 
