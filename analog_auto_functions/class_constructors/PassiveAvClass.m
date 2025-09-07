@@ -400,7 +400,6 @@ classdef PassiveAvClass < AvClass
                 % modify Rin
                 new_Rin = eval_parallel([obj.Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, Rout_par])]); 
 
-
                 % calculate new VICM & VOCM due to new Rout
                 new_VICM = obj.chart.iQ*(obj.chart.R1 + eval_parallel([Rout_par, obj.chart.R2]));
                 new_VOCM = obj.chart.iQ*eval_parallel([Rout_par, obj.chart.R2]);

@@ -1,4 +1,4 @@
-function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, netlist, path)
+function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, device, soft_cell, netlist, path)
     % This function prepares a complete netlist to extract an operating
     % point of the specified soft cell (or subcircuit) within the netlist.
     % This isaccomplished through DC simulation. An OCEAN script will be 
@@ -10,10 +10,12 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
     % on the # of simulations that must be run. The OCEAN script remains
     % unique, however.
 
-    % Currently supports the oppoints "gm" and "gm_buffer".
+    % For Gm/input devices, usually use "M0", unless it is a buffer, then
+    % use "B0". The loading device usually uses "M1".
 
     % Inputs:
     %   oppoint [str]: name of operating point we want to extract
+    %   device [str]: name of device we want to extract oppoint from 
     %   soft_cell: SoftCellClass obj we want the oppoint of
     %   netlist [str]: path of the netlist file to add spectre simulation to
     %   path [str]: netlist path
@@ -125,7 +127,7 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
 
     % determine rawfile path (where simulation results are stored)
     rawfile = new_netlist_name + ".raw";
-    data_out = sprintf("oppoint_%s_%s_result.txt", oppoint, soft_cell.unique_name);
+    data_out = sprintf("oppoint_%s_%s_%s_result.txt", soft_cell.unique_name, device, oppoint);
     
     if ~isempty(spectre_netlists)
         % add to the existing OCEAN script for this spectre simulation
@@ -164,29 +166,9 @@ function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, soft_cell, 
         fprintf(fid, 'openResults("%s")\n', rawfile);
     end
 
-    %% TBF: add more oppoints later
-    if matches(oppoint, "gm")
-        % assume that the transconductor is 'M0'
-        % for two-stage Av, this will select the gm of the OTA stage
-        spectre_oppoint = "gm"; % match input opppoint with spectre oppoint
-        device = "M0";
-    elseif matches(oppoint, "gm_buffer")
-        % if we want to find the transconductance of the buffer stage of a
-        % 2-stage Av cell, then this selects one of the buffer input
-        % transistors. this transistor only exists in a 2-stage Av cell
-        spectre_oppoint = "gm"; % match input opppoint with spectre oppoint
-        device = "B0";
-    elseif matches(oppoint, "gds_gm")
-        spectre_oppoint = "gds"; % match input opppoint with spectre oppoint
-        device = "M0";
-    else
-        fprintf(2, 'ERROR: Invalid oppoint specified! Terminating...\n');
-        return
-    end
-
     % print OCEAN script
     fprintf(fid, 'selectResult( ''dcOp )\n');
-    fprintf(fid, 'opvar = OP("inst_%s.%s" "%s")\n', soft_cell.unique_name, device, spectre_oppoint);
+    fprintf(fid, 'opvar = OP("inst_%s.%s" "%s")\n', soft_cell.unique_name, device, oppoint);
     fprintf(fid, 'ocnPrint(?output "%s" opvar)\n', data_out);
     fprintf(fid, '\n; exit OCEAN environment\n');
     fprintf(fid, 'exit\n');

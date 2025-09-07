@@ -15,6 +15,9 @@ classdef GpClass < SumFBClass
         Ai {mustBeNumeric} = [0, 0] % current gain
         BW {mustBeNumeric} = Inf % output pole / bandwidth
         zby {mustBeNumeric} = Inf % bypass zero from cgd
+    end
+
+    properties (Hidden = true)
         Gpo {mustBeNumeric} = 0 % gm
         Rpo {mustBeNumeric} = Inf % rds
     end
@@ -70,7 +73,7 @@ classdef GpClass < SumFBClass
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
             
-            add_block('analog_soft_cells/Tunable Transconductance', block_name);
+            add_block('analog_soft_cells/Tunable Conductance', block_name);
             set_param(block_name, 'Ai1', num2str(Ai1));
             set_param(block_name, 'Ai2', num2str(Ai2));
             % set_param(block_name, 'BW', num2str(BW));
@@ -106,6 +109,134 @@ classdef GpClass < SumFBClass
             % set headroom limits
             Gp.VOH = sizing_chart.VOH;
             Gp.VOL = sizing_chart.VOL;
+        end
+
+        %% BACK-ANNOTATION
+        function backannotate_Gpo(obj, Gpo)
+            % modify Gpo post-simulation
+            if Gpo < 0
+                error('ERROR: Gpo must be positive! No back-annotation performed.');
+            end
+
+            % calculate new Ai
+            new_Ai1 = -Gpo;
+            new_Ai2 = (1 + Gpo*obj.Rpo)/obj.Rpo;
+
+            % calculate zby (RHP)
+            new_zby = obj.zby*Gpo/obj.Gpo;
+
+            % update tf model
+            obj.tf.Numerator{1} = new_Ai1.*[1/(new_zby*2*pi) 1];
+            obj.tf.Numerator{2} = new_Ai2; 
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Ai1', num2str(new_Ai1));
+            set_param(block_name, 'Ai2', num2str(new_Ai2));
+            set_param(block_name, 'zby', num2str(new_zby));
+            
+            % modify parameters
+            obj.Ai = [new_Ai1, new_Ai2];
+            obj.zby = new_zby;
+            obj.Gpo = Gpo;
+        end
+
+        function backannotate_Rpo(obj, Rpo)
+            % modify Rpo after all routing & initial simulation is
+            % completed in order to improve model
+            
+            % all changes will be handled in modify_Rout
+            Rout_par = extract_parallel(obj.Rpo, obj.Rout);
+            Rout = eval_parallel([Rpo, Rout_par]);
+
+            if (Rout ~= Inf)
+                % change soft cell's output impedance
+                % calculate new Rout
+                % calculate new Ai2
+                new_Ai2 = (1 + obj.Gpo*Rpo)/Rpo;
+
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'Ai2', num2str(new_Ai2));
+
+                % update tf function
+                obj.tf.Numerator{2} = new_Ai2;
+          
+                % update BW
+                if obj.BW ~= Inf
+                    % calculate new output pole
+                    s_BW = 1/Rout/obj.Cout;
+                    new_BW = s_BW/2/pi;
+
+                    % update simulink model
+                    set_param(block_name, 'BW', num2str(new_BW));
+
+                    % update tf function
+                    obj.tf.Denominator{1} = [(1/s_BW) 1];
+                    obj.tf.Denominator{2} = [(1/s_BW) 1];
+
+                    % modify property
+                    obj.BW = new_BW;
+                end
+
+                % modify properties
+                obj.Ai(2) =  new_Ai2;
+                obj.Rout = Rout;
+
+                % update node impedance of connecting cells
+                obj.reload_Rout(Rout);
+            end
+
+            % modify properties
+            obj.Rpo = Rpo;
+        end
+
+        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
+            % updates the inherent Cin of this soft cell
+
+            % calculate parasitic capacitance
+            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
+
+            % update new Cin
+            new_Cin = new_inherent_Cin + Cin_par;
+            obj.modify_Cin(new_Cin, in_num);
+
+            % reload source of this soft cell
+            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
+
+            % update properties
+            obj.inherent_Cin(in_num) = new_inherent_Cin;
+        end
+
+        function backannotate_inherent_Cout(obj, new_inherent_Cout)
+            % updates the inherent Cout of this soft cell
+
+            % calculate zby (RHP)
+            % NOTE: the inherent Cout of this cell is just cgd
+            new_zby = -obj.Gpo/2/pi/new_inherent_Cout;
+
+            % update tf model
+            obj.tf.Numerator{1} = obj.Ai(1).*[1/(new_zby*2*pi) 1];
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'zby', num2str(new_zby));
+            
+            % modify parameters
+            obj.zby = new_zby;
+
+            % calculate parasitic capacitance
+            Cout_par = obj.Cout - obj.inherent_Cout;
+
+            % update new Cout
+            new_Cout = new_inherent_Cout + Cout_par;
+            obj.modify_Cout(new_Cout);
+
+            % reload any destination cells of this soft cell 
+            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
+
+            % update properties
+            obj.inherent_Cout = new_inherent_Cout;
         end
 
         %% LOAD NODE IMPEDANCES

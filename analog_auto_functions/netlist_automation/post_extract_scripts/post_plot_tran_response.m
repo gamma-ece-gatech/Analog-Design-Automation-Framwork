@@ -1,11 +1,11 @@
-function [waveform, t] = post_plot_tran_response(textfile, plot)
+function [waveform, t] = post_plot_tran_response(textfile, plot_flag)
     % Extract transient waveform and time vector from simulation data
     % produced via OCEAN script. The signal array is returned, alongside
     % its MATLAB graph w.r.t. time. 
 
     % Inputs:
     %   textfile [str]: path to .txt file storing waveform information
-    %   plot [bool]: if true, then also produce MATLAB plot for the
+    %   plot_flag [bool]: if true, then also produce MATLAB plot for the
     %       transient response waveform
 
     % Outputs:
@@ -34,7 +34,7 @@ function [waveform, t] = post_plot_tran_response(textfile, plot)
     end
 
     %% plot transient waveform
-    if plot
+    if plot_flag
         % plot waveform vs. time array
         figure()
         title("Simulated Netlist Time-Domain Waveform")
@@ -42,6 +42,6 @@ function [waveform, t] = post_plot_tran_response(textfile, plot)
         plot(t, waveform);
         ylabel("Waveform (V)");
         xlabel("Time (s)");
-        hold of
+        hold off
     end
 end

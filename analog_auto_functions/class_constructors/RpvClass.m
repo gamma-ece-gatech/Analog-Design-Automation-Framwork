@@ -202,6 +202,9 @@ classdef RpvClass < SumFBClass
                 % update node impedance of connecting cells
                 obj.reload_Rout(Rout);
             end
+
+            % modify properties
+            obj.Rpo = Rpo;
         end
 
         function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
