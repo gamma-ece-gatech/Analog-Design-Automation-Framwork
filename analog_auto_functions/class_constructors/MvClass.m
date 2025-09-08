@@ -169,22 +169,9 @@ classdef MvClass < SumFBClass
             % also changes Cin if miller effect is present
             % doesn't change compensating pole or output pole
             new_Av = obj.Av*Gm/obj.gm_OTA;
-
-            % update tf model
-            if obj.enable_mirror_pz
-                s_zmx = obj.zmx*2*pi;
-                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            else
-                obj.tf.Numerator{1} = new_Av;
-            end
-            obj.tf.Numerator{2} = -new_Av;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(new_Av));
+            obj.set_Av(new_Av);
            
             % update properties
-            obj.Av = new_Av;
             obj.gm_OTA = Gm;
         end
 
@@ -199,24 +186,10 @@ classdef MvClass < SumFBClass
             % in backannotate_Rout. in this function then, we simply boost
             % the 2nd stage gain to compensate for the loss with
             % back-annotate
-
             new_Av = obj.Av * gm_buffer/obj.gm_buffer;
-
-            % update tf model
-            if obj.enable_mirror_pz
-                s_zmx = obj.zmx*2*pi;
-                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-            else
-                obj.tf.Numerator{1} = new_Av;
-            end
-            obj.tf.Numerator{2} = -new_Av;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(new_Av));
+            obj.set_Av(new_Av);
 
             % modify parameters
-            obj.Av = new_Av;
             obj.gm_buffer = gm_buffer;
         end
 
@@ -251,46 +224,13 @@ classdef MvClass < SumFBClass
             % back-annotate Rs (first-stage output impedance)
             % update gain
             new_Av = obj.Av*Rs/obj.Rs;
+            obj.set_Av(new_Av);
 
             % update BW
-            new_fs = obj.fs*obj.Rs/Rs;
-            s_BW = new_fs*2*pi;
-
-            % update tf model
-            if obj.enable_mirror_pz
-                s_zmx = obj.zmx*2*pi;
-                obj.tf.Numerator{1} = new_Av.*[1/s_zmx 1];
-                obj.tf.Numerator{2} = -new_Av;
-                s_pm = obj.pm*2*pi;
-                if obj.fout == Inf
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
-            else
-                obj.tf.Numerator{1} = new_Av;
-                obj.tf.Numerator{2} = -new_Av;
-                if obj.fout == Inf
-                    obj.tf.Denominator{1} = [1/s_BW 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
-            end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(new_Av));
-            set_param(block_name, 'BW', num2str(new_fs));
+            new_fs = 1/obj.Cs/Rs/2/pi;
+            obj.set_fs(new_fs);
 
             % modify properties
-            obj.fs = new_fs;
-            obj.Av = new_Av;
             obj.Rs = Rs;
         end
 
@@ -444,20 +384,8 @@ classdef MvClass < SumFBClass
             if (Rout ~= Inf) && (Rout ~= obj.Rout)
                 if obj.fout ~= Inf
                     % calculate new output pole
-                    s_out = 1/Rout/obj.Cout;
-                    new_fout = s_out/2/pi;
-
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'fout', num2str(new_fout));
-
-                    % update tf function
-                    s_BW = obj.fs*2*pi; s_pm = obj.pm*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-
-                    % modify property
-                    obj.fout = new_fout;
+                    new_fout = 1/Rout/obj.Cout/2/pi;
+                    obj.set_fout(new_fout);
                 end
 
                 % modify property
@@ -483,20 +411,8 @@ classdef MvClass < SumFBClass
             % modify output pole if it exists
             if obj.fout ~= Inf
                 % calculate output pole
-                s_out = 1/obj.Rout/Cout; 
-                new_fout = s_out/2/pi; % calculate output pole in Hz/s
-
-                % update tf function
-                s_BW = obj.fs*2*pi; s_pm = obj.pm*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                
-                % update simulink parameter
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'fout', num2str(new_fout));
-
-                % modify property
-                obj.fout = new_fout;
+                new_fout = 1/obj.Rout/Cout/2/pi;
+                obj.set_fout(new_fout);
             end
 
             % modify properties
@@ -507,26 +423,8 @@ classdef MvClass < SumFBClass
             % update BW if it exists
             if obj.fs ~= Inf
                 % calculate new BW
-                s_BW = 1/Cs/obj.Rs;
-                new_fs = s_BW/2/pi;
-
-                % update tf model
-                s_pm = obj.pm*2*pi;
-                if obj.fout ~= Inf
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                else
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                end
-
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'BW', num2str(new_fs));
-
-                % modify property
-                obj.fs = new_fs;
+                new_fs = 1/Cs/obj.Rs/2/pi;
+                obj.set_fs(new_fs);
             end
 
             % modify property
@@ -546,6 +444,104 @@ classdef MvClass < SumFBClass
             if obj.VOL == -Inf
                 obj.VOL = obj.chart.VOL_minus_VICM + VICM;
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+
+        % properties
+        %     Av {mustBeNumeric} = 0
+        %     fs {mustBeNumeric} = Inf
+        %     fout {mustBeNumeric} = Inf
+        %     pm {mustBeNumeric} = Inf % mirror pole
+        %     zmx {mustBeNumeric} = Inf % mirror zero
+        % end
+        % 
+        % properties (Hidden = true)
+        %     gm_OTA {mustBeNumeric} = 0 % gm of OTA stage 
+        %     gm_buffer {mustBeNumeric} = 0
+        %     Rs {mustBeNumeric} = Inf
+        %     Cs {mustBeNumeric} = 0
+        % 
+        %     % choose to add or remove pm/zmx from model
+        %     enable_mirror_pz = 1;
+        % end
+
+        function set_Av(obj, Av)
+            % update tf model
+            obj.tf.Numerator{1} = obj.tf.Numerator{1}.*Av./(obj.Av);
+            obj.tf.Numerator{2} = -1*abs(obj.tf.Numerator{2}.*Av./(obj.Av)); % ensure Av2 < 0
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, "Av", num2str(abs(Av)));
+            
+            % modify parameters
+            obj.Av = Av;
+        end
+
+        function set_fs(obj, fs)
+            % update tf model
+            s_BW = fs*2*pi;
+            if obj.enable_mirror_pz
+                s_pm = obj.pm*2*pi;
+                if isinf(obj.fout)
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+                else
+                    s_out = obj.fout*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
+            else
+                if isinf(obj.fout)
+                    obj.tf.Denominator{1} = [1/s_BW 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+                else
+                    s_out = obj.fout*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(fs));
+
+            % modify property
+            obj.fs = fs;
+        end
+
+        function set_fout(obj, fout)
+            % update tf model
+            s_out = fout*2*pi;
+            if obj.enable_mirror_pz
+                s_pm = obj.pm*2*pi;
+                if isinf(obj.fs)
+                    obj.tf.Denominator{1} = [1/(s_out*s_pm) (1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/s_out 1];
+                else
+                    s_BW = obj.fs*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
+            else
+                if isinf(obj.fs)
+                    obj.tf.Denominator{1} = [1/s_out 1];
+                    obj.tf.Denominator{2} = [1/s_out 1];
+                else
+                    s_BW = obj.fs*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                end
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'fout', num2str(fout));
+
+            % modify property
+            obj.fout = fout;
         end
     end
 end

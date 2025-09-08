@@ -8,7 +8,6 @@ classdef CurrentSumFBClass < SumFBClass
     % Properties:
     %   Ai [num array]: current gain for each summation input
     %   R [num array]: resistance associated with each input arm (Ohms)
-    %   BW [num]: bandwidth/output pole (Hz)
     %   Rin_par [num array]: externally loaded shunt resistance at each
     %       input node (Ohms)
     %   Rout_par [num]: externally loaded shunt resistance at output node
@@ -17,7 +16,6 @@ classdef CurrentSumFBClass < SumFBClass
     properties
         Ai {mustBeNumeric} = [0, 0]
         R {mustBeNumeric} = [Inf, Inf]
-        BW {mustBeNumeric} = Inf
     end
 
     properties (Hidden = true)
@@ -148,7 +146,6 @@ classdef CurrentSumFBClass < SumFBClass
 
         function modify_Rin_par(obj, Rin_par, in_num)
             % Cin*Rin is modeled in the output pole of the preceeding stage already
-            % however, Rin still impacts Ai, Cz (DC zero term), BW, and Rout
 
             if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par(in_num))
 
@@ -288,6 +285,21 @@ classdef CurrentSumFBClass < SumFBClass
                     loading_Cin = loading_Cin*(1 - obj.loopgain(i));
                 end
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Ai(obj, Ai, in_num)
+            % update tf model
+            obj.tf.Numerator{in_num} = Ai; 
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            Ai_str = "Ai" + num2str(in_num);
+            set_param(block_name, Ai_str, num2str(abs(Ai)));
+            
+            % modify parameters
+            obj.Ai(in_num) = Ai;
         end
     end
 end

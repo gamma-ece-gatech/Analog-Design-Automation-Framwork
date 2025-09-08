@@ -99,6 +99,9 @@ classdef VoltageSumClass < SumClass
                 % calculate fz2
                 new_fz2 = 0;
                 Cz2 = obj.C(2)*Rout;
+                if matches(obj.operation{1}, "-")
+                    Cz2 = -Cz2;
+                end
 
                 % modify tf models
                 obj.tf.Denominator{1} = [(1/s_BW) 1];
@@ -108,17 +111,15 @@ classdef VoltageSumClass < SumClass
 
                 % add loading pole to Simulink model
                 block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'Av1', num2str(1));
-                set_param(block_name, 'Av2', num2str(1));
+                set_param(block_name, 'Av1', num2str(Cz1));
+                set_param(block_name, 'Av2', num2str(abs(Cz2)));
                 block_name_Av1 = block_name + "/Av1";
                 block_name_Av2 = block_name + "/Av2";
     
                 % add BW as mask parameter
                 objMask = Simulink.Mask.get(block_name);
                 objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-                objMask.addParameter('Type', 'edit', 'Name', 'Cz1', 'Value', num2str(Cz1), 'Prompt', 'Coupling Zero Term (seen by 1st input) (1/rad)', 'Container', 'ParameterGroupVar');
-                objMask.addParameter('Type', 'edit', 'Name', 'Cz2', 'Value', num2str(Cz2), 'Prompt', 'Coupling Zero Term (seen by 2nd input) (1/rad)', 'Container', 'ParameterGroupVar');
-
+                
                 % add pole before output of volt_sum block
                 add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
                 set_param(block_name + "/Output Pole", 'p', 'BW');
@@ -128,30 +129,24 @@ classdef VoltageSumClass < SumClass
                 Simulink.BlockDiagram.arrangeSystem(block_name);
 
                 % add zeros to Av1 block
-                add_block('simulink/Math Operations/Gain', block_name_Av1 + "/Coupling Zero Term");
                 add_block('simulink/Continuous/Derivative', block_name_Av1 + "/Coupling Zero");
-                set_param(block_name_Av1 + "/Coupling Zero Term", 'Gain', 'Cz1');
                 delete_line(block_name_Av1, "Gain 1/1", "Vout(t)/1");
-                add_line(block_name_Av1, "Gain 1/1", "Coupling Zero Term/1");
-                add_line(block_name_Av1, "Coupling Zero Term/1", "Coupling Zero/1");
+                add_line(block_name_Av1, "Gain 1/1", "Coupling Zero/1");
                 add_line(block_name_Av1, "Coupling Zero/1", "Vout(t)/1");
                 Simulink.BlockDiagram.arrangeSystem(block_name_Av1);
 
                 % add zeros to Av2 block
-                add_block('simulink/Math Operations/Gain', block_name_Av2 + "/Coupling Zero Term");
                 add_block('simulink/Continuous/Derivative', block_name_Av2 + "/Coupling Zero");
-                set_param(block_name_Av2 + "/Coupling Zero Term", 'Gain', 'Cz2');
                 delete_line(block_name_Av2, "Gain 2/1", "Vout(t)/1");
-                add_line(block_name_Av2, "Gain 2/1", "Coupling Zero Term/1");
-                add_line(block_name_Av2, "Coupling Zero Term/1", "Coupling Zero/1");
+                add_line(block_name_Av2, "Gain 2/1", "Coupling Zero/1");
                 add_line(block_name_Av2, "Coupling Zero/1", "Vout(t)/1");
                 Simulink.BlockDiagram.arrangeSystem(block_name_Av2);
 
                 % modify properties
-                obj.Av(1) = 1; obj.Av(2) = 1; % Cz1 & Cz2 replace Av1 & Av2 if there is a zero!
                 obj.BW = new_BW;
                 obj.fz = [new_fz1, new_fz2];
                 obj.Rout = new_Rout;
+                obj.Av = [Cz1, Cz2];
             else
                 % update all poles & zeros if necessary
                 obj.modify_Rout(new_Rout);
@@ -218,7 +213,7 @@ classdef VoltageSumClass < SumClass
                 % reset transfer function
                 new_Av1 = obj.C(1)/obj.Cout;
                 new_Av2 = obj.C(2)/obj.Cout;
-                if matches(obj.operation{1}, "+")
+                if matches(obj.operation{1}, "-")
                     new_Av2 = -new_Av2;
                 end
                 obj.tf.Numerator{1} = new_Av1;
@@ -232,26 +227,17 @@ classdef VoltageSumClass < SumClass
                 % set Av parameters again
                 set_param(block_name, 'Av1', num2str(Av1));
                 set_param(block_name, 'Av2', num2str(abs(Av2)));
-    
-                % remove mask parameters
-                objMask = Simulink.Mask.get(block_name);
-                objMask.removeParameter('Cz1');
-                objMask.removeParameter('Cz2');
 
                 % remove zeros from Av1 block
-                remove_line(block_name_Av1, "Gain 1/1", "Coupling Zero Term/1");
-                remove_line(block_name_Av1, "Coupling Zero Term/1", "Coupling Zero/1");
+                remove_line(block_name_Av1, "Gain 1/1", "Coupling Zero/1");
                 remove_line(block_name_Av1, "Coupling Zero/1", "Vout(t)/1");
-                remove_block(block_name_Av1 + "/Coupling Zero Term");
                 remove_block(block_name_Av1 + "/Coupling Zero");
                 add_line(block_name_Av1, "Gain 1/1", "Vout(t)/1");                    
                 Simulink.BlockDiagram.arrangeSystem(block_name_Av1);
 
                 % remove zeros from Av2 block
-                remove_line(block_name_Av2, "Gain 2/1", "Coupling Zero Term/1");
-                remove_line(block_name_Av2, "Coupling Zero Term/1", "Coupling Zero/1");
+                remove_line(block_name_Av2, "Gain 2/1", "Coupling Zero/1");
                 remove_line(block_name_Av2, "Coupling Zero/1", "Vout(t)/1");
-                remove_block(block_name_Av2 + "/Coupling Zero Term");
                 remove_block(block_name_Av2 + "/Coupling Zero");
                 add_line(block_name_Av2, "Gain 2/1", "Vout(t)/1");
                 Simulink.BlockDiagram.arrangeSystem(block_name_Av2);
@@ -259,6 +245,7 @@ classdef VoltageSumClass < SumClass
                 % reset properties
                 obj.Av = [new_Av1, new_Av2];
                 obj.fz = [Inf, Inf];
+                obj.Cz = [0, 0];
 
                 % use unload_Cout to remove output pole
                 obj.unload_Cout; obj.unload_flag = 0;
@@ -276,23 +263,10 @@ classdef VoltageSumClass < SumClass
                     return
                 end
 
-                % determine simulink model path
-                block_name = obj.path + "/" + obj.unique_name;
-
                 if (obj.BW ~= Inf)
                     % recalculate BW
-                    new_BW = obj.BW*obj.Rout/Rout;
-                    s_BW = new_BW*2*pi;
-                    
-                    % modify tf models
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-                    obj.tf.Denominator{2} = [(1/s_BW) 1];
-                    
-                    % modify simulink model
-                    set_param(block_name, 'BW', num2str(new_BW));
-
-                    % modify properties
-                    obj.BW = [new_BW1, new_BW2];
+                    new_BW = 1/obj.Cout/Rout/2/pi;
+                    obj.set_BW(new_BW);
                 end
                 if (obj.fz(1) ~= Inf)
                     % recalculate Cz1
@@ -300,14 +274,13 @@ classdef VoltageSumClass < SumClass
 
                     % recalculate Cz2
                     Cz2 = obj.C(2)*Rout;
+                    if matches(obj.operation{1}, "-")
+                        Cz2 = -Cz2;
+                    end
 
-                    % modify tf model
-                    obj.tf.Numerator{1} = [Cz1 0];
-                    obj.tf.Numerator{2} = [Cz2 0];
-
-                    % modify simulink model
-                    set_param(block_name, 'Cz1', num2str(Cz1));
-                    set_param(block_name, 'Cz2', num2str(Cz2));
+                    % modify model
+                    obj.set_Av(Cz1, 1);
+                    obj.set_Av(Cz2, 2);
                 end
 
                 % modify property
@@ -346,18 +319,8 @@ classdef VoltageSumClass < SumClass
     
                 if (obj.BW ~= Inf)
                     % recalculate BW
-                    new_BW = obj.BW*obj.Cout/new_Cout;
-                    s_BW = new_BW*2*pi;                
-    
-                    % modify tf models
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-                    obj.tf.Denominator{2} = [(1/s_BW) 1];
-                    
-                    % modify simulink model
-                    set_param(block_name, 'BW', num2str(new_BW));
-                    
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/obj.Rout/new_Cout/2/pi;
+                    obj.set_BW(new_BW)
                 end
     
                 % update Cin1 & Cin2 (but not Cin_par1 & Cin_par2)
@@ -374,6 +337,34 @@ classdef VoltageSumClass < SumClass
         function loading_Cin = get_Cin(obj, in_num)
             % for now, assume output node is ac gnd when probing Zin
             loading_Cin = obj.C(in_num) + obj.Cin_par(in_num);
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Av(obj, Av, in_num)
+            % update tf model
+            obj.tf.Numerator{in_num} = obj.tf.Numerator{in_num}.*Av./(obj.Av(in_num));
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            Av_str = "Av" + num2str(in_num);
+            set_param(block_name, Av_str, num2str(abs(Av)));
+            
+            % modify parameters
+            obj.Av(in_num) = Av;
+        end
+
+        function set_BW(obj, BW)                    
+            % modify tf models
+            s_BW = BW*2*pi;
+            obj.tf.Denominator{1} = [(1/s_BW) 1];
+            obj.tf.Denominator{2} = [(1/s_BW) 1];
+            
+            % modify simulink model
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify properties
+            obj.BW = BW;
         end
     end
 end

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Gp_PMOS_Sp(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
+function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
     % This function takes the specifications for a tunable impedance
     % divider cell and sizes it using Cadence design charts.
     % The goal is to meet the minimum specs over all specified output

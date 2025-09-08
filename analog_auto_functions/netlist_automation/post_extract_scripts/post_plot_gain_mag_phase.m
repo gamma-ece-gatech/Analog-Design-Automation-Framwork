@@ -1,4 +1,4 @@
-function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, textfile_phase, plot)
+function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, textfile_phase, plot_flag)
     % Extract voltage gain magnitude and phase from simulation data
     % produced via OCEAN script. The magnitude & phase arrays are returned,
     % alongside their MATLAB graphs w.r.t. log frequency.
@@ -6,7 +6,7 @@ function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, text
     % Inputs:
     %   textfile_gain [str]: path to .txt file storing magnitude information
     %   textfile_phase [str]: path to. txt file storing phase information
-    %   plot [bool]: if true, then also produce MATLAB plot for the
+    %   plot_flag [bool]: if true, then also produce MATLAB plot for the
     %       transient response waveform
 
     % Outputs:
@@ -44,7 +44,7 @@ function [gain_mag, gain_phase, s] = post_plot_gain_mag_phase(textfile_mag, text
     end
     
     %% plot gain phase & magnitude
-    if plot
+    if plot_flag
         % plot gain mag vs. log frequency
         figure()
         title("Simulated Netlist Bode Response")

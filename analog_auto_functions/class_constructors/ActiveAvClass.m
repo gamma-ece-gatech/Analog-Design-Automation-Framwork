@@ -179,16 +179,9 @@ classdef ActiveAvClass < AvClass
             % also changes Cin if miller effect is present
             % doesn't change compensating pole or output pole
             new_Av = obj.Av*Gm/obj.gm_OTA;
-
-            % update tf model
-            obj.tf.Numerator{1} = new_Av; % adjust gain
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(new_Av));
+            obj.set_Av(new_Av);
             
             % modify parameters
-            obj.Av = new_Av;
             obj.gm_OTA = Gm;
         end
 
@@ -205,16 +198,9 @@ classdef ActiveAvClass < AvClass
 
             % calculate new gain
             new_Av = obj.Av * gm_buffer/obj.gm_buffer;
-
-            % update tf model
-            obj.tf.Numerator{1} = new_Av; % adjust gain
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(new_Av));
+            obj.set_Av(new_Av);
 
             % modify parameters
-            obj.Av = new_Av;
             obj.gm_buffer = gm_buffer;
         end
 
@@ -243,28 +229,13 @@ classdef ActiveAvClass < AvClass
             if obj.two_stage
                 % update gain
                 new_Av = obj.Av*Rs/obj.Rs;
+                obj.set_Av(new_Av);
 
                 % update BW
-                new_fs = obj.fs*obj.Rs/Rs;
-                s_BW = new_fs*2*pi;
-
-                % update tf model
-                obj.tf.Numerator{1} = new_Av;
-                if isfinite(obj.fout)
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                else
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-                end
-    
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'Av', num2str(new_Av));
-                set_param(block_name, 'BW', num2str(new_fs));
+                new_fs = 1/obj.Cs_intentional/Rs/2/pi;
+                obj.set_fs(new_fs);
 
                 % modify properties
-                obj.fs = new_fs;
-                obj.Av = new_Av;
                 obj.Rs = Rs;
             else
                 fprintf(2, 'WARNING: Av cell %s is not a two-stage cell. No Rs to back-annotate.\n', obj.unique_name);
@@ -419,23 +390,8 @@ classdef ActiveAvClass < AvClass
             if isfinite(Rout) && (Rout ~= obj.Rout)
                 if isfinite(obj.fout)
                     % calculate new output pole
-                    s_out = 1/Rout/obj.Cout;
-                    new_fout = s_out/2/pi;
-
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'fout', num2str(new_fout));
-
-                    % update tf function
-                    if isfinite(obj.fs)
-                        s_BW = obj.fs*2*pi;
-                        obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    else
-                        obj.tf.Denominator{1} = [(1/s_out) 1];
-                    end
-
-                    % modify property
-                    obj.fout = new_fout;
+                    new_fout = 1/Rout/obj.Cout/2/pi;
+                    obj.set_fout(new_fout);
                 end
 
                 % modify property
@@ -451,23 +407,8 @@ classdef ActiveAvClass < AvClass
             if (Cout ~= obj.Cout)
                 if isfinite(obj.fout)
                     % calculate output pole
-                    s_out = 1/obj.Rout/Cout; 
-                    new_fout = s_out/2/pi; % calculate output pole in Hz/s
-    
-                    % modify transfer function
-                    if obj.two_stage
-                        s_BW = obj.fs*2*pi;
-                        obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_out + 1/s_BW) 1];
-                    else 
-                        obj.tf.Denominator{1} = [(1/s_out) 1];
-                    end
-                    
-                    % update simulink parameter
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'fout', num2str(new_fout));
-    
-                    % modify property
-                    obj.fout = new_fout;
+                    new_fout = 1/obj.Rout/Cout/2/pi; 
+                    obj.set_fout(new_fout);
                 end
     
                 % modify properties
@@ -482,23 +423,8 @@ classdef ActiveAvClass < AvClass
 
             if (Cs ~= obj.Cs_intentional)
                 % calculate new BW
-                s_BW = 1/Cs/obj.Rs;
-                new_fs = s_BW/2/pi;
-
-                % update tf model
-                if isfinite(obj.fout)
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                else
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-                end
-
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'BW', num2str(new_fs));
-
-                % modify property
-                obj.fs = new_fs;
+                new_fs = 1/Cs/obj.Rs/2/pi;
+                obj.set_fs(new_fs);
     
                 % modify property
                 obj.Cs_intentional = Cs;
@@ -544,6 +470,48 @@ classdef ActiveAvClass < AvClass
             else
                 obj.VOCM = VOCM;
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_fs(obj, fs)
+            % update tf model
+            s_fs = fs*2*pi;
+            if isfinite(obj.fout)
+                % update tf model
+                s_fout = obj.fout*2*pi;
+                obj.tf.Denominator = [1/(s_fout*s_fs) (1/s_fs + 1/s_fout) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_fs 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(fs));
+
+            % modify property
+            obj.fs = fs;
+        end
+
+        function set_fout(obj, fout)
+            % update tf model
+            s_fout = fout*2*pi;
+            if isfinite(obj.fs)
+                % update tf model
+                s_fs = obj.fs*2*pi;
+                obj.tf.Denominator = [1/(s_fout*s_fs) (1/s_fs + 1/s_fout) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_fout 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'fout', num2str(fout));
+
+            % modify property
+            obj.fout = fout;
         end
     end
 end

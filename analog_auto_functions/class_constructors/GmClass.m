@@ -109,15 +109,8 @@ classdef GmClass < SISOCellClass
                 error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
             end
 
-            % update tf model
-            obj.tf.Numerator{1} = Gm; 
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Gm', num2str(Gm));
-            
-            % modify parameters
-            obj.Gm = Gm;
+            % update Gm
+            obj.set_Gm(Gm);
         end
 
         function backannotate_Rout(obj, Rout)
@@ -282,18 +275,8 @@ classdef GmClass < SISOCellClass
             if (Rout ~= Inf) && (Rout ~= obj.Rout)
                 if (obj.BW ~= Inf)
                     % if Gm has a finite bandwidth, then Rout changes BW
-                    s_BW = 1/Rout/obj.Cout;
-                    new_BW = s_BW/2/pi;
-    
-                    % modify tf model
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-    
-                    % modify simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/Rout/obj.Cout/2/pi;
+                    obj.set_BW(new_BW);
                 end
 
                 % modify property
@@ -319,18 +302,8 @@ classdef GmClass < SISOCellClass
             if (Cout ~= obj.Cout)
                 if obj.BW ~= Inf
                     % calculate new output pole
-                    s_BW = 1/obj.Rout/Cout;
-                    new_BW = s_BW/2/pi;
-    
-                    % modify tf model
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-    
-                    % modify simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/obj.Rout/Cout/2/pi;
+                    obj.set_BW( new_BW);
                 end
     
                 % modify properties
@@ -347,6 +320,33 @@ classdef GmClass < SISOCellClass
                 obj.VOL = obj.chart.VOL_minus_VICM + VICM;
             end
             set_VICM@SISOCellClass(obj, VICM);
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Gm(obj, Gm)
+            % update tf model
+            obj.tf.Numerator{1} = Gm; 
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Gm', num2str(Gm));
+            
+            % modify parameters
+            obj.Gm = Gm;
+        end
+
+        function set_BW(obj, BW)
+            % modify tf model
+            s_BW = BW*2*pi;
+            obj.tf.Denominator{1} = [(1/s_BW) 1];
+
+            % modify simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify properties
+            obj.BW = BW;
         end
     end
 end

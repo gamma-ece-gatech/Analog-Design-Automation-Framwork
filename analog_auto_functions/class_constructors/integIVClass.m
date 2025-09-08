@@ -167,7 +167,7 @@ classdef integIVClass < SISOCellClass
                 % modify property
                 obj.BW = new_BW;
 
-            else % no bandwidth
+            else % no bandwidth (and no DC gain)
                 if obj.fnd ~= Inf
                     % update tf model
                     obj.tf.Denominator{1} = [(1/s_fnd) 1 0];
@@ -426,26 +426,10 @@ classdef integIVClass < SISOCellClass
                 new_Cin = new_inherent_Cin + Cp;
 
                 if obj.BW ~= Inf
-                    % update tf to modify bandwidth
-                    s_BW = 1/obj.Rin/new_Cin;
-                    new_BW = s_BW/2/pi;
-    
-                    if obj.fnd == Inf
-                        obj.tf.Numerator{1} = new_Av;
-                        obj.tf.Denominator{1} = [1/s_BW 1];
-                    else
-                        s_fnd = obj.fnd*2*pi;
-                        obj.tf.Numerator{1} = new_Av*obj.Rin;
-                        obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-                    end
-    
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'Rm', num2str(new_Av*obj.Rin));
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % update property
-                    obj.BW = new_BW;
+                    % update bandwidth
+                    new_BW = 1/obj.Rin/new_Cin/2/pi;
+                    obj.set_BW(new_BW);
+                    obj.set_Av(new_Av);
                 end
 
                 % modify property
@@ -461,25 +445,16 @@ classdef integIVClass < SISOCellClass
 
             if (Rin ~= Inf) && (Rin ~= obj.Rin)
                if obj.BW ~= Inf
-                    % modify tf model
-                    s_BW = 1/(obj.Cin*Rin);
-                    new_BW = s_BW/2/pi;
-                    if obj.fnd == Inf     
-                        obj.tf.Numerator{1} = obj.Av*Rin;
-                        obj.tf.Denominator{1} = [1/s_BW 1];
-                    else
-                        s_fnd = obj.fnd*2*pi;
-                        obj.tf.Numerator{1} = obj.Av*Rin;
-                        obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-                    end
+                    % modify BW
+                    new_BW = 1/(obj.Cin*Rin)/2/pi;
+                    obj.set_BW(new_BW);
+
+                    % update gain via Rin
+                    obj.tf.Numerator{1} = obj.Av*Rin;
                     
                     % simulink model
                     block_name = obj.path + "/" + obj.unique_name;
                     set_param(block_name, 'Rm', num2str(obj.Av*Rin));
-                    set_param(block_name, 'BW', num2str(new_BW));
-
-                    % modify property
-                    obj.BW = new_BW;
                 end
 
                 % modify property
@@ -492,21 +467,8 @@ classdef integIVClass < SISOCellClass
             if (Cin ~= obj.Cin)
                 if obj.BW ~= Inf
                     % update tf model
-                    s_BW = 1/(Cin*obj.Rin);
-                    new_BW = s_BW/2/pi;
-                    if obj.fnd == Inf                
-                        obj.tf.Denominator{1} = [(1/s_BW) 1];
-                    else
-                        s_fnd = obj.fnd*2*pi;
-                        obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-                    end
-
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-                     
-                    % modify property
-                    obj.BW = new_BW;
+                    new_BW = 1/(Cin*obj.Rin)/2/pi;
+                    obj.set_BW(new_BW);
                 end
 
                 % modify property
@@ -521,28 +483,77 @@ classdef integIVClass < SISOCellClass
                 if obj.fnd ~= Inf % there is no prexisting fnd
                     % update pre-existing fnd 
                     % calculate non-dominant pole
-                    s_fnd = abs(obj.Gm)/Cout;
-                    new_fnd = s_fnd/2/pi;
-    
-                    % update tf model
-                    if obj.BW == Inf
-                        obj.tf.Denominator{1} = [(1/s_fnd) 1 0];
-                    else
-                        s_BW = obj.BW*2*pi;
-                        obj.tf.Denominator{1} = [1/(s_fnd*s_BW) (1/s_BW + 1/s_fnd) 1];
-                    end
-    
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'fnd', num2str(new_fnd));
-    
-                    % modify property
-                    obj.fnd = new_fnd;
+                    new_fnd = abs(obj.Gm)/Cout/2/pi;
+                    obj.set_fnd(new_fnd);
                 end
             end
 
             % modify property
             obj.Cout = Cout;
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_K(obj, K)
+            % update tf model
+            obj.tf.Numerator{1} = K;
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'K', num2str(K));
+            
+            % modify parameters
+            obj.K = K;
+        end
+
+        function set_Av(obj, Av)
+            % update tf model
+            obj.tf.Numerator{1} = Av;
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Rm', num2str(new_Av*obj.Rin));
+            
+            % modify parameters
+            obj.Av = Av;
+        end
+
+        function set_BW(obj, BW)
+            % update tf model
+            s_BW = BW*2*pi;
+            if isfinite(obj.fnd)
+                % update tf model
+                s_fnd = obj.fnd*2*pi;
+                obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_BW 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify property
+            obj.BW = BW;
+        end
+
+        function set_fnd(obj, fnd)                    
+            % update tf model
+            s_fnd = fnd*2*pi;
+            if isinf(obj.BW) % K/s model
+                obj.tf.Denominator = [1/s_fnd 1 0];
+            else
+                s_BW = obj.BW*2*pi;
+                obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'fnd', num2str(fnd));
+
+            % modify property
+            obj.fnd = fnd;
         end
     end
 end
