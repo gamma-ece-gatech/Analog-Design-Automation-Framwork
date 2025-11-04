@@ -20,6 +20,8 @@ classdef SoftCellClass < handle
     %           cell is inside is of shunt or series mixing type
     %   VDD [num]: positive supply of the specified PDK
     %   VSS [num]: negative supply of the specified PDK
+    %   VDD_net [str]: name of VDD net
+    %   VSS_net [str]: name of VSS net
 
     properties
         tf % Control Systems Toolbox tf object
@@ -28,10 +30,12 @@ classdef SoftCellClass < handle
     end
 
     properties (Hidden = true)
-        PDK = "FreePDK_45nm_VTG" % choose out of [3400_180nm, TSMC_65nm_LP, or FreePDK_45nm_VTG]
+        PDK string = "FreePDK_45nm_VTG" % choose out of [3400_180nm, TSMC_65nm_LP, or FreePDK_45nm_VTG]
         feedback_sumblks = struct('sumblk', {[]}, 'loopgain', [], 'mixing_type', {[]})
-        VDD = NaN
-        VSS = NaN
+        VDD {mustBeNumeric}
+        VSS {mustBeNumeric}
+        VDD_net string = "VDD"
+        VSS_net string = "VSS"
     end
 
     methods    

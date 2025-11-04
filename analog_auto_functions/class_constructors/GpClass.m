@@ -92,8 +92,8 @@ classdef GpClass < SpClass
                 % change soft cell's output impedance
                 % calculate new Rout
                 % calculate new Ai2
-                % new_Ai2 = (1 + obj.Gpo*Rpo)/Rpo;
-                % obj.set_Ai(new_Ai2, 2);
+                new_Ai2 = (1 + obj.Gpo*Rpo)/Rpo;
+                obj.set_Ai(new_Ai2, 2);
           
                 % update BW
                 if obj.BW ~= Inf

@@ -409,7 +409,7 @@ classdef integCoClass < SISOCellClass
             % NOTE: the loading function with ensure Rp ~= 0 and Rp ~=
             % obj.Rp
 
-            if matches(obj.input_type, "voltage")
+            if matches(obj.input_type, "current")
                 % update the gain, which is just Rp
                 % update tf model
                 obj.tf.Numerator = Rp.*[1/(obj.zco*2*pi) 1];

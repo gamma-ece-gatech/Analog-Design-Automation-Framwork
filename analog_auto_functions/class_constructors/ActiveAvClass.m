@@ -40,8 +40,6 @@ classdef ActiveAvClass < AvClass
     methods    
         %% CLASS CONSTRUCTOR
         function Av = ActiveAvClass(unique_name, Av_min, GBW_min, Cs, expected_CL, NP, differential, path) 
-            % user may choose minimum (magnitude) specifications
-
             Av@AvClass(unique_name, path);
 
             % first try a voltage buffer, then try a two-stage amplifier
@@ -65,12 +63,12 @@ classdef ActiveAvClass < AvClass
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            gain = sizing_chart.Av;
+            gain = Av_min; % sizing_chart.Av;
 
             % flip polarity of gain  if necessary
-            if Av_min < 0
-                gain = -gain;
-            end
+            % if Av_min < 0
+            %     gain = -gain;
+            % end
 
             if two_stage
                 % DEFINE TRANSFER FUNCTION

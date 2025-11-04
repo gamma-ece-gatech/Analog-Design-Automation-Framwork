@@ -1,4 +1,4 @@
-function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in_net, out_net, source_cell, vid_start, vid_step, vid_stop, netlist, path)
+function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in_net, out_net, source_cell, vid_start, vid_step, vid_stop, differential, netlist, path)
     % This function prepares a complete netlist to simulate how the
     % system's DC gain changes with input voltage vid. An OCEAN script will
     % be produced that will automatically extract the desired results 
@@ -15,6 +15,8 @@ function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in
     %   vid_start [num]: starting value for differential input voltage sweep
     %   vid_step [num]: step value for vid sweep
     %   vid_stop [num]: stopping value for differential input voltage sweep
+    %   differential [bool]: boolean that marks if soft cell has a
+    %       differential implementation or not
     %   netlist [str]: path of the netlist file to add spectre simulation to
     %   path [str]: netlist path
 
@@ -30,9 +32,6 @@ function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in
     %% modifying netlist    
     % search the netlist directory to see if we already have a netlist that
     % runs transient simulations
-
-    % extract whether the system is fully differential or not
-    differential = soft_cell.differential;
 
     % each dc param simulation needs its own spectre netlist
     % create new netlist

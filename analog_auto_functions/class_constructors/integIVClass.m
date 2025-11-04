@@ -73,8 +73,7 @@ classdef integIVClass < SISOCellClass
             add_block('analog_soft_cells/Integrator', block_name);
 
             % unlink block from custom library so we may modify block
-            set_param(block_name, 'LinkStatus','none'); 
-            
+            set_param(block_name, 'LinkStatus','none');
             set_param(block_name, 'K', num2str(K));
         
             % set integ's parameters
@@ -208,7 +207,7 @@ classdef integIVClass < SISOCellClass
                 obj.modify_Rout(Rout);
     
                 % update node impedance of connecting cells
-                obj.reload_Rout(obj, Rout);
+                obj.reload_Rout(Rout);
 
                 % update Cin of all src cells (due to miller effect)
                 obj.reload_inherent_Cin(obj.Cin, obj.inherent_Cin);
@@ -495,24 +494,28 @@ classdef integIVClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_K(obj, K)
-            % update tf model
-            obj.tf.Numerator{1} = K;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'K', num2str(K));
-            
-            % modify parameters
-            obj.K = K;
+            if isinf(obj.BW)
+                % update tf model
+                obj.tf.Numerator{1} = K;
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'K', num2str(K));
+                
+                % modify parameters
+                obj.K = K;
+            else
+                error("integIVClass %s has no K due to finite BW!", obj.unique_name);
+            end
         end
 
         function set_Av(obj, Av)
             % update tf model
-            obj.tf.Numerator{1} = Av;
+            obj.tf.Numerator{1} = Av*obj.Rin;
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(new_Av*obj.Rin));
+            set_param(block_name, 'Rm', num2str(Av*obj.Rin));
             
             % modify parameters
             obj.Av = Av;

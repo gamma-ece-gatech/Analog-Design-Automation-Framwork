@@ -19,8 +19,6 @@ classdef GmClass < SISOCellClass
     methods     
         %% CLASS CONSTRUCTOR
         function Gm = GmClass(unique_name, Gm_min, Av_min, BW_min, expected_CL, path)
-            % user may choose minimum (magnitude) specifications
-
             % NOTE: If Av_min is non-zero, BW specifications will be ignored
             % If Av_min = 0, then we will size for frequency response using
             % BW specs. CL = 0 if we anticipate no intentional load.
@@ -48,16 +46,16 @@ classdef GmClass < SISOCellClass
             end
 
             % get tf parameters
-            gm = sizing_chart.Gm;
+            gm = Gm_min; % sizing_chart.Gm;
             rout = sizing_chart.Rout;
             rin = sizing_chart.Rin;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
 
             % flip polarity of gm if necessary
-            if Gm_min < 0
-                gm = -gm;
-            end
+            % if Gm < 0
+            %     gm = -gm;
+            % end
 
             % DEFINE TRANSFER FUNCTION:
             Gm_tf = tf(gm);

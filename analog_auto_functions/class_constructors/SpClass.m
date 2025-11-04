@@ -26,7 +26,7 @@ classdef SpClass < SumFBClass
             in1_route = unique_name + "_in1";
             in2_route = unique_name + "_in2";
             out_route = unique_name + "_out";
-            sumblk_expression = out_route + " = " + in1_route + " - " + in2_route;
+            sumblk_expression = out_route + " = " + in2_route + " - " + in1_route;
             sum_tf = sumblk(sumblk_expression);
 
             Sp@SumFBClass(unique_name, sum_tf, "-", path);

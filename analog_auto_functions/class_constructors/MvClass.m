@@ -69,7 +69,7 @@ classdef MvClass < SumFBClass
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            gain = sizing_chart.Av;
+            gain = Av_min; % sizing_chart.Av;
             pm = sizing_chart.pm;
             zmx = sizing_chart.zmx;
 
@@ -448,24 +448,6 @@ classdef MvClass < SumFBClass
 
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
-
-        % properties
-        %     Av {mustBeNumeric} = 0
-        %     fs {mustBeNumeric} = Inf
-        %     fout {mustBeNumeric} = Inf
-        %     pm {mustBeNumeric} = Inf % mirror pole
-        %     zmx {mustBeNumeric} = Inf % mirror zero
-        % end
-        % 
-        % properties (Hidden = true)
-        %     gm_OTA {mustBeNumeric} = 0 % gm of OTA stage 
-        %     gm_buffer {mustBeNumeric} = 0
-        %     Rs {mustBeNumeric} = Inf
-        %     Cs {mustBeNumeric} = 0
-        % 
-        %     % choose to add or remove pm/zmx from model
-        %     enable_mirror_pz = 1;
-        % end
 
         function set_Av(obj, Av)
             % update tf model
