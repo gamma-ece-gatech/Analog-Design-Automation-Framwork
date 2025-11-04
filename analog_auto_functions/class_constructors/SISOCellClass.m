@@ -363,7 +363,9 @@ classdef SISOCellClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
-                    if ismethod(dest_cell, "modify_Rin_par")
+                    try
+                        dest_cell.modify_Rin(new_Rout, dest.port(i));
+                    catch
                         % calculate new Rin_par from new_Rout
                         new_Rin_par = extract_parallel(dest_cell.inherent_Rin(dest.port(i)), new_Rout);
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
@@ -381,11 +383,11 @@ classdef SISOCellClass < SoftCellClass
             src = obj.src_blocks{1};
             if ~isempty(src.block)
                 src_cell = src.block{1};
-                if ismethod(src_cell, "modify_Cout_par") && ~isnan(obj.Cout_par)
+                try
+                    src_cell.modify_Cout(new_Cin, src.port);
+                catch
                     new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin + new_inherent_Cin;
                     src_cell.modify_Cout_par(new_Cout_par, src.port);
-                else
-                    src_cell.modify_Cout(new_Cin, src.port);
                 end
             end
         end
@@ -398,11 +400,11 @@ classdef SISOCellClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
-                    if ismethod(dest_cell, "modify_Cin_par")
+                    try
+                        dest_cell.modify_Cin(new_Cout, dest.port(i));
+                    catch
                         new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout + new_inherent_Cout;
                         dest_cell.modify_Cin_par(new_Cin_par, dest.port(i));
-                    else
-                        dest_cell.modify_Cin(new_Cout, dest.port(i));
                     end
                 end
             end
@@ -414,13 +416,13 @@ classdef SISOCellClass < SoftCellClass
             src = obj.src_blocks{1};
             if ~isempty(src.block)
                 src_cell = src.block{1};
-                if ismethod(src_cell, "modify_Rout_par") && ~isnan(obj.Rout_par)
+                try
+                    src_cell.modify_Rout(new_Rin, src.port);
+                catch
                     % remove parallel obj.inherent_Rin & add new_inherent_Rin
                     Rout_par_other = extract_parallel(obj.inherent_Rin, src_cell.Rout_par(src.port));
                     new_Rout_par = 1/((1/Rout_par_other) + (1/new_inherent_Rin));
                     src_cell.modify_Rout_par(new_Rout_par, src.port);
-                else
-                    src_cell.modify_Rout(new_Rin, src.port);
                 end
             end
         end
@@ -433,14 +435,14 @@ classdef SISOCellClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
-                    if ismethod(dest_cell, "modify_Rin_par")
+                    try
+                        dest_cell.modify_Rin(new_Rout, dest.port(i));
+                    catch
                         % remove parallel obj.inherent_Rout & add
                         % new_inherent_Rout
                         Rin_par_other = extract_parallel(obj.inherent_Rout, dest_cell.Rin_par(dest.port(i)));
                         new_Rin_par = 1/((1/Rin_par_other) + (1/new_inherent_Rout));
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
-                    else
-                        dest_cell.modify_Rin(new_Rout, dest.port(i));
                     end
                 end
             end
@@ -455,21 +457,21 @@ classdef SISOCellClass < SoftCellClass
                 src_cell = src.block{1};
     
                 % first, reload inherent Cin
-                if ismethod(src_cell, "modify_Cout_par") && ~isnan(obj.Cout_par)
+                try
+                    src_cell.modify_Cout(new_Cin, src.port);
+                catch
                     new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin + new_inherent_Cin;
                     src_cell.modify_Cout_par(new_Cout_par, src.port);
-                else
-                    src_cell.modify_Cout(new_Cin, src.port);
                 end
     
                 % then, reload inherent Rin
-                if ismethod(src_cell, "modify_Rout_par") && ~isnan(obj.Rout_par)
+                try
+                    src_cell.modify_Rout(new_Rin, src.port);
+                catch
                     % remove parallel obj.inherent_Rin & add new_inherent_Rin
                     Rout_par_other = extract_parallel(obj.inherent_Rin, src_cell.Rout_par(src.port));
                     new_Rout_par = 1/((1/Rout_par_other) + (1/new_inherent_Rin));
                     src_cell.modify_Rout_par(new_Rout_par, src.port);
-                else
-                    src_cell.modify_Rout(new_Rin, src.port);
                 end
             end
         end
@@ -485,22 +487,22 @@ classdef SISOCellClass < SoftCellClass
                     dest_cell = dest.block{i};
     
                     % reload all inherent Rout
-                    if ismethod(dest_cell, "modify_Rin_par")
+                    try
+                        dest_cell.modify_Rin(new_Rout, dest.port(i));
+                    catch
                         % remove parallel obj.inherent_Rout & add
                         % new_inherent_Rout
                         Rin_par_other = extract_parallel(obj.inherent_Rout, dest_cell.Rin_par(dest.port(i)));
                         new_Rin_par = 1/((1/Rin_par_other) + (1/new_inherent_Rout));
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
-                    else
-                        dest_cell.modify_Rin(new_Rout, dest.port(i));
                     end
 
                     % reload all inherent Cout
-                    if ismethod(dest_cell, "modify_Cin_par")
+                    try
+                        dest_cell.modify_Cin(new_Cout, dest.port(i));
+                    catch
                         new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout + new_inherent_Cout;
                         dest_cell.modify_Cin_par(new_Cin_par, dest.port(i));
-                    else
-                        dest_cell.modify_Cin(new_Cout, dest.port(i));
                     end
                 end
             end

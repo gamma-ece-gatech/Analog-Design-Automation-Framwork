@@ -121,15 +121,15 @@ classdef integCoClass < SISOCellClass
                 % the input side, because input node == output node
                 % physically
 
-                % update any cells connected to the output port
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest.block)
-                    dest_num = length(dest.block);
-                    for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                        dest_cell = dest.block{g};
-                        dest_cell.load_Rin(Rp, dest.port(g))
-                    end
-                end
+                % % update any cells connected to the output port
+                % dest = obj.dst_blocks{1};
+                % if ~isempty(dest.block)
+                %     dest_num = length(dest.block);
+                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                %         dest_cell = dest.block{g};
+                %         dest_cell.load_Rin(Rp, dest.port(g))
+                %     end
+                % end
 
                 % if there is no fo pole, add it to the system
                 % create pole in simulink and then let modify_Rp calculate

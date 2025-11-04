@@ -15,11 +15,11 @@ dump = "C:\Users\sandr\OneDrive\Documents\MATLAB\dump";
 open_system(new_system(mymodel)); % create new simulink file programmatically
 
 %% input parameters
-Fs = 5000; % number of samples
+Fs = 20000; % number of samples
 input_freq = 1e3;
 amplitude = -0.1;
 t_start = 0;
-t_stop = 10/input_freq;
+t_stop = 100/input_freq;
 t = linspace(t_start, t_stop, Fs); % time interval
 tstep = t(2) - t(1);
 
@@ -290,6 +290,7 @@ plot(tvin, vin_tran);
 ylabel("Signal (V)");
 xlabel("Time (s)");
 legend('Simulink', 'Netlist');
+xlim([out1.tout(19500), out1.tout(end)]);
 hold off
 
 figure()
@@ -300,6 +301,7 @@ plot(tvout, vout_tran);
 ylabel("Signal (V)");
 xlabel("Time (s)");
 legend('Simulink', 'Netlist');
+xlim([out1.tout(19500), out1.tout(end)]);
 hold off
 
 % figure()

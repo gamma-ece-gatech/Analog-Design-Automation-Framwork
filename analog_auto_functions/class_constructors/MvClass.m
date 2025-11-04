@@ -155,8 +155,11 @@ classdef MvClass < SumFBClass
             Mv.pm = pm;
             Mv.zmx = zmx;
 
-            % set headroom limits
+            % set headroom limits (if applicable)
             Mv.VOH = sizing_chart.VOH;
+            if isfield(sizing_chart, "VOL")
+                Mv.VOL = sizing_chart.VOL;
+            end
         end
 
         %% BACK-ANNOTATION
@@ -441,7 +444,8 @@ classdef MvClass < SumFBClass
             set_VICM@SumClass(obj, VICM, other_num);
 
             % if VOL is unset, use VICM to finish calculating VOL
-            if obj.VOL == -Inf
+            if (obj.VOL == -Inf) && isfield(obj.chart, "VOL_minus_VICM")
+                % only if VOL is dependent on VICM
                 obj.VOL = obj.chart.VOL_minus_VICM + VICM;
             end
         end

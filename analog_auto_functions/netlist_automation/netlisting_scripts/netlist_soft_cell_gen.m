@@ -69,13 +69,8 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
                 num2spectre(soft_cell.amplitude), num2spectre(soft_cell.VOCM),...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
-        end
         fprintf(fid_toplvl, '\n');
         fclose(fid_toplvl);
-        netlist = top_level_netlist;
-
-        % add net to soft cell
-        soft_cell.dst_blocks{1}.net = soft_cell.tf.OutputName{1};
 
     elseif isa(soft_cell, "IVSink")
         % set rails

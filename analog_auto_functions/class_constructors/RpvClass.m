@@ -126,6 +126,9 @@ classdef RpvClass < SpClass
                 % update node impedance of connecting cells
                 obj.reload_Rout(Rout);
             end
+
+            % modify properties
+            obj.Rpo = Rpo;
         end
             
         %% MODIFY NODE IMPEDANCES

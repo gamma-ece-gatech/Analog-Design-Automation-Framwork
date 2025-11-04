@@ -35,8 +35,8 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
     %       VOL [num]: minimum output voltage before we exit saturation
     %       VOH_OTA [num]: VOH of the OTA stage
     %       VOL_OTA [num]: VOL of the OTA stage
-    %       VICM_minus_VOCM_buffer [num]: relationship between VICM & VOCM 
-    %           for output buffer
+    %       VOH or VOL_minus_VICM [num]: VOH of OTA stage if it's
+    %           defined, or VOL - VICM if VOL depends on VICM
 
     %% GM/ID METHODOLOGY
     possible = 0;
@@ -84,7 +84,13 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
             sizing_chart_OTA.L_load, 'buffer_W_gm', sizing_chart_buffer.W_gm, 'buffer_L_gm', sizing_chart_buffer.L_gm, ...
             'buffer_W_load', sizing_chart_buffer.W_load, 'buffer_L_load', sizing_chart_buffer.L_load, 'ID', sizing_chart_OTA.ID, ...
             'ID2', sizing_chart_buffer.ID, 'OTA_Rout', sizing_chart_OTA.Rout, 'Rin', sizing_chart_OTA.Rin, 'Rout', sizing_chart_buffer.Rout, ...
-            'OTA_Cout', Cs, 'Cin', sizing_chart_OTA.Cin, 'Cout', sizing_chart_buffer.Cout, 'VOH', sizing_chart_buffer.VOH, ...
-            'VOL_minus_VICM', VOL_minus_VICM, 'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx);
+            'OTA_Cout', Cs, 'Cin', sizing_chart_OTA.Cin, 'Cout', sizing_chart_buffer.Cout, 'pm', sizing_chart_OTA.pm, 'zmx', sizing_chart_OTA.zmx, ...
+            'VOH', sizing_chart_buffer.VOH);
+
+        if isfield(sizing_chart_OTA, "VOL")
+            sizing_chart.VOL = sizing_chart_buffer.VOL;
+        else
+            sizing_chart.VOL_minus_VICM = VOL_minus_VICM;
+        end
     end
 end
