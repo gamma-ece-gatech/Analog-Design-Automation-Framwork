@@ -7,7 +7,7 @@ classdef diffVVClass < SISOCellClass
     % This topology has voltage-type input and voltage-type output.
 
     % Properties:
-    %   K [num]: scaling coefficient
+    %   K [num]: scaling constant
     %   Av [num]: voltage gain of op-amp
     %   BW [num]: OTA output pole / feedback-loop bandwidth (Hz)
     %   fnd [num]: op-amp/buffer output pole / feedback-loop non-dominant
@@ -187,23 +187,12 @@ classdef diffVVClass < SISOCellClass
             new_Av = obj.Av*Rs/obj.Rs;
             new_K = obj.K*(1 + abs(obj.Av))/abs(obj.Av)*abs(new_Av)/(1 + abs(new_Av));
             new_BW = obj.BW/(1 + abs(obj.Av))*(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
-            s_fnd = obj.fnd*2*pi; 
-
-            % update tf model
-            obj.tf.Numerator{1} = [new_K 0];
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'K', num2str(new_K));
-            set_param(block_name, 'BW', num2str(new_BW));
+            obj.set_K(new_K);
+            obj.set_BW(new_BW);
 
             % modify properties
-            obj.BW = new_BW;
             obj.Av = new_Av;
             obj.Rs = Rs;
-            obj.K = new_K;
         end
 
         function backannotate_Cs(obj, new_Cs)
@@ -322,20 +311,59 @@ classdef diffVVClass < SISOCellClass
         function modify_Cs(obj, Cs)
             % update non-dominant pole
             % calculate new fnd
-            s_fnd = 1/Cs/obj.Rs;
-            new_fnd = s_fnd/2/pi;
+            new_fnd = 1/Cs/obj.Rs/2/pi;
+            obj.set_fnd(new_fnd);
 
+            % modify property
+            obj.Cs_intentional = Cs;
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_K(obj, K)
+            % update tf model
+            obj.tf.Numerator{1} = [K 0];
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, "K", num2str(K));
+            
+            % modify parameters
+            obj.K = K;
+        end
+
+        function set_BW(obj, BW)
+            % update tf model
+            s_BW = BW*2*pi;
+            if isfinite(obj.fnd)
+                % update tf model
+                s_fnd = obj.fnd*2*pi;
+                obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_BW 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify property
+            obj.BW = BW;
+        end
+
+        function set_fnd(obj, fnd)                    
             % update tf model
             s_BW = obj.BW*2*pi;
+            s_fnd = fnd*2*pi;
             obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fnd', num2str(new_fnd));
+            set_param(block_name, 'fnd', num2str(fnd));
 
             % modify property
-            obj.fnd = new_fnd;
-            obj.Cs_intentional = Cs;
+            obj.fnd = fnd;
         end
     end
 end

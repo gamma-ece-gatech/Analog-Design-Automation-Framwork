@@ -1,7 +1,7 @@
 %% 08.24.2025
 % Simulating entire LDO model
 
-clear; clc; 
+clear; clc; close all
 cd 'C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project';
 
 % add function/class library
@@ -50,7 +50,7 @@ vin_probe = IVSink("vin_probe", "voltage", 0, 0, 0, mymodel);
 Sp = RpvClass("Sp", vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, mymodel);
 Mv = MvClass("Mv", Av_min, GBW_min, fnd_min, Sp.Cin(1), mymodel);
 beta = PassiveAvClass("beta", vref_vcm/vocm, vref_vcm, iQ, 0, CL, 0, mymodel);
-Co = integCoClass("Co", Co, ESR, mymodel);
+Co = integCoClass("Co", Co, ESR, "voltage", mymodel);
 
 % route LDO blocks
 series_route(vref, 1, Mv, 2, mymodel);
@@ -84,17 +84,18 @@ netlist_4 = netlist_soft_cell_gen(Co, netlist_top, dump);
 netlist_vout_probe = netlist_soft_cell_gen(vout_probe, netlist_top, dump);
 netlist_vin = netlist_soft_cell_gen(vin, netlist_top, dump);
 netlist_vref = netlist_soft_cell_gen(vref, netlist_top, dump);
+subckts = {netlist_1; netlist_2; netlist_3; netlist_4};
 
 [ocn0, net0, data0_mag, data0_phase] = ocn_plot_gain_mag_phase(Sp.src_blocks{2}.net, Co.dst_blocks{1}.net, 0, netlist_top, dump);
-[ocn1, net1, data1] = ocn_extract_oppoint("gm", Sp, netlist_top, dump);
-[ocn2, net2, data2] = ocn_extract_oppoint("gds_gm", Sp, netlist_top, dump);
+[ocn1, net1, data1] = ocn_extract_oppoint("gm", "M0", Sp, netlist_top, dump);
+[ocn2, net2, data2] = ocn_extract_oppoint("gds", "M0", Sp, netlist_top, dump);
 [ocn3, net3, data3] = ocn_extract_caps(Sp, netlist_top, dump);
 [ocn4, net4, data4_mag, data4_phase] = ocn_plot_gain_mag_phase_d2s(Mv.src_blocks{1}.net, Mv.src_blocks{2}.net, "Mv_vs", netlist_top, dump);
 [ocn5, net5, data5_mag, data5_phase] = ocn_plot_gain_mag_phase("Mv_vs", Mv.dst_blocks{1}.net, 0, netlist_top, dump);
 [ocn6, net6, data6_mag, data6_phase] = ocn_plot_loopgain_mag_phase(Mv, 1, netlist_top, dump);
 [ocn7, net7, data7] = ocn_extract_caps(Mv, netlist_top, dump);
-[ocn8, net8, data8] = ocn_extract_oppoint("gm", Mv, netlist_top, dump);
-[ocn9, net9, data9] = ocn_extract_oppoint("gm_buffer", Mv, netlist_top, dump);
+[ocn8, net8, data8] = ocn_extract_oppoint("gm", "M0", Mv, netlist_top, dump);
+[ocn9, net9, data9] = ocn_extract_oppoint("gm", "B0", Mv, netlist_top, dump);
 [ocn10, net10, data10] = ocn_plot_net_tran_response(tstep, t_stop, Co.dst_blocks{1}.net, 0, netlist_top, dump);
 [ocn11, net11, data11] = ocn_plot_net_tran_response(tstep, t_stop, Sp.src_blocks{2}.net, 0, netlist_top, dump);
     
@@ -108,7 +109,16 @@ myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, ""
 % system('tcsh myshellscript.tcsh');
 % move onto data processing...
 if netlist_only
+    files_cell = [subckts; unique(string(netlist_cell)); unique(string(ocn_cell)); {myshellscript}];
+    ssh_upload(files_cell, "gamma2", "~/analog_automation/netlist");
     close_system(mymodel, 0); return; 
+end
+
+try
+    % download files from server (requires password-less SSH)
+    system("scp gamma2:~/analog_automation/netlist/*.txt " + dump);
+catch
+    fprintf("Downloading files from SSH failed!\n")
 end
 
 %% plotting comparison

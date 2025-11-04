@@ -66,23 +66,23 @@ function [possible, sizing_chart] = evaluate_Gm_5T_OTA(Gm, Av, BW, CL, PDK)
     
     %% wrap N vs. P as an if-else statement with chart select
     if N_type
-        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'));
-        self_gain_L_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'));
-        fT_Gm_chart = readtable(fullfile(path, 'fT_N_gmID.csv'));
-        fT_L_chart = readtable(fullfile(path, 'fT_P_gmID.csv'));
-        id_W_Gm_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'));
-        id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
-        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'));
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'));
+        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'), 'ReadVariableNames', false);
+        self_gain_L_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'), 'ReadVariableNames', false);
+        fT_Gm_chart = readtable(fullfile(path, 'fT_N_gmID.csv'), 'ReadVariableNames', false);
+        fT_L_chart = readtable(fullfile(path, 'fT_P_gmID.csv'), 'ReadVariableNames', false);
+        id_W_Gm_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'), 'ReadVariableNames', false);
+        id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'), 'ReadVariableNames', false);
+        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
+        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     else
-        self_gain_L_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'));
-        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'));
-        fT_L_chart = readtable(fullfile(path, 'fT_N_gmID.csv'));
-        fT_Gm_chart = readtable(fullfile(path, 'fT_P_gmID.csv'));
-        id_W_L_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'));
-        id_W_Gm_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'));
-        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'));
+        self_gain_L_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'), 'ReadVariableNames', false);
+        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'), 'ReadVariableNames', false);
+        fT_L_chart = readtable(fullfile(path, 'fT_N_gmID.csv'), 'ReadVariableNames', false);
+        fT_Gm_chart = readtable(fullfile(path, 'fT_P_gmID.csv'), 'ReadVariableNames', false);
+        id_W_L_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'), 'ReadVariableNames', false);
+        id_W_Gm_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'), 'ReadVariableNames', false);
+        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
+        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     end
     
     %% GM/ID METHODOLOGY

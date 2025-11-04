@@ -53,5 +53,19 @@ classdef AvClass < SISOCellClass
             % Cin*Rin is modeled in the output pole of the preceeding stage already
             obj.Cin = Cin;
         end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Av(obj, Av)
+            % update tf model
+            obj.tf.Numerator{1} = Av;
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Av', num2str(Av));
+
+            % modify properties
+            obj.Av = Av;
+        end
     end
 end

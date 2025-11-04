@@ -4,7 +4,8 @@ classdef integCoClass < SISOCellClass
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
-    % This topology has voltage-type input and voltage-type output.
+    % This topology has voltage-type output and either current or
+    % voltage-type input.
 
     % This is a special type of integrator with K = 1 that models a load 
     % capacitor with some ESR. This cell is intended to be the last/output 
@@ -35,7 +36,7 @@ classdef integCoClass < SISOCellClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function integ = integCoClass(unique_name, Co, Resr, path)
+        function integ = integCoClass(unique_name, Co, Resr, input_type, path)
             % user may choose minimum specifications
             integ@SISOCellClass(unique_name, tf(1), path);
 
@@ -88,7 +89,7 @@ classdef integCoClass < SISOCellClass
             integ.chart = sizing_chart;
             integ.tf = integ_tf;
   
-            integ.input_type = "voltage";
+            integ.input_type = input_type;
             integ.output_type = "voltage";
 
             integ.Rin = Inf;
@@ -310,11 +311,11 @@ classdef integCoClass < SISOCellClass
                     % load destination cells with Cp as well
                     dest_cell = dest.block{g};
                     try
-                        new_Cin = dest_cell.Cin(dest.port(g)) - obj.Cp + Cp;
-                        dest_cell.modify_Cin(new_Cin, dest.port(g));
-                    catch
                         new_Cin_par = dest_cell.Cin_par(dest.port(g)) - obj.Cp + Cp;
                         dest_cell.modify_Cin_par(new_Cin_par, dest.port(g));
+                    catch
+                        new_Cin = dest_cell.Cin(dest.port(g)) - obj.Cp + Cp;
+                        dest_cell.modify_Cin(new_Cin, dest.port(g));
                     end
                 end
             end
@@ -408,25 +409,21 @@ classdef integCoClass < SISOCellClass
             % NOTE: the loading function with ensure Rp ~= 0 and Rp ~=
             % obj.Rp
 
+            if matches(obj.input_type, "current")
+                % update the gain, which is just Rp
+                % update tf model
+                obj.tf.Numerator = Rp.*[1/(obj.zco*2*pi) 1];
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'K', num2str(Rp));
+            end
+
             if isfinite(obj.fo)
                 % calculate new fo
                 s_fo = 1/Rp/obj.Cout;
                 new_fo = s_fo/2/pi;
-
-                % update tf model
-                if isfinite(obj.fld)
-                    s_fld = obj.fld*2*pi;
-                    obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
-                else
-                    obj.tf.Denominator = [1/s_fo 1];
-                end
-
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'fo', num2str(new_fo));
-
-                % modify properties
-                obj.fo = new_fo;
+                obj.set_fo(new_fo);
             end
 
             % modify properties
@@ -436,7 +433,6 @@ classdef integCoClass < SISOCellClass
             obj.Rin_par = Rp;
             obj.Rout_par = Rp;
         end
-
 
         %% modify set_VICM & set_VOCM to account for shared node
         function set_VICM(obj, VICM, ~)
@@ -467,6 +463,52 @@ classdef integCoClass < SISOCellClass
                     error("ERROR: Setting VOCM conflicts with existing VICM in %s RzClass cell!\n", obj.unique_name);
                 end  
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_K(obj, K)
+            %% handle later
+        end
+
+        function set_fld(obj, fld)
+            % update tf model
+            s_fld = fld*2*pi;
+            if isfinite(obj.fo)
+                % update tf model
+                s_fo = obj.fo*2*pi;
+                obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_fld 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'fld', num2str(fld));
+
+            % modify property
+            obj.fld = fld;
+        end
+
+        function set_fo(obj, fo)
+            % update tf model
+            s_fo = fo*2*pi;
+            if isfinite(obj.fld)
+                % update tf model
+                s_fld = obj.fld*2*pi;
+                obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+            else
+                % update tf model
+                obj.tf.Denominator = [1/s_fo 1];
+            end
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'fo', num2str(fo));
+
+            % modify property
+            obj.fo = fo;
         end
     end
 end

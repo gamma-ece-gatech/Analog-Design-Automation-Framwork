@@ -42,9 +42,9 @@ function netlist = netlist_top_level_gen(VDD, VSS, path, PDK)
 
     % create sources & sinks
     fprintf(fid, '// instantiate sources and sinks\n');
-    fprintf(fid, 'Vdd (VDD 0) vsource dc=VDD type=dc\n');
-    fprintf(fid, 'Vss (VSS 0) vsource dc=VSS type=dc\n');
-    fprintf(fid, 'Vcm (VCM 0) vsource dc=0.5*VDD type=dc\n');
+    fprintf(fid, 'V0 (VDD 0) vsource dc=VDD type=dc\n');
+    fprintf(fid, 'V1 (VSS 0) vsource dc=VSS type=dc\n');
+    fprintf(fid, 'V2 (VCM 0) vsource dc=0.5*VDD type=dc\n');
     fprintf(fid, '\n');
 
     fprintf(fid, '// instantiate soft cells\n');

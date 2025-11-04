@@ -8,9 +8,6 @@ classdef VoltageSumFBClass < SumFBClass
     % Properties:
     %   Av [num array]: voltage gain for each summation input
     %   C [num array]: capacitance associated with each input arm (F)
-    %   BW [num]: bandwidth/output pole (Hz)
-    %   fz [num array]: feed-forward zeros associated with each input arm 
-    %       (Hz)
     %   Cin_par [num array]: externally loaded shunt capacitance at each
     %       input node (F)
     %   Cout_par [num]: externally loaded shunt capacitance at output node
@@ -19,8 +16,6 @@ classdef VoltageSumFBClass < SumFBClass
     properties
         Av {mustBeNumeric} = [0, 0]
         C {mustBeNumeric} = [Inf, Inf]
-        BW {mustBeNumeric} = Inf
-        fz {mustBeNumeric} = [Inf, Inf]
     end
 
     properties (Hidden = true)
@@ -172,24 +167,17 @@ classdef VoltageSumFBClass < SumFBClass
                 % calculate new gain
                 new_Av1 = obj.C(1)/new_Cout;
                 new_Av2 = obj.C(2)/new_Cout;
-    
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'Av1', num2str(new_Av1));
-                set_param(block_name, 'Av2', num2str(new_Av2));
-    
-                % update tf model
                 if matches(obj.operation{1}, "-")
                     new_Av2 = -new_Av2;
                 end
-                obj.tf.Numerator{1} = new_Av1;
-                obj.tf.Numerator{2} = new_Av2;
+    
+                % update model
+                obj.set_Av(new_Av1, 1);
+                obj.set_Av(new_Av2, 2);
     
                 % modify properties
                 obj.Cout_par = Cout_par;
                 obj.Cout = new_Cout;
-                obj.Av(1) = new_Av1;
-                obj.Av(2) = new_Av2;
             end
         end
 
@@ -227,6 +215,25 @@ classdef VoltageSumFBClass < SumFBClass
                     end
                 end
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Av(obj, Av, in_num)
+            if (obj.fz(1) == 0) || (obj.fz(2) == 0)
+                error("Cannot set %'s Av%s due to DC zero! Modify parameter 'Cz' instead.", obj.unique_name, num2str(in_num));
+            end
+
+            % update tf model
+            obj.tf.Numerator{in_num} = Av;
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            Av_str = "Av" + num2str(in_num);
+            set_param(block_name, Av_str, num2str(abs(Av)));
+            
+            % modify parameters
+            obj.Av(in_num) = Av;
         end
     end
 end

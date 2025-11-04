@@ -24,15 +24,18 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
             mag_str = "0";
         end
 
+        % set rails
+        VSS = soft_cell.VSS_net;
+
         if soft_cell.differential
-            fprintf(fid_toplvl, 'p%s (%sp VSS) vsource dc=%s mag=%s phase=0 type=sine ampl=%s/2 freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), mag_str, ...
+            fprintf(fid_toplvl, 'VP_%s (%sp %s) vsource dc=%s mag=%s phase=0 type=sine ampl=%s/2 freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), mag_str, ...
                 num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
-            fprintf(fid_toplvl, 'm%s (%sm VSS) vsource dc=%s phase=0 type=sine ampl=-%s/2 freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
+            fprintf(fid_toplvl, 'VM_%s (%sm %s) vsource dc=%s phase=0 type=sine ampl=-%s/2 freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
         else
-            fprintf(fid_toplvl, 's%s (%s VSS) vsource dc=%s mag=%s phase=0 type=sine ampl=%s freq=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), mag_str, ...
+            fprintf(fid_toplvl, 'V_%s (%s %s) vsource dc=%s mag=%s phase=0 type=sine ampl=%s freq=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), mag_str, ...
                 num2spectre(soft_cell.amplitude), num2spectre(soft_cell.frequency));
         end
         fprintf(fid_toplvl, '\n');
@@ -43,49 +46,50 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         soft_cell.dst_blocks{1}.net = soft_cell.tf.OutputName{1};
 
     elseif isa(soft_cell, "PulseSource")
+        % set rails
+        VSS = soft_cell.VSS_net;
+
         % directly add ac source to top-level netlist
         fid_toplvl = fopen(top_level_netlist, 'at+');
         fprintf(fid_toplvl, '// pulse source\n');      
         if soft_cell.differential
-            fprintf(fid_toplvl, 'p%s (%sp VSS) vsource type=pulse dc=%s mag=1 val0=%s val1=(%s+%s/2) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
+            fprintf(fid_toplvl, 'VP_%s (%sp %s) vsource type=pulse dc=%s mag=1 val0=%s val1=(%s+%s/2) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
                 num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), ...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
-            fprintf(fid_toplvl, 'm%s (%sm VSS) vsource type=pulse dc=%s val0=%ss val1=(%s-%s/2) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
+            fprintf(fid_toplvl, 'VM_%s (%sm %s) vsource type=pulse dc=%s val0=%ss val1=(%s-%s/2) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
                 num2spectre(soft_cell.VOCM), num2spectre(soft_cell.amplitude), ...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
         else
-            fprintf(fid_toplvl, 's%s (%s VSS) vsource type=pulse dc=%s mag=1 val0=%s val1=(%s+%s) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
-                soft_cell.unique_name, soft_cell.tf.OutputName{1}, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
+            fprintf(fid_toplvl, 'V_%s (%s %s) vsource type=pulse dc=%s mag=1 val0=%s val1=(%s+%s) period=1/(%s) width=(%s/%s) rise=%s fall=%s\n', ...
+                soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
                 num2spectre(soft_cell.amplitude), num2spectre(soft_cell.VOCM),...
                 num2spectre(soft_cell.frequency), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
-        end
         fprintf(fid_toplvl, '\n');
         fclose(fid_toplvl);
-        netlist = top_level_netlist;
-
-        % add net to soft cell
-        soft_cell.dst_blocks{1}.net = soft_cell.tf.OutputName{1};
 
     elseif isa(soft_cell, "IVSink")
+        % set rails
+        VSS = soft_cell.VSS_net;
+
         % directly add load to top-level netlist
         fid_toplvl = fopen(top_level_netlist, 'at+');
         fprintf(fid_toplvl, '// load\n');
         if soft_cell.differential
-            fprintf(fid_toplvl, 'CLp (%sp VSS) capacitor c=%s\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.CL));
-            fprintf(fid_toplvl, 'CLm (%sm VSS) capacitor c=%s\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CLp (%sp %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CLm (%sm %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
             if isfinite(soft_cell.RL)
-                fprintf(fid_toplvl, 'RLp (%sp VSS) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.RL));
-                fprintf(fid_toplvl, 'RLm (%sm VSS) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RLp (%sp %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RLm (%sm %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
             end
         else
-            fprintf(fid_toplvl, 'CL (%s VSS) capacitor c=%s\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CL (%s %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
             if isfinite(soft_cell.RL)
-                fprintf(fid_toplvl, 'RL (%s VSS) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RL (%s %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
             end
         end
         fprintf(fid_toplvl, '\n');
@@ -210,6 +214,8 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         port_string_external = strrep(port_string_external, "VCASP", soft_cell.unique_name + "_VCASP");
         port_string_external = strrep(port_string_external, "vx", soft_cell.unique_name + "_vx");
         port_string_external = strrep(port_string_external, "vs", soft_cell.unique_name + "_vs");
+        port_string_external = strrep(port_string_external, "VSS", soft_cell.VSS_net);
+        port_string_external = strrep(port_string_external, "VDD", soft_cell.VDD_net);
 
         % NOTE: assumes that all netlists are in the same path
         fid_toplvl = fopen(top_level_netlist, 'at+');

@@ -369,6 +369,9 @@ classdef SISOCellClass < SoftCellClass
                         % calculate new Rin_par from new_Rout
                         new_Rin_par = extract_parallel(dest_cell.inherent_Rin(dest.port(i)), new_Rout);
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
+                    else
+                        dest_cell
+                        dest_cell.modify_Rin(new_Rout, dest.port(i));
                     end
                 end
             end

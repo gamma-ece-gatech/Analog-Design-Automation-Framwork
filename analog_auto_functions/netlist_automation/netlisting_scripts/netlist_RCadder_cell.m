@@ -63,7 +63,7 @@ function port_string = netlist_RCadder_cell(soft_cell, fid)
 
         if soft_cell.differential
             % instantiate subckt
-            port_string = sprintf("(vin1p vin1m vin2p vin2m vout1p vout1m)");
+            port_string = "(vin1p vin1m vin2p vin2m vout1p vout1m)";
             fprintf(fid, 'subckt %s %s\n', soft_cell.unique_name, port_string);
             fprintf(fid, parameters_string);
     
@@ -213,7 +213,7 @@ function port_string = netlist_RCadder_cell(soft_cell, fid)
                 new_chunk = sprintf("vin%d ", i);
                 port_string = port_string + new_chunk;
             end
-            port_string = port_string + "vout1 VSS)";
+            port_string = sprintf("%svout1 VSS)", port_string);
             fprintf(fid, 'subckt %s %s\n', soft_cell.unique_name, port_string);
             fprintf(fid, parameters_string + "\n\n");
             

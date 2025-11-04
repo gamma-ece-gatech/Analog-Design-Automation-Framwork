@@ -182,18 +182,8 @@ classdef CurrentSumClass < SumClass
 
                 if obj.BW ~= Inf
                     % calculate new BW
-                    s_BW = 1/new_Rout/obj.Cout;
-                    new_BW = s_BW/2/pi;
-
-                    % update tf model
-                    obj.tf.Denominator{1} = [1/s_BW 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-
-                    % update simulink models
-                    set_param(block_name, 'BW1', num2str(new_BW));
-
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/new_Rout/obj.Cout/2/pi;
+                    obj.set_BW(new_BW);
                 end
 
                 % update Rin1 & Rin2 (but not Rin_par1 & Rin_par2)
@@ -225,18 +215,8 @@ classdef CurrentSumClass < SumClass
     
                 if obj.BW ~= Inf
                     % calculate new BW
-                    s_BW = 1/new_Rout/obj.Cout;
-                    new_BW = s_BW/2/pi;
-    
-                    % update tf model
-                    obj.tf.Denominator{1} = [1/s_BW 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-    
-                    % update simulink models
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/new_Rout/obj.Cout/2/pi;
+                    obj.set_BW(new_BW);
                 end
     
                 % calculate new Rin
@@ -261,23 +241,11 @@ classdef CurrentSumClass < SumClass
 
         function modify_Cout(obj, Cout, ~)
             if (Cout ~= obj.Cout)
-                % get simulink block name
-                block_name = obj.path + "/" + obj.unique_name;
-    
+                
                 if (obj.BW ~= Inf)
                     % recalculate BW
-                    new_BW = obj.BW*obj.Cout/Cout;
-                    s_BW = new_BW1*2*pi;
-    
-                    % modify tf models
-                    obj.tf.Denominator{1} = [(1/s_BW) 1];
-                    obj.tf.Denominator{2} = [(1/s_BW) 1];
-                    
-                    % modify simulink model
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % modify properties
-                    obj.BW = new_BW;
+                    new_BW = 1/obj.Rout/Cout/2/pi;
+                    obj.set_BW(new_BW);
                 end
                
                 % modify property
@@ -369,6 +337,34 @@ classdef CurrentSumClass < SumClass
         function loading_Rin = get_Rin(obj, in_num)
             % for now, assume output node is ac gnd when probing Zin
             loading_Rin = eval_parallel([obj.R(in_num), obj.Rin_par(in_num)]);
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Ai(obj, Ai, in_num)
+            % update tf model
+            obj.tf.Numerator{in_num} = Ai; 
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            Ai_str = "Ai" + num2str(in_num);
+            set_param(block_name, Ai_str, num2str(abs(Ai)));
+            
+            % modify parameters
+            obj.Ai(in_num) = Ai;
+        end
+
+        function set_BW(obj, BW)
+            % update tf model
+            s_BW = BW*2*pi;
+            obj.tf.Denominator{1} = [1/s_BW 1];
+            obj.tf.Denominator{2} = [1/s_BW 1];
+
+            % update simulink models
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify properties
+            obj.BW = BW;
         end
     end
 end

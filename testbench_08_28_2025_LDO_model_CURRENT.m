@@ -1,7 +1,7 @@
-%% 08.24.2025
+beta%% 08.24.2025
 % Simulating entire LDO model
 
-clear; clc; 
+clear; clc; close all
 cd 'C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project';
 
 % add function/class library
@@ -50,7 +50,7 @@ vin_probe = IVSink("vin_probe", "voltage", 0, 0, 0, mymodel);
 Sp = GpClass("Sp", vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, mymodel);
 Mv = MvClass("Mv", Av_min, GBW_min, fnd_min, Sp.Cin(1), mymodel);
 beta = PassiveAvClass("beta", vref_vcm/vocm, vref_vcm, iQ, 0, CL, 0, mymodel);
-Co = integCoIVClass("Co", Co, ESR, mymodel);
+Co = integCoClass("Co", Co, ESR, "current", mymodel);
 
 % route LDO blocks
 series_route(vref, 1, Mv, 2, mymodel);
@@ -76,14 +76,20 @@ L_tf = tf(Lb, La);
 fprintf('Phase margin is %0.1f degrees at frequency %sHz.\n', 180 + PM, num2spectre(omega_pm/2/pi));
 
 %% netlist automation
+% generate netlists
 netlist_top = netlist_top_level_gen(Mv.VDD, Mv.VSS, dump, Mv.PDK);
+netlist_vout_probe = netlist_soft_cell_gen(vout_probe, netlist_top, dump);
+netlist_vin = netlist_soft_cell_gen(vin, netlist_top, dump);
+netlist_vref = netlist_soft_cell_gen(vref, netlist_top, dump);
+
+% set vin = vdd
+Sp.VDD_net = vin.dst_blocks{1}.net;
+Mv.VDD_net = vin.dst_blocks{1}.net;
+
 netlist_1 = netlist_soft_cell_gen(Mv, netlist_top, dump);
 netlist_2 = netlist_soft_cell_gen(Sp, netlist_top, dump);
 netlist_3 = netlist_soft_cell_gen(beta, netlist_top, dump);
 netlist_4 = netlist_soft_cell_gen(Co, netlist_top, dump);
-netlist_vout_probe = netlist_soft_cell_gen(vout_probe, netlist_top, dump);
-netlist_vin = netlist_soft_cell_gen(vin, netlist_top, dump);
-netlist_vref = netlist_soft_cell_gen(vref, netlist_top, dump);
 subckts = {netlist_1; netlist_2; netlist_3; netlist_4};
 
 [ocn0, net0, data0_mag, data0_phase] = ocn_plot_gain_mag_phase(Sp.src_blocks{2}.net, Co.dst_blocks{1}.net, 0, netlist_top, dump);
@@ -96,12 +102,13 @@ subckts = {netlist_1; netlist_2; netlist_3; netlist_4};
 [ocn7, net7, data7] = ocn_extract_caps(Mv, netlist_top, dump);
 [ocn8, net8, data8] = ocn_extract_oppoint("gm", "M0", Mv, netlist_top, dump);
 [ocn9, net9, data9] = ocn_extract_oppoint("gm", "B0", Mv, netlist_top, dump);
-[ocn10, net10, data10] = ocn_plot_net_tran_response(tstep, t_stop, Co.dst_blocks{1}.net, 0, netlist_top, dump);
-[ocn11, net11, data11] = ocn_plot_net_tran_response(tstep, t_stop, Sp.src_blocks{2}.net, 0, netlist_top, dump);
+% [ocn10, net10, data10] = ocn_plot_net_tran_response(tstep, t_stop, Co.dst_blocks{1}.net, 0, netlist_top, dump);
+% [ocn11, net11, data11] = ocn_plot_net_tran_response(tstep, t_stop, Sp.src_blocks{2}.net, 0, netlist_top, dump);
+[ocn12, net12, data12_mag, data12_phase] = ocn_plot_gain_mag_phase(Sp.src_blocks{1}.net, Co.dst_blocks{1}.net, 0, netlist_top, dump);
     
 % produce shellscript
-netlist_cell = {net0; net1; net2; net3; net4; net5; net6; net7; net8; net9; net10; net11};
-ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn9; ocn10; ocn11};
+netlist_cell = {net0; net1; net2; net3; net4; net5; net6; net7; net8; net9; net12};
+ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn9; ocn12};
 myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, "", dump);
 
 % run shellscript
@@ -117,17 +124,22 @@ end
 try
     % download files from server (requires password-less SSH)
     system("scp gamma2:~/analog_automation/netlist/*.txt " + dump);
+catch
+    fprintf("Downloading files from SSH failed!\n")
 end
 
 %% plotting comparison
-[net_mag, net_phase, s] = post_plot_gain_mag_phase(fullfile(dump, data0_mag), fullfile(dump, data0_phase), 1);
-[L_net_mag, L_net_phase, Ls] = post_plot_gain_mag_phase(fullfile(dump, data6_mag), fullfile(dump, data6_phase), 1);
+[net_mag, net_phase, s] = post_plot_gain_mag_phase(fullfile(dump, data0_mag), fullfile(dump, data0_phase), 0);
+[L_net_mag, L_net_phase, Ls] = post_plot_gain_mag_phase(fullfile(dump, data6_mag), fullfile(dump, data6_phase), 0);
+[solo_mag, solo_phase, solo_s] = post_plot_gain_mag_phase(fullfile(dump, data12_mag), fullfile(dump, data12_phase), 0);
 
 % extract plotting arrays
 w = 2.*pi.*s;
 slog = log10(s);
 Lw = 2.*pi.*Ls;
 Lslog = log10(Ls);
+solo_w = 2.*pi.*solo_s;
+solo_slog = log10(solo_s);
 
 %% back-annotation
 % extract simulation parameters
@@ -142,6 +154,8 @@ Rout_Mv = gain_buffer_Mv/gm_buffer_Mv;
 [Cin_Sp, Cout_Sp] = post_extract_caps(fullfile(dump, data3));
 gm_Sp = post_extract_oppoint(fullfile(dump, data1));
 gds_Sp = post_extract_oppoint(fullfile(dump, data2));
+% Rout_Sp = post_extract_DC_gain(fullfile(dump, data12_mag))/gm_Sp;
+% gds_Sp = 1/Rout_Sp;
 
 % back-annotate soft cells
 Sp.backannotate_Gpo(gm_Sp);
@@ -164,6 +178,9 @@ H_tf = tf(Hb, Ha);
 [Lb, La] = ss2tf(L.A, L.B, L.C, L.D);
 L_tf = tf(Lb, La);
 
+% evaluate solo bode function
+H_solo = connect_route({Sp, Co}, Sp, 1, Co, 1);
+
 % get phase margin
 [~, PM, ~, omega_pm] = margin(L_tf);
 fprintf('Phase margin is %0.1f degrees at frequency %sHz.\n', 180 + PM, num2spectre(omega_pm/2/pi));
@@ -178,17 +195,52 @@ old_model_mag = 20.*log10(old_model_mag);
 [old_L_model_mag, old_L_model_phase, ~] = bode(Lold, Lw);
 old_L_model_mag = 20.*log10(old_L_model_mag);
 
+[solo_model_mag, solo_model_phase, ~] = bode(H_solo, solo_w);
+solo_model_mag = 20.*log10(solo_model_mag);
+
+% % plot figure
+% figure()
+% title("(Original) Line Response: Netlist vs. Model")
+% hold on
+% yyaxis left
+% plot(slog, squeeze(old_model_mag));
+% plot(slog, net_mag);
+% ylabel("Magnitude (dB)");
+% yyaxis right
+% plot(slog, squeeze(old_model_phase));
+% plot(slog, net_phase);
+% ylabel("Phase (deg)");
+% xlabel("Log Frequency (Hz)");
+% legend('Model Gain', 'Netlist Gain', 'Model Phase', 'Netlist Phase');
+% hold off
+% 
+% % plot figure
+% figure()
+% title("(Original) Loop Response: Netlist vs. Model")
+% hold on
+% yyaxis left
+% plot(Lslog, squeeze(old_L_model_mag));
+% plot(Lslog, L_net_mag);
+% ylabel("Magnitude (dB)");
+% yyaxis right
+% plot(Lslog, squeeze(old_L_model_phase));
+% plot(Lslog, L_net_phase);
+% ylabel("Phase (deg)");
+% xlabel("Log Frequency (Hz)");
+% legend('Model Gain', 'Netlist Gain', 'Model Phase', 'Netlist Phase');
+% hold off
+
 % plot figure
 figure()
-title("(Original) Line Response: Netlist vs. Model")
+title("Mv Response: Netlist vs. Model")
 hold on
 yyaxis left
-plot(slog, squeeze(old_model_mag));
-plot(slog, net_mag);
+plot(solo_slog, squeeze(solo_model_mag));
+plot(solo_slog, solo_mag);
 ylabel("Magnitude (dB)");
 yyaxis right
-plot(slog, squeeze(old_model_phase));
-plot(slog, net_phase);
+plot(solo_slog, squeeze(solo_model_phase));
+plot(solo_slog, solo_phase);
 ylabel("Phase (deg)");
 xlabel("Log Frequency (Hz)");
 legend('Model Gain', 'Netlist Gain', 'Model Phase', 'Netlist Phase');
@@ -196,14 +248,14 @@ hold off
 
 % plot figure
 figure()
-title("(Original) Loop Response: Netlist vs. Model")
+title("Mv Response: Netlist vs. Model")
 hold on
 yyaxis left
-plot(Lslog, squeeze(old_L_model_mag));
+plot(Lslog, squeeze(L_model_mag));
 plot(Lslog, L_net_mag);
 ylabel("Magnitude (dB)");
 yyaxis right
-plot(Lslog, squeeze(old_L_model_phase));
+plot(Lslog, squeeze(L_model_phase));
 plot(Lslog, L_net_phase);
 ylabel("Phase (deg)");
 xlabel("Log Frequency (Hz)");
@@ -274,6 +326,9 @@ xlabel("Log Frequency (Hz)");
 legend('Gain Before', 'Gain After', 'Phase Before', 'Phase After');
 hold off
 
+%% close simulink model
+close_system(mymodel, 0); return
+
 %% run Simulink time-domain simulation & retrieve results
 add_block('simulink/Math Operations/Sum', mymodel + "/Load Dumper");
 set_param(mymodel + "/Load Dumper", 'Inputs', "|+-");
@@ -296,7 +351,6 @@ out1 = sim(mymodel, 'StopTime', num2str(t_stop) ,'OutputOption', 'SpecifiedOutpu
 % out1 = sim(mymodel, 'StopTime', num2str(t_stop));
 % [vout_tran, tvout] = post_plot_tran_response(fullfile(dump, data10), 0);
 % [vin_tran, tvin] = post_plot_tran_response(fullfile(dump, data11), 0);
-
 
 figure()
 title("Transient Response: Vin")

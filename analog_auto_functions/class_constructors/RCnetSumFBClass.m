@@ -452,21 +452,10 @@ classdef RCnetSumFBClass < SumFBClass
                 new_Rout = eval_parallel([Rout_par, obj.inherent_Rout]);
     
                 % if BW exists, update its value
-                block_name = obj.path + "/" + obj.unique_name;
                 if (obj.BW ~= Inf)
                     % calculate new BW
                     new_BW = 1/obj.Cout/new_Rout/2/pi;
-    
-                    % update tf model
-                    for t = 1:1:length(obj.Av)
-                        obj.tf.Denominator{t} = [1/(2*pi*new_BW) 1];
-                    end
-    
-                    % update simulink model
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % update properties
-                    obj.BW = new_BW;
+                    obj.set_BW(new_BW);
                 end
     
                 % update Av's (for each sum branch arm)
@@ -483,14 +472,8 @@ classdef RCnetSumFBClass < SumFBClass
                         new_Av = -new_Av;
                     end
     
-                    % update tf model
-                    obj.tf.Numerator{t} = obj.tf.Numerator{t}.*new_Av./(obj.Av(t));
-    
-                    % update simulink model
-                    set_param(block_name, "Av" + num2str(t), num2str(abs(new_Av)));
-    
-                    % update properties
-                    obj.Av(t) = new_Av;
+                    % update model
+                    obj.set_Av(new_Av, t);
                 end
                
                 % modify properties
@@ -530,21 +513,10 @@ classdef RCnetSumFBClass < SumFBClass
                 new_Cout = obj.inherent_Cout + Cout_par;
     
                 % if BW exists, update its value
-                block_name = obj.path + "/" + obj.unique_name;
                 if (obj.BW ~= Inf)
                     % calculate new BW
                     new_BW = 1/new_Cout/obj.Rout/2/pi;
-    
-                    % update tf model
-                    for t = 1:1:length(obj.Av)
-                        obj.tf.Denominator{t} = [1/(2*pi*new_BW) 1];
-                    end
-    
-                    % update simulink model
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % update properties
-                    obj.BW = new_BW;
+                    obj.set_BW(new_BW);
                 end
     
                 % update Av's for all sumblk arms if we have capacitive divider
@@ -562,14 +534,8 @@ classdef RCnetSumFBClass < SumFBClass
                             new_Av = -new_Av;
                         end
         
-                        % update tf model
-                        obj.tf.Numerator{t} = obj.tf.Numerator{t}.*new_Av./(obj.Av(t));
-        
-                        % update simulink model
-                        set_param(block_name, "Av" + num2str(t), num2str(abs(new_Av)));
-        
-                        % update properties
-                        obj.Av(t) = new_Av;
+                        % update model
+                        obj.set_Av(new_Av, t);
                     end
                 end
     
@@ -892,6 +858,35 @@ classdef RCnetSumFBClass < SumFBClass
                     end
                 end
             end
+        end
+
+        %% SET FUNCTIONS
+        % update both MATLAB & Simulink models at once
+        function set_Av(obj, Av, in_num)
+            % update tf model
+            obj.tf.Numerator{in_num} = obj.tf.Numerator{in_num}.*Av./(obj.Av(in_num));
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            Av_str = "Av" + num2str(in_num);
+            set_param(block_name, Av_str, num2str(abs(Av)));
+            
+            % modify parameters
+            obj.Av(in_num) = Av;
+        end
+
+        function set_BW(obj, BW)                    
+            % modify tf models
+            s_BW = BW*2*pi;
+            for t = 1:1:length(obj.Av)
+                obj.tf.Denominator{t} = [1/s_BW 1];
+            end
+            
+            % modify simulink model
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify properties
+            obj.BW = BW;
         end
     end
 end

@@ -73,22 +73,22 @@ function [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(K, C_ide
     
     %% wrap N vs. P as an if-else statement with chart select
     if N_type
-        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'));
+        self_gain_Gm_chart = readtable(fullfile(path, 'self_gain_N_gmID.csv'), 'ReadVariableNames', false);
         self_gain_L_chart = self_gain_Gm_chart;
-        fT_Gm_chart = readtable(fullfile(path, 'fT_N_gmID.csv'));
+        fT_Gm_chart = readtable(fullfile(path, 'fT_N_gmID.csv'), 'ReadVariableNames', false);
         fT_L_chart = fT_Gm_chart;
-        id_W_Gm_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'));
+        id_W_Gm_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'), 'ReadVariableNames', false);
         id_W_L_chart = id_W_Gm_chart;
-        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'));
+        gmID_Gm_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
         gmID_L_chart = gmID_Gm_chart;
     else
-        self_gain_L_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'));
+        self_gain_L_chart = readtable(fullfile(path, 'self_gain_P_gmID.csv'), 'ReadVariableNames', false);
         self_gain_Gm_chart = self_gain_L_chart;
-        fT_L_chart = readtable(fullfile(path, 'fT_P_gmID.csv'));
+        fT_L_chart = readtable(fullfile(path, 'fT_P_gmID.csv'), 'ReadVariableNames', false);
         fT_Gm_chart = fT_L_chart;
-        id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'));
+        id_W_L_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'), 'ReadVariableNames', false);
         id_W_Gm_chart = id_W_L_chart;
-        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_P.csv'));
+        gmID_L_chart = readtable(fullfile(path, 'gmID_vs_Vgs_P.csv'), 'ReadVariableNames', false);
         gmID_Gm_chart = gmID_L_chart;
     end
 

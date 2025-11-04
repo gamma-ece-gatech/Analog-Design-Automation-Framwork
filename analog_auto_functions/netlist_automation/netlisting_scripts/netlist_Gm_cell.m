@@ -33,11 +33,11 @@ function port_string = netlist_Gm_cell(soft_cell, fid)
         error("ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", soft_cell.unique_name);
     end
 
-    % initalize port string
-    port_string = "(vin1p vin1m vout1p vout1m VCMFB VDD VSS)";
-    fprintf(fid, 'subckt %s %s \n', soft_cell.unique_name, port_string);
-
     if matches(topology, "5T OTA") % N type
+        % initalize subckt
+        port_string = "(vin1p vin1m vout1p vout1m VCMFB VDD VSS)";
+        fprintf(fid, 'subckt %s %s \n', soft_cell.unique_name, port_string);
+
         % add parameters
         parameters_string = "\tparameters Wn=" + chart.W_gm + " Ln=" + chart.L_gm + ...
             " Wp=" + chart.W_load + " Lp=" + chart.L_load + " ID1=" + chart.ID + "\n\n";
