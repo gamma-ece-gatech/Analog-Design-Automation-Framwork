@@ -354,8 +354,12 @@ classdef MvClass < SumFBClass
             if obj.fout ~= Inf
                 % return tf model to original form
                 s_BW = obj.fs*2*pi;
-                s_pm = obj.pm*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                if obj.enable_mirror_pz
+                    s_pm = obj.pm*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                else
+                    obj.tf.Denominator{1} = [1/s_BW 1];
+                end
                 obj.tf.Denominator{2} = [1/s_BW 1];
 
                 % remove loading pole from Simulink model

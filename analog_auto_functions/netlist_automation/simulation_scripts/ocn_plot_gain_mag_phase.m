@@ -1,13 +1,13 @@
 function [ocn, new_netlist, data_out_mag, data_out_phase] = ocn_plot_gain_mag_phase(in_net, out_net, differential, netlist, path)
-    % This function prepares a complete netlist to simulate the voltage
-    % gain from point 'in_net' to point 'out_net'. Magnitude and phase info
-    % will both be extracted. An OCEAN script will be produced that will
-    % automatically extract the desired results post-simulation.
+    % This function prepares a complete netlist to run a pole-zero
+    % simulation. The pole-zero simulation is ran at low frequency. 
+    % An OCEAN script will be produced that will automatically extract 
+    % the desired results post-simulation.
 
-    % NOTE: Since the input and output are differential, for the input net
+    % NOTE: If the input and output are differential, for the input net
     % pair "vinp" and "vinm" for example, in_net = "vin".
 
-    % Note: If there is already an existing gain simulation embedded in
+    % Note: If there is already an existing dc simulation embedded in
     % another netlist, then we just modify and return that netlist to save
     % on the # of simulations that must be run. The OCEAN script remains
     % unique, however.

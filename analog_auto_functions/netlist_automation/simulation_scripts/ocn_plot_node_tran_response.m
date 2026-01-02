@@ -143,8 +143,8 @@ function [ocn, new_netlist, data_out] = ocn_plot_node_tran_response(max_step, en
 
     % determine rawfile path (where simulation results are stored)
     rawfile = new_netlist_name + ".raw";
-    out_node_name = strrep(out_node, ".", "p");
-    out_node_name = strrep(out_node_name, ":", "p");
+    out_node_name = strrep(out_node, ".", "_");
+    out_node_name = strrep(out_node_name, ":", "_");
     data_out = sprintf("tran_%s_%s.txt", out_node_name, strrep(num2spectre(end_time), ".", "p"));
     
     if ~isempty(spectre_netlists)
@@ -188,7 +188,7 @@ function [ocn, new_netlist, data_out] = ocn_plot_node_tran_response(max_step, en
     fprintf(fid, 'selectResult( ''tran )\n');
     fprintf(fid, 'iout = IT("%s")\n', out_node);
     % fprintf(fid, 'plot(dB_gain gain_phase)\n');
-    fprintf(fid, 'ocnPrint(?output "%s" iout)\n', data_out);
+    fprintf(fid, 'ocnPrint(?output "%s" iout ?numberNotation ''none)\n', data_out);
     fprintf(fid, '\n; exit OCEAN environment\n');
     fprintf(fid, 'exit\n');
 
