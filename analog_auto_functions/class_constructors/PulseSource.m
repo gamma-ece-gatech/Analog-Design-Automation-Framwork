@@ -3,6 +3,7 @@ classdef PulseSource < IVSource
 
     % Properties:
     %   frequency [num]: input frequency (Hz)
+    %   delay [num]: initial delay (s)
     %   amplitude [num]: input pulse amplitude (V or A)
     %   rise_fall_times [num]: rise/fall time of pulse wave (s)
     %       *Only relevant for netlist simulations
@@ -10,6 +11,7 @@ classdef PulseSource < IVSource
 
     properties
         frequency {mustBeNumeric}
+        delay {mustBeNumeric}
         amplitude {mustBeNumeric} = 1
         rise_fall_time {mustBeNumeric} = 1e-9
         duty_cycle {mustBeNumeric} = 0.5
@@ -17,7 +19,7 @@ classdef PulseSource < IVSource
 
     methods   
         %% CLASS CONSTRUCTOR
-        function obj = PulseSource(unique_name, frequency, amplitude, duty_cycle, rise_fall_time, VOCM, signal_type, differential, sys_path)
+        function obj = PulseSource(unique_name, frequency, delay, amplitude, duty_cycle, rise_fall_time, VOCM, signal_type, differential, sys_path)
             % construct source cell (creates tf = 1 model)
             obj@IVSource(unique_name, VOCM, signal_type, sys_path);
 
@@ -29,9 +31,11 @@ classdef PulseSource < IVSource
             set_param(block_name, 'Period', num2str(1/frequency));
             set_param(block_name, 'Amplitude', num2str(amplitude));
             set_param(block_name, 'PulseWidth', num2str(duty_cycle*100));
+            set_param(block_name, 'PhaseDelay', num2str(delay));
 
             % modify properties
             obj.frequency = frequency;
+            obj.delay = delay;
             obj.amplitude = amplitude;
             obj.duty_cycle = duty_cycle;
             obj.rise_fall_time = rise_fall_time;

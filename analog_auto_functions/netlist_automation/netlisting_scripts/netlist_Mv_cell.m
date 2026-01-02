@@ -46,7 +46,7 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
 
         % add parameters
         parameters_string1 = "\tparameters Wn1=" + chart.W_gm + " Ln1=" + chart.L_gm + ...
-            " W1p=" + chart.W_load + " L1p=" + chart.L_load + " ID1=" + chart.ID + "\\ \n";
+            " Wp1=" + chart.W_load + " Lp1=" + chart.L_load + " ID1=" + chart.ID + "\\ \n";
         fprintf(fid, parameters_string1);
         fprintf(fid, parameters_string2);
 
@@ -54,8 +54,8 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
         fprintf(fid, '\t//differential-to-single-ended 5T OTA\n');
         fprintf(fid, '\tM0 (vmirror vin1 net1 net1) %s w=Wn1 l=Ln1\n', nch);
         fprintf(fid, '\tM1 (vs vin2 net1 net1) %s w=Wn1 l=Ln1\n', nch);
-        fprintf(fid, '\tM2 (vmirror vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM3 (vs vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
+        fprintf(fid, '\tM2 (vmirror vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM3 (vs vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
         fprintf(fid, '\tItail1 (net1 VSS) isource dc=2*ID1 type=dc\n');
         fprintf(fid, '\n');
 
@@ -66,7 +66,7 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
         
         % add parameters
         parameters_string1 = "\tparameters Wn1=" + chart.W_gm + " Ln1=" + chart.L_gm + ...
-            " W1p=" + chart.W_load + " L1p=" + chart.L_load + " ID1=" + chart.ID + "\\ \n";
+            " Wp1=" + chart.W_load + " Lp1=" + chart.L_load + " ID1=" + chart.ID + "\\ \n";
         fprintf(fid, parameters_string1);
         fprintf(fid, parameters_string2);
 
@@ -76,10 +76,10 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
         fprintf(fid, '\tM1 (net3 vin2 net2 net2) %s w=Wn1 l=Ln1\n', nch);
         fprintf(fid, '\tM2 (vmirror VCASN net1 net1) %s w=Wn1 l=Ln1\n', nch);
         fprintf(fid, '\tM3 (vs VCASN net3 net3) %s w=Wn1 l=Ln1\n', nch);
-        fprintf(fid, '\tM4 (vmirror VCASP net4 net4) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM5 (vs VCASP net5 net5) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM6 (net5 vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM7 (net4 vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
+        fprintf(fid, '\tM4 (vmirror VCASP net4 net4) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM5 (vs VCASP net5 net5) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM6 (net5 vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM7 (net4 vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
         fprintf(fid, '\tVcasn (VCASN VSS) vsource dc=(%s)*VDD type=dc\n', telescopic_VCASN);
         fprintf(fid, '\tVcasp (VCASP VSS) vsource dc=(%s)*VDD type=dc\n', telescopic_VCASP);
         fprintf(fid, '\tItail1 (net2 VSS) isource dc=2*ID1 type=dc\n');
@@ -92,7 +92,7 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
         
         % add parameters
         parameters_string1 = "\tparameters Wn1=" + chart.W_nload + " Ln1=" + chart.L_nload + ...
-            " W1p=" + chart.W_pload + " L1p=" + chart.L_pload + " Wg1=" + chart.W_gm + ...
+            " Wp1=" + chart.W_pload + " Lp1=" + chart.L_pload + " Wg1=" + chart.W_gm + ...
             " Lg1=" + chart.L_gm + " ID1=" + chart.ID + " ID1_load=" + chart.ID_load + "\\ \n";
         fprintf(fid, parameters_string1);
         fprintf(fid, parameters_string2);
@@ -106,10 +106,10 @@ function port_string = netlist_Mv_cell(soft_cell, fid)
         fprintf(fid, '\tM4 (net6 net4 VSS VSS) %s w=Wn1 l=Ln1\n', nch);
         fprintf(fid, '\tM5 (vmirror VCASN net5 net5) %s w=Wn1 l=Ln1\n', nch);
         fprintf(fid, '\tM6 (vs VCASN net6 net6) %s w=Wn1 l=Ln1\n', nch);
-        fprintf(fid, '\tM7 (vmirror VCASP net1 net1) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM8 (vs VCASP net3 net3) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM9 (net1 vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
-        fprintf(fid, '\tM10 (net3 vmirror VDD VDD) %s w=W1p l=L1p\n', pch);
+        fprintf(fid, '\tM7 (vmirror VCASP net1 net1) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM8 (vs VCASP net3 net3) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM9 (net1 vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
+        fprintf(fid, '\tM10 (net3 vmirror VDD VDD) %s w=Wp1 l=Lp1\n', pch);
         fprintf(fid, '\tVcasp (VCASP VSS) vsource dc=(%s)*VDD type=dc\n', folded_VCASP);
         fprintf(fid, '\tVcasn (VCASN VSS) vsource dc=(%s)*VDD type=dc\n', folded_VCASN);
         fprintf(fid, '\tItail1 (net2 VSS) isource dc=2*ID1 type=dc\n');

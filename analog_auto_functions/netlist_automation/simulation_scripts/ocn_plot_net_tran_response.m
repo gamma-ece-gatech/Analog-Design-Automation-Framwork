@@ -201,7 +201,7 @@ function [ocn, new_netlist, data_out] = ocn_plot_net_tran_response(max_step, end
         fprintf(fid, 'vout = VT("%s")\n', out_net);
     end
     % fprintf(fid, 'plot(dB_gain gain_phase)\n');
-    fprintf(fid, 'ocnPrint(?output "%s" vout)\n', data_out);
+    fprintf(fid, 'ocnPrint(?output "%s" vout ?numberNotation ''none)\n', data_out);
     fprintf(fid, '\n; exit OCEAN environment\n');
     fprintf(fid, 'exit\n');
 

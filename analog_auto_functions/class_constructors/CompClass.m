@@ -11,10 +11,8 @@ classdef CompClass < SumFBClass
     %   Av [num]: DC differential voltage gain
     %   fs [num]: first-stage output pole / non-dominant pole (Hz)
     %   fout [num]: output pole / dominant pole (Hz)
-    %   pm [num]: mirror pole (Hz)
-    %   zmx [num]: reversal mirror zero (Hz)
-    %   gm_OTA [num]: transconductance of OTA stage (S)
-    %   gm_buffer [num]: transconductance of buffer stage (S)
+    %   Gm1 [num]: transconductance of OTA stage (S)
+    %   Gm2 [num]: transconductance of buffer stage (S)
     %   Rs [num]: node resistance at first-stage output (Ohms)
     %   Cs [num]: node capacitance at first-stage output (F)
 
@@ -22,24 +20,22 @@ classdef CompClass < SumFBClass
         Av {mustBeNumeric} = 0
         fs {mustBeNumeric} = Inf
         fout {mustBeNumeric} = Inf
-        pm {mustBeNumeric} = Inf % mirror pole
-        zmx {mustBeNumeric} = Inf % mirror zero
+        tp_lin {mustBeNumeric} = 0
+        tp_SR {mustBeNumeric} = 0
+        vin_min {mustBeNumeric} = 0
     end
 
     properties (Hidden = true)
-        gm_OTA {mustBeNumeric} = 0 % gm of OTA stage 
-        gm_buffer {mustBeNumeric} = 0
+        Gm1 {mustBeNumeric} = 0
+        Gm2 {mustBeNumeric} = 0
         Rs {mustBeNumeric} = Inf
         Cs {mustBeNumeric} = 0
-
-        % choose to add or remove pm/zmx from model
-        enable_mirror_pz = 1;
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function Mv = CompClass(unique_name, Av_min, GBW_min, fnd_min, expected_CL, path) 
-            % user may choose minimum (magnitude) specifications
+        function comp = CompClass(unique_name, tp_min, Av_min, expected_CL, path) 
+            % user may choose minimum specifications
 
             % create sumblk expression
             in1_route = unique_name + "_in1";
@@ -48,148 +44,148 @@ classdef CompClass < SumFBClass
             sumblk_expression = out_route + " = " + in1_route + " - " + in2_route;
             sum_tf = sumblk(sumblk_expression);
 
-            Mv@SumFBClass(unique_name, sum_tf, "-", path);
-            Mv.expression = sumblk_expression;
+            comp@SumFBClass(unique_name, sum_tf, "-", path);
+            comp.expression = sumblk_expression;
 
             % gain cannot be less than 1!
             % no point in inverting gain --> just flip input terminals
             if (Av_min <= 1)
-                error("Gain of a gained voltage subtractor must be positive and greater than 1. No Mv cell generated!");
+                error("Comparator gain must be positive and greater than 1. No comp cell generated!");
             end
             
-            % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av_min, GBW_min, fnd_min, expected_CL, Mv.PDK);
+            % SIZE BOTH, PICK THE ONE WITH LOWER CURRENT DRAW
+            [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, expected_CL, comp.PDK); 
             if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Mv cell generated!");
+                [possible, sizing_chart] = evaluate_comp_clamped(tp_min, Av_min, expected_CL, comp.PDK);
+                if ~possible
+                    error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
+                end
+            else
+                [possible, sizing_chart_clamped] = evaluate_comp_clamped(tp_min, Av_min, expected_CL, comp.PDK);
+                if possible % both iterations are possible to size for
+                    % calculate current draw of each topology
+                    ID_total = 2*sizing_chart.ID1 + 2*sizing_chart.ID2;
+                    ID_total_clamped = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
+                    if ID_total > ID_total_clamped
+                        % by default, use 2 stage comp until clamped comp
+                        % has less current draw
+                        sizing_chart = sizing_chart_clamped;
+                    end
+                end
             end
 
             % get transfer function parameters
+            VOH = sizing_chart.VOH;
+            VOL = sizing_chart.VOL;
             rin = sizing_chart.Rin;
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            gain = Av_min; % sizing_chart.Av;
-            pm = sizing_chart.pm;
-            zmx = sizing_chart.zmx;
+            Rs = sizing_chart.Rs;
+            Cs = sizing_chart.Cs;
+            gain = sizing_chart.Av;
+            VOCM = comp.VDD/2;
 
             % calculate poles & zeros
-            Rs = sizing_chart.OTA_Rout;
-            Cs = sizing_chart.OTA_Cout;
-            s_BW = 1/Rs/Cs;
-            BW = s_BW/2/pi;
-            s_pm = pm*2*pi; s_zmx = zmx*2*pi;
+            s_fs = 1/Rs/Cs;
+            fs = s_fs/2/pi;
+            s_fout = 1/rout/cout;
+            fout = s_fout/2/pi;
 
             % DEFINE TRANSFER FUNCTION
-            % only the first input side has the mirror pz pair!
-            if Mv.enable_mirror_pz
-                Mv.tf.Numerator{1} = gain.*[1/s_zmx 1];
-                Mv.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-            else
-                Mv.tf.Numerator{1} = gain;
-                Mv.tf.Denominator{1} = [1/s_BW 1];
-            end
-            Mv.tf.Numerator{2} = -gain;
-            Mv.tf.Denominator{2} = [1/s_BW 1];
+            comp.tf.Numerator{1} = gain;
+            comp.tf.Denominator{1} = [1/(s_fs*s_fout) (1/s_fs + 1/s_fout) 1];
+            comp.tf.Numerator{2} = -gain;
+            comp.tf.Denominator{2} = [1/(s_fs*s_fout) (1/s_fs + 1/s_fout) 1];
         
             % name tf model input and output uniquely
-            Mv.tf.InputName{1} = char(in1_route);
-            Mv.tf.InputName{2} = char(in2_route);
-            Mv.tf.OutputName = char(out_route);     
+            comp.tf.InputName{1} = char(in1_route);
+            comp.tf.InputName{2} = char(in2_route);
+            comp.tf.OutputName = char(out_route);     
             
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
             
-            add_block('analog_soft_cells/Gained Voltage Mixer', block_name);
+            add_block('analog_soft_cells/Comparator', block_name);
             set_param(block_name, 'Av', num2str(gain));
-            set_param(block_name, 'BW', num2str(BW));
+            set_param(block_name, 'VOH', num2str(VOH - VOCM));
+            set_param(block_name, 'VOL', num2str(VOL - VOCM));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name,'LinkStatus','none');
 
-            if Mv.enable_mirror_pz
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'zmx', 'Value', num2str(zmx), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
-                objMask.addParameter('Type', 'edit', 'Name', 'pm', 'Value', num2str(pm), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+            % name propagation delay probe
+            set_param(block_name  + "/tp Probe", 'VariableName', unique_name + "_tp");
 
-                % add pz to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Mirror Pole");
-                set_param(block_name + "/Mirror Pole", 'p', 'pm');
-                add_block('analog_soft_cells/Zero', block_name + "/Mirror Zero");
-                set_param(block_name + "/Mirror Zero", 'z', 'zmx');
+            % based on topology, edit tp calculation equation if necessary
+            if matches(sizing_chart.topology, "two-stage 5T OTA-CS")
+                % set MATLAB function expression
+                tp_calc = block_name + "/tp Calculator";
+                config = get_param(tp_calc, "MATLABFunctionConfiguration");
                 
-                % route pole block
-                delete_line(block_name, "in1(t)/1", "Main Sum/1");
-                add_line(block_name, "in1(t)/1", "Mirror Zero/1");
-                add_line(block_name, "Mirror Zero/1", "Mirror Pole/1");
-                add_line(block_name, "Mirror Pole/1", "Main Sum/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
+                % set tpp to have infinite slewing speed/rate
+                config.FunctionScript = strrep(config.FunctionScript, "tpp = max(tp_SR, tp_lin);", "tpp = tp_lin;");
             end
 
             % set Av's parameters
-            Mv.chart = sizing_chart;
-            Mv.chart.topology = "differential to single-ended " + Mv.chart.topology;
+            comp.chart = sizing_chart;
         
             % modify properties
-            Mv.input_type = "voltage";
-            Mv.output_type = "voltage";
+            comp.input_type = "voltage";
+            comp.output_type = "voltage";
 
-            Mv.Rin = [rin, rin];
-            Mv.Rout = rout;
-            Mv.Cin = [cin, cin];
-            Mv.Cout = cout;
+            comp.Rin = [rin, rin];
+            comp.Rout = rout;
+            comp.Cin = [cin, cin];
+            comp.Cout = cout;
 
-            Mv.inherent_Rin = [rin, rin];
-            Mv.inherent_Rout = rout;
-            Mv.inherent_Cin = [cin, cin];
-            Mv.inherent_Cout = cout;
+            comp.inherent_Rin = [rin, rin];
+            comp.inherent_Rout = rout;
+            comp.inherent_Cin = [cin, cin];
+            comp.inherent_Cout = cout;
 
-            Mv.Av = gain;
-            Mv.gm_buffer = sizing_chart.gm_buffer;
-            Mv.gm_OTA = sizing_chart.Gm;
-            Mv.fs = BW;
-            Mv.Rs = Rs;
-            Mv.Cs = Cs;
-            Mv.pm = pm;
-            Mv.zmx = zmx;
+            comp.Av = gain;
+            comp.Gm1 = sizing_chart.Gm1;
+            comp.Gm2 = sizing_chart.Gm2;
+            comp.fs = fs;
+            comp.fout = fout;
+            comp.Rs = Rs;
+            comp.Cs = Cs;
 
             % set headroom limits
-            Mv.VOH = sizing_chart.VOH;
+            comp.VOH = VOH;
+            comp.VOL = VOL;
+            comp.set_VOCM(VOCM); % guess
+
+            % set timing parameters
+            comp.set_timing;
         end
 
         %% BACK-ANNOTATION
-        function backannotate_gm_OTA(obj, Gm)
-            if (Gm < 0)
-                error('ERROR: OTA Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
+        function backannotate_Gm1(obj, Gm1)
+            if (Gm1 < 0)
+                error('ERROR: Gm1 is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
             end
 
             % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
-            % also changes Cin if miller effect is present
-            % doesn't change compensating pole or output pole
-            new_Av = obj.Av*Gm/obj.gm_OTA;
+            new_Av = obj.Av*Gm1/obj.Gm1;
             obj.set_Av(new_Av);
-           
+
             % update properties
-            obj.gm_OTA = Gm;
+            obj.Gm1 = Gm1;
         end
 
-        function backannotate_gm_buffer(obj, gm_buffer)
-            % modify Gm post-simulation
-            if (gm_buffer < 0)
-                error('ERROR: Buffer Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
+        function backannotate_Gm2(obj, Gm2)
+            if (Gm2 < 0)
+                error('ERROR: Gm2 is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
             end
 
-            % NOTE: this function modifies the effects of changes in
-            % gm_buffer without considering Rout, as that will be modeled
-            % in backannotate_Rout. in this function then, we simply boost
-            % the 2nd stage gain to compensate for the loss with
-            % back-annotate
-            new_Av = obj.Av * gm_buffer/obj.gm_buffer;
+            % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
+            new_Av = obj.Av*Gm2/obj.Gm2;
             obj.set_Av(new_Av);
 
-            % modify parameters
-            obj.gm_buffer = gm_buffer;
+            % update properties
+            obj.Gm2 = Gm2;
         end
 
         function backannotate_Rout(obj, Rout)
@@ -203,7 +199,7 @@ classdef CompClass < SumFBClass
             if (Rout ~= Inf)
                 % change soft cell's output impedance
                 obj.modify_Rout(Rout);
-    
+
                 % now, reload input of all cells that this cell feeds
                 dest = obj.dst_blocks{1};
                 if ~isempty(dest)
@@ -222,7 +218,7 @@ classdef CompClass < SumFBClass
 
             % back-annotate Rs (first-stage output impedance)
             % update gain
-            new_Av = obj.Av*Rs/obj.Rs;
+            new_Av = obj.Gm1*obj.Gm2*Rs*obj.Rout;
             obj.set_Av(new_Av);
 
             % update BW
@@ -275,6 +271,35 @@ classdef CompClass < SumFBClass
             obj.modify_Cs(new_Cs);
         end
 
+        %% COMPUTE PROPAGATION TIME
+        function set_timing(obj)
+            % This function takes the sizing/small-signal parameters and uses it to
+            % approximate the comparator propagation delay.
+        
+            % calculate slewing delay
+            SR = obj.chart.Iout/obj.Cout;
+            new_tp_SR = (obj.VOH - obj.VOL)/2/SR;
+        
+            % calculate linear delay (with worst-case k = 1)
+            m = obj.fout/obj.fs;
+            new_tp_lin = 1/(2*pi*obj.fs)/sqrt(m);
+
+            % calculate minimum input level
+            % has a lower bound of 10 mV
+            new_vin_min = max((obj.VOH - obj.VOL)/obj.Av, 0.01);
+        
+            % set soft cell timing properties
+            obj.vin_min = new_vin_min;
+            obj.tp_SR = new_tp_SR;
+            obj.tp_lin = new_tp_lin;
+
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'vin_min', num2str(new_vin_min));
+            set_param(block_name, 'tp_lin', num2str(new_tp_lin));
+            set_param(block_name, 'tp_SR', num2str(new_tp_SR));
+        end
+
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
@@ -298,83 +323,13 @@ classdef CompClass < SumFBClass
         end
 
         function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node
-            % add output pole if one doesn't exist already
-
-            % calculate new Cout
+            % load parasitic Cp to output node            
             new_Cout = obj.Cout + Cp;
 
-            if (obj.fout == Inf) && ~obj.unload_flag
-                % calculate output pole
-                s_out = 1/obj.Rout/new_Cout; 
-                new_fout = s_out/2/pi; % calculate output pole in Hz/s
-
-                % modifies the transfer function
-                tf_inputName1 = obj.tf.InputName{1};
-                tf_inputName2 = obj.tf.InputName{2};
-                obj.tf = obj.tf * tf(1, [(1/s_out) 1]);
-                obj.tf.InputName{1} = tf_inputName1;
-                obj.tf.InputName{2} = tf_inputName2;
-
-                % add loading pole to Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-    
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'fout', 'Value', num2str(new_fout), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add pole to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                set_param(block_name + "/Output Pole", 'p', 'fout');
-                
-                % route pole block
-                delete_line(block_name, "Bandwidth/1", "out1(t)/1");
-                add_line(block_name, "Bandwidth/1", "Output Pole/1");
-                add_line(block_name, "Output Pole/1", "out1(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                % modify property
-                obj.fout = new_fout;
-                obj.Cout = new_Cout;
-            else
-                obj.modify_Cout(new_Cout);
-            end
+            obj.modify_Cout(new_Cout);
         end
 
-        function unload_Cout(obj, ~)
-            % remove output pole if we are following this stage with
-            % integrator cell
-
-            % remove fout if it exists
-            if obj.fout ~= Inf
-                % return tf model to original form
-                s_BW = obj.fs*2*pi;
-                s_pm = obj.pm*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                obj.tf.Denominator{2} = [1/s_BW 1];
-
-                % remove loading pole from Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-    
-                % remove BW from mask parameters
-                objMask = Simulink.Mask.get(block_name);
-                objMask.removeParameter('fout');
-
-                % reroute after removing pole block
-                delete_line(block_name, "Bandwidth/1", "Output Pole/1");
-                delete_line(block_name, "Output Pole/1", "out1(t)/1");
-                delete_block(block_name + "/Output Pole");
-                add_line(block_name, "Bandwidth/1", "out1(t)/1");
-                Simulink.BlockDiagram.arrangeSystem(block_name);      
-
-                % reset property
-                obj.fout = Inf;
-            end            
-
-            % set unload_flag = 1
-            obj.unload_flag = 1;
-        end
+        % NOTE: cannot accomodate unload_Cout in its current iteration
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
@@ -386,6 +341,10 @@ classdef CompClass < SumFBClass
                     new_fout = 1/Rout/obj.Cout/2/pi;
                     obj.set_fout(new_fout);
                 end
+
+                % calculate new gain
+                new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
+                obj.set_Av(new_Av);
 
                 % modify property
                 obj.Rout = Rout;
@@ -430,7 +389,7 @@ classdef CompClass < SumFBClass
             obj.Cs = Cs;
         end
 
-        %% modify set_VICM
+        %% modify set_VICM & set_VOCM
         function set_VICM(obj, VICM, in_num)
             % set the input common-mode level
             obj.VICM(in_num) = VICM;
@@ -438,33 +397,20 @@ classdef CompClass < SumFBClass
             % the two VICMs of the differential inputs must match
             other_num = (-1)*in_num + 3;
             set_VICM@SumClass(obj, VICM, other_num);
+        end
 
-            % if VOL is unset, use VICM to finish calculating VOL
-            if obj.VOL == -Inf
-                obj.VOL = obj.chart.VOL_minus_VICM + VICM;
-            end
+        function set_VOCM(obj, VOCM, ~)
+            % set the input common-mode level
+            obj.VOCM = VOCM;
+
+            % adjust VOH & VOL
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'VOH', num2str(obj.VOH - VOCM));
+            set_param(block_name, 'VOL', num2str(obj.VOL - VOCM));
         end
 
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
-
-        % properties
-        %     Av {mustBeNumeric} = 0
-        %     fs {mustBeNumeric} = Inf
-        %     fout {mustBeNumeric} = Inf
-        %     pm {mustBeNumeric} = Inf % mirror pole
-        %     zmx {mustBeNumeric} = Inf % mirror zero
-        % end
-        % 
-        % properties (Hidden = true)
-        %     gm_OTA {mustBeNumeric} = 0 % gm of OTA stage 
-        %     gm_buffer {mustBeNumeric} = 0
-        %     Rs {mustBeNumeric} = Inf
-        %     Cs {mustBeNumeric} = 0
-        % 
-        %     % choose to add or remove pm/zmx from model
-        %     enable_mirror_pz = 1;
-        % end
 
         function set_Av(obj, Av)
             % update tf model
@@ -477,70 +423,53 @@ classdef CompClass < SumFBClass
             
             % modify parameters
             obj.Av = Av;
+
+            % update timing
+            obj.set_timing;
+        end
+
+        function set_adj(obj, adj)
+            % update simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, "adj", num2str(abs(adj)));
         end
 
         function set_fs(obj, fs)
             % update tf model
             s_BW = fs*2*pi;
-            if obj.enable_mirror_pz
-                s_pm = obj.pm*2*pi;
-                if isinf(obj.fout)
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
+            if isinf(obj.fout)
+                obj.tf.Denominator{1} = [1/s_BW 1];
+                obj.tf.Denominator{2} = [1/s_BW 1];
             else
-                if isinf(obj.fout)
-                    obj.tf.Denominator{1} = [1/s_BW 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
+                s_out = obj.fout*2*pi;
+                obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(fs));
 
             % modify property
             obj.fs = fs;
+
+            % update timing
+            obj.set_timing;
         end
 
         function set_fout(obj, fout)
             % update tf model
             s_out = fout*2*pi;
-            if obj.enable_mirror_pz
-                s_pm = obj.pm*2*pi;
-                if isinf(obj.fs)
-                    obj.tf.Denominator{1} = [1/(s_out*s_pm) (1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_out 1];
-                else
-                    s_BW = obj.fs*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
+            if isinf(obj.fs)
+                obj.tf.Denominator{1} = [1/s_out 1];
+                obj.tf.Denominator{2} = [1/s_out 1];
             else
-                if isinf(obj.fs)
-                    obj.tf.Denominator{1} = [1/s_out 1];
-                    obj.tf.Denominator{2} = [1/s_out 1];
-                else
-                    s_BW = obj.fs*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
+                s_BW = obj.fs*2*pi;
+                obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fout', num2str(fout));
 
             % modify property
             obj.fout = fout;
+
+            % update timing
+            obj.set_timing;
         end
     end
 end

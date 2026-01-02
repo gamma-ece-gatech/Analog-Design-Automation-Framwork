@@ -206,6 +206,25 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
                 fprintf(fid, 'Cs_loaded = Cs + cgd_gm_B + cgs_gm_B + Cout\n');
             end
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout_buffer Cs_loaded)\n', data_out);
+            
+        elseif contains(topology, "-CS")
+            % Rout = 1/(1/ro_gm + 1/ro_load);
+            % Cin = cgd_gm*gm*Rout;
+            % Cout = cgd_gm + cgs_gm + cgd_load;
+            Mgm = "M4"; Mload = "M5";
+    
+            fprintf(fid, '\n; calculating caps for %s\n', softcell_name);
+            fprintf(fid, 'gm = OP("inst_%s.%s" "gm")\n', softcell_name, Mgm);
+            fprintf(fid, 'gds_gm = OP("inst_%s.%s" "gds")\n', softcell_name, Mgm);
+            fprintf(fid, 'gds_load = OP("inst_%s.%s" "gds")\n', softcell_name, Mload);
+            fprintf(fid, 'cgs_gm = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mgm);
+            fprintf(fid, 'cgd_gm = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mgm);
+            fprintf(fid, 'cgd_load = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mload);
+            fprintf(fid, 'Rout = 1/(gds_gm + gds_load)\n');
+    
+            fprintf(fid, 'Cin2 = gm*Rout*cgd_gm + Cout\n');
+            fprintf(fid, 'Cout2 = cgd_load + cgd_gm + cgs_gm\n');
+            fprintf(fid, 'ocnPrint(?output "%s" Cin Cout2 Cin2)\n', data_out);
         else
             fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
         end
@@ -357,6 +376,25 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
         fprintf(fid, 'Cin = cgd_gm + cgs_gm\n');
         fprintf(fid, 'Cout = cgd_gm\n');
         fprintf(fid, 'ocnPrint(?output "%s" Cin Cout)\n', data_out);
+
+    elseif matches(topology, "clamped")
+        Mn1 = "M1"; Mp2 = "M5"; Mn2 = "M7";
+        % Cout = cgd_P2 + cgd_N2;
+
+        fprintf(fid, '\n; calculating caps for %s\n', softcell_name);
+        fprintf(fid, 'gm2 = OP("inst_%s.%s" "gm")\n', softcell_name, Mp2);
+        fprintf(fid, 'gds_nm = OP("inst_%s.%s" "gds")\n', softcell_name, Mn2);
+        fprintf(fid, 'gds_pm = OP("inst_%s.%s" "gds")\n', softcell_name, Mp2);
+        fprintf(fid, 'cgs_n1 = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mn1);
+        fprintf(fid, 'cgd_n1 = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mn1);
+        fprintf(fid, 'cgd_p2 = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mp2);
+        fprintf(fid, 'cgd_n2 = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mn2);
+        fprintf(fid, 'Rout = 1/(gds_nm + gds_pm)\n');
+
+        fprintf(fid, 'Cin = cgs_n1 + cgs_n1\n');
+        fprintf(fid, 'Cs = cgd_p2*gm2*Rout\n'); % ignore cgs_p1 & cgs_p2 due to relative magnitude
+        fprintf(fid, 'Cout = cgd_p2 + cgd_n2\n');
+        fprintf(fid, 'ocnPrint(?output "%s" Cin Cout Cs)\n', data_out);
 
     else
         fprintf(2, 'ERROR: %s is not a valid topology! Program aborting.\n', topology);

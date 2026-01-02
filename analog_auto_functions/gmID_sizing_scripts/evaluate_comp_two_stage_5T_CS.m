@@ -18,6 +18,8 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
     %       Av [num]: total DC voltage gain 
     %       Av1 [num]: 1st stage DC voltage gain 
     %       Av2 [num]: 2nd stage DC voltage gain 
+    %       Gm1 [num]: 1st stage transconductance
+    %       Gm2 [num]: 2nd stage transconductance
     %       W_gm1 [num]: width of transconductor transistor (1st stage)
     %       L_gm1 [num]: length of transconductor transistor (1st stage)
     %       W_ld1 [num]: width of load transistor (1st stage)
@@ -28,6 +30,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
     %       L_ld2 [num]: length of load transistor (2nd stage)
     %       ID1 [num]: DC bias current for 1st stage
     %       ID2 [num]: DC bias current for 2nd stage
+    %       Iout [num]: output slewing current 
     %       Rin [num]: input resistance of the stage
     %       Rs [num]: output resistance of 1st stage
     %       Rout [num]: output resistance of the 2ncd stage
@@ -260,20 +263,21 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
 
         % calculate capacitances
         [~, cgd_N1] = calculate_cgs_cgd(Wn1, Ln1, cgso, tox);
-        [~, cgd_N2] = calculate_cgs_cgd(Wn2, Ln2, cgso, tox);
+        [cgs_N2, cgd_N2] = calculate_cgs_cgd(Wn2, Ln2, cgso, tox);
         [~, cgd_P2] = calculate_cgs_cgd(Wp2, Lp2, cgso, tox);
 
         % assuming Gm*Rout >> 1
         Cin = cgd_N1*Av1;
         Cs = cgd_P2*Av2;
-        Cout = cgd_P2 + cgd_N2;
+        Cout = cgd_P2 + cgd_N2 + cgs_N2;
 
         % calculate VOH & VOL
         VOH = VDD - (VGS_P2 - VTH);
         VOL = VSS;
 
-        sizing_chart = struct('topology', "two-stage 5T-CS", 'Av', Av, 'Av1', Av1, 'Av2', Av2, 'W_gm1', Wn1, 'L_gm1', Ln1, ...
-            'W_ld1', Wp1, 'L_ld1', Lp1, 'W_gm2', Wp2, 'L_gm2', Lp2, 'W_ld2', Wn2, 'L_ld2', Ln2, 'ID1', ID1, 'ID2', ID2, ...
-            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VOH, 'VOL', VOL); 
+        sizing_chart = struct('topology', "two-stage 5T OTA-CS", 'Av', Av, 'Av1', Av1, 'Av2', Av2, 'Gm1', Gm1, 'Gm2', Gm2, ...
+            'W_gm1', Wn1, 'L_gm1', Ln1, 'W_ld1', Wp1, 'L_ld1', Lp1, 'W_gm2', Wp2, 'L_gm2', Lp2, 'W_ld2', Wn2, 'L_ld2', ...
+            Ln2, 'ID1', ID1, 'ID2', ID2, 'Iout', ID2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, ...
+            'VOH', VOH, 'VOL', VOL); 
     end
 end
