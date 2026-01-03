@@ -16,7 +16,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     %   sizing_chart [struct]: sizing chart for OTA
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
-    %       Gm [num]: total transconductance
+    %       Gm1 [num]: total transconductance
     %       Wn [num]: width of transconductor transistor
     %       Ln [num]: length of transconductor transistor
     %       Wp [num]: width of load transistor
@@ -43,6 +43,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % NP_ratio = 1.5; % this is set by Wn/Wp sizing
     inv_bias_W_ratio = 0.5; % expected ratio between widths of inv vs. bias transistors
     DC_max_curr_ratio = 2; % expected ratio between quiescent DC current and output slewing current
+    overdesign_ratio = 1;
     
     % PDK SPECIFICATION:
     if matches(PDK, "3400_180nm")
@@ -85,7 +86,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % size for slewing response
     SR_min = (VDD - VSS)/tp;
     Iout_min = SR_min*CL;
-    ID = Iout_min/2/DC_max_curr_ratio; % ID is bias current through ONE branch
+    ID = overdesign_ratio*Iout_min/2/DC_max_curr_ratio; % ID is bias current through ONE branch
     self_gain_min = Av_min;
     
     % size inverter pairs
@@ -183,14 +184,14 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         % calculate capacitances
         [cgs_N, cgd_N] = calculate_cgs_cgd(Wn, Ln, cgso, tox);
         [cgs_P, cgd_P] = calculate_cgs_cgd(Wp, Lp, cgso, tox);
-        [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
-        [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
+        % [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
+        % [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
 
         Cin = cgs_N + cgd_N + cgs_P + cgd_P;
-        Cs = cgs_B + cgd_B + cgs_T + cgd_T + Rs*(gmn*cgd_N + gmp*cgd_P);
+        Cs = Rs*(gmn*cgd_N + gmp*cgd_P); % + cgs_B + cgd_B + cgs_T + cgd_T 
         Cout = cgd_N + cgd_P;
 
-        sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm', Gm, 'Wn', Wn, 'Ln', Ln, ...
+        sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm1', Gm, 'Wn', Wn, 'Ln', Ln, ...
             'Wp', Wp, 'Lp', Lp, 'Wt', Wt, 'Lt', Lt, 'Wb', Wb, 'Lb', Lb, 'ID', ID, 'Iout', Iout, ...
             'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS); 
     end

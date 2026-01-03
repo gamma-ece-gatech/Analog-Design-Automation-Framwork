@@ -25,13 +25,18 @@ function [poles_array, zeros_array] = post_extract_pole_zero(textfile_poles, tex
     poles_cell = poles_cell{2};
     zeros_cell = zeros_cell{2};
     num_matrix = size(poles_cell);
-    num = num_matrix(1);
-    poles_array = zeros(num, 1);
-    zeros_array = zeros(num, 1);
+    pnum = num_matrix(1);
+    num_matrix = size(zeros_cell);
+    znum = num_matrix(1);
+    poles_array = zeros(pnum, 1);
+    zeros_array = zeros(znum, 1);
 
-    for i = 1:1:num
+    for i = 1:1:pnum
         % convert cell array of spectre strings to numerical array
         poles_array(i) = spectre2num(poles_cell{i});
+    end
+    for i = 1:1:znum
+        % convert cell array of spectre strings to numerical array
         zeros_array(i) = spectre2num(zeros_cell{i});
     end
 end

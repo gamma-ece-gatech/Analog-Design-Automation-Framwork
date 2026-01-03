@@ -17,7 +17,7 @@ open_system(new_system(mymodel)); % create new simulink file programmatically
 %% simulation parameters
 Fs = 10000; % number of samples
 fin = 1e7;
-amplitude = 0.01;
+amplitude = 1.8;
 t_start = 0;
 t_stop = 20/fin;
 t = linspace(t_start, t_stop, Fs); % time interval
@@ -65,10 +65,10 @@ netlist_1 = netlist_soft_cell_gen(comp, netlist_top, dump);
 subckts = {netlist_1};
 
 % generate simulations
-[ocn0, net0, data0] = ocn_extract_oppoint("gm", "M0", comp, netlist_top, dump);
-[ocn1, net1, data1] = ocn_extract_oppoint("gds", "M0", comp, netlist_top, dump);
-[ocn2, net2, data2] = ocn_extract_oppoint("gm", "M4", comp, netlist_top, dump);
-[ocn3, net3, data3] = ocn_extract_oppoint("gds", "M4", comp, netlist_top, dump);
+[ocn0, net0, data0] = ocn_extract_oppoint("gm", "M1", comp, netlist_top, dump);
+[ocn1, net1, data1] = ocn_extract_oppoint("gds", "M1", comp, netlist_top, dump);
+[ocn2, net2, data2] = ocn_extract_oppoint("gm", "M2", comp, netlist_top, dump);
+[ocn3, net3, data3] = ocn_extract_oppoint("gds", "M2", comp, netlist_top, dump);
 [ocn4, net4, data4_mag, data4_phase] = ocn_plot_gain_mag_phase_d2s(comp.src_blocks{1}.net, comp.src_blocks{2}.net, comp.dst_blocks{1}.net, netlist_top, dump);
 % [ocn5, net5, data5_mag, data5_phase] = ocn_plot_gain_mag_phase_d2s(comp.src_blocks{1}.net, comp.src_blocks{2}.net, "comp_vs", netlist_top, dump);
 % [ocn6, net6, data6_mag, data6_phase] = ocn_plot_gain_mag_phase("comp_vs", comp.dst_blocks{1}.net, 0, netlist_top, dump);
@@ -76,7 +76,7 @@ subckts = {netlist_1};
 [ocn8, net8, data8] = ocn_plot_net_tran_response(t_step, t_stop, comp.src_blocks{2}.net, 0, netlist_top, dump);
 % [ocn9, net9, data9] = ocn_plot_net_tran_response(t_step, t_stop, "comp_vs", 0, netlist_top, dump);
 [ocn10, net10, data10] = ocn_plot_net_tran_response(t_step, t_stop, comp.dst_blocks{1}.net, 0, netlist_top, dump);
-[ocn11, net11, data11] = ocn_plot_node_tran_response(t_step, t_stop, "inst_comp.M4:g", netlist_top, dump);
+[ocn11, net11, data11] = ocn_plot_node_tran_response(t_step, t_stop, "CL:plus", netlist_top, dump);
 [ocn12, net12, data12] = ocn_plot_node_tran_response(t_step, t_stop, "inst_comp.vout1", netlist_top, dump);
 [ocn13, net13, data13] = ocn_extract_caps(comp, netlist_top, dump);
 [ocn14, net14, data14p, data14z] = ocn_extract_pole_zero(comp.dst_blocks{1}.net, vinp, 0, netlist_top, dump);

@@ -78,5 +78,28 @@ function port_string = netlist_comp_cell(soft_cell, fid)
         fprintf(fid, '\tM6 (vout1 vmirror VSS VSS) %s w=Wn2 l=Ln2\n', nch);
         fprintf(fid, '\tM7 (vmirror vmirror VSS VSS) %s w=Wn2 l=Ln2\n', nch);
         fprintf(fid, '\n');
+
+    elseif contains(topology, "self-biased") % N type
+        % instantiate subckt
+        port_string = "(vin1 vin2 vs vout1 VDD VSS)";
+        fprintf(fid, 'subckt %s %s\n', soft_cell.unique_name, port_string);
+
+        % add parameters
+        parameters_string1 = "\tparameters Wn=" + chart.Wn + " Ln=" + chart.Ln + ...
+            " Wp=" + chart.Wp + " Lp=" + chart.Lp + "\\ \n";
+        parameters_string2 = "\t\tWt=" + chart.Wt + " Lt=" + chart.Lt + ...
+            " Wb=" + chart.Wb + " Lb=" + chart.Lb + "\n\n";
+        fprintf(fid, parameters_string1);
+        fprintf(fid, parameters_string2);
+
+        % generate netlist
+        fprintf(fid, '\t//self-biased comparator\n');
+        fprintf(fid, '\tM1 (vs vin1 vb vb) %s w=Wn l=Ln\n', nch);
+        fprintf(fid, '\tM2 (vout1 vin2 vb vb) %s w=Wn l=Ln\n', nch);
+        fprintf(fid, '\tM3 (vs vin1 vt vt) %s w=Wp l=Lp\n', pch);
+        fprintf(fid, '\tM4 (vout1 vin2 vt vt) %s w=Wp l=Lp\n', pch);
+        fprintf(fid, '\tM5 (vb vs VSS VSS) %s w=Wb l=Lb\n', nch);
+        fprintf(fid, '\tM6 (vt vs VDD VDD) %s w=Wt l=Lt\n', pch);
+        fprintf(fid, '\n');
     end
 end
