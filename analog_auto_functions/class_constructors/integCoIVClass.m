@@ -41,7 +41,7 @@ classdef integCoIVClass < SISOCellClass
             integ@SISOCellClass(unique_name, tf(1), path);
 
             % size capacitor such to try to meet BW given Rout
-            % [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr);
+            % [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr, integ.PDK);
             % if ~possible
             %     error("This combination of specifications is not possible to implement in hardware. No integCo cell generated!");
             % end

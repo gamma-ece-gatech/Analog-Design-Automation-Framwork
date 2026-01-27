@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL)   
+function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)   
     % This function takes the specifications for a resistive divider. 
     % The resistive (and thus gain) range used is fixed.
 
@@ -10,6 +10,7 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL)
     %   vocm [num]: expected/desired output voltage DC level
     %   iQ [num]: expected/desired quiescent current draw
     %   RL [num]: expected load resistance
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
@@ -29,9 +30,15 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL)
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
     
-    % FIXED SPECIFICATIONS:
-    Rmin = 100; Rmax = 1e6;
-    % Roptimal = 1e3; % ideal value for R1
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Rmin = PDK_info.Rmin;
+        Rmax = PDK_info.Rmax;
+    else
+        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
+        return
+    end
 
     %% specify design limits
     Av_min = Rmin/(Rmin + Rmax);

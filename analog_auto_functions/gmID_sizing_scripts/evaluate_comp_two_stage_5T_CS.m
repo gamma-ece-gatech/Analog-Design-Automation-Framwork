@@ -46,25 +46,17 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
     gmID_gm_const = 15; % increased gm/ID to reduce Vov 
     gmID_load_const = 10; 
     
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        cgso = PDK_info.cgso;
+        tox = PDK_info.tox;
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        VSS = PDK_info.VSS;
+        VTH = PDK_info.VTH; 
+        Wmin = PDK_info.Wmin;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -122,8 +114,8 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
             Wn1 = abs(ID1/id_W_N1); % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
-            if Wn1 < L(1)
-                Wn1 = L(1);
+            if Wn1 < Wmin
+                Wn1 = Wmin;
                 ID1 = Wn1*abs(id_W_N1);
                 Gm1 = (gmID_array(closest_index))*ID1;
             end
@@ -152,8 +144,8 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
                 Wp1 = abs(ID1/id_W_P1); % load successfully sized
 
                 % if W_load is too small, increase current
-                if Wp1 < L(1)
-                    Wp1 = L(1);
+                if Wp1 < Wmin
+                    Wp1 = Wmin;
                     Gm1 = Gm1*Wp1*abs(id_W_P1)/ID1;
                     ID1 = Wp1*abs(id_W_P1);
                     ron1 = self_gain_N1/Gm1;
@@ -199,8 +191,8 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
             Wp2 = abs(ID2/id_W_P2); % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
-            if Wp2 < L(1)
-                Wp2 = L(1);
+            if Wp2 < Wmin
+                Wp2 = Wmin;
                 ID2 = Wp2*abs(id_W_P2);
                 Gm2 = (gmID_array(closest_index))*ID2;
             end
@@ -232,8 +224,8 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
                 Wn2 = abs(ID2/id_W_N2); % load successfully sized
 
                 % if W_load is too small, increase current
-                if Wn2 < L(1)
-                    Wn2 = L(1);
+                if Wn2 < Wmin
+                    Wn2 = Wmin;
                     Gm2 = Gm2*Wn2*abs(id_W_N2)/ID2;
                     ID2 = Wn2*abs(id_W_N2);
                     rop2 = self_gain_P2/Gm2;

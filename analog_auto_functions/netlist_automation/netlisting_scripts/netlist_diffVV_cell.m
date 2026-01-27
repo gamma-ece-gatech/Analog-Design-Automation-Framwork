@@ -15,7 +15,7 @@ function port_string = netlist_diffVV_cell(soft_cell, fid)
     topology = chart.topology;
 
     % retrieve PDK-specific parameters
-    if matches(soft_cell.PDK, "3400_180nm")
+    if matches(soft_cell.PDK, "3400_180nm") || matches(soft_cell.PDK, "TSMC_65nmLP")
         nch = "nch";
         pch = "pch";
         folded_VCASN = "2.5/5";

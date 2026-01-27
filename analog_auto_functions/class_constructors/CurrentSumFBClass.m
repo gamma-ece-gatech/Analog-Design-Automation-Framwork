@@ -27,10 +27,12 @@ classdef CurrentSumFBClass < SumFBClass
         %% CLASS CONSTRUCTOR
         function currsum = CurrentSumFBClass(unique_name, sum_tf, operation, Rweight, path)
             % size current adder
-            [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight);
+            currsum@SumFBClass(unique_name, sum_tf, operation, path);
+            [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight, currsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No current sum cell generated!\n");
             end
+            currsum.chart = sizing_chart;
 
             % extract parameters from sizing chart
             R1 = sizing_chart.R1; R2 = sizing_chart.R2;
@@ -57,9 +59,6 @@ classdef CurrentSumFBClass < SumFBClass
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-    
-            currsum@SumFBClass(unique_name, sum_tf, operation, path);
-            currsum.chart = sizing_chart;
 
             % update tf function of sumblk
             currsum.tf.Numerator{1} = Ai1;

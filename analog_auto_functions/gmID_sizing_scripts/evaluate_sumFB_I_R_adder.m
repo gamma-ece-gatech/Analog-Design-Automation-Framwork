@@ -1,10 +1,11 @@
-function [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight)   
+function [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight, PDK)   
     % This function takes the specifications for a resistive adder for
     % currents Iin1 and Iin2. This sizing function is used for adders that
     % will be eventually used to close a feedback loop.
 
     % Inputs:
     %   Rweight1 [num]: resistance between Iin1/Iin2 and Iout ports
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
@@ -18,9 +19,15 @@ function [possible, sizing_chart] = evaluate_sumFB_I_R_adder(Rweight)
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
     
-    % FIXED SPECIFICATIONS:
-    % VDD = 5; VSS = 0; % V
-    Rmin = 100; Rmax = 500e3;
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Rmin = PDK_info.Rmin;
+        Rmax = PDK_info.Rmax;
+    else
+        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
+        return
+    end
 
     %% sizing the resistive adder
     possible = 0; sizing_chart = struct();

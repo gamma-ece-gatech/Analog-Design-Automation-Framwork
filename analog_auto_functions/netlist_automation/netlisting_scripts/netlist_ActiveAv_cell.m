@@ -14,7 +14,7 @@ function port_string = netlist_ActiveAv_cell(soft_cell, fid)
     chart = num2spectre_chart(soft_cell.chart);
     topology = chart.topology;
 
-    % retrieve PDK-specific parameters
+    % retrieve PDK-specific parameters || matches(soft_cell.PDK, "TSMC_65nmLP")
     if matches(soft_cell.PDK, "3400_180nm")
         nch = "nch";
         pch = "pch";

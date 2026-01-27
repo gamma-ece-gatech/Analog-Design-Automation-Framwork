@@ -36,20 +36,20 @@ classdef PassiveAvClass < AvClass
             FF_zero = 0;
             if iQ > 0
                 if ~isnan(GBW) && (GBW > 0) % if argument GBW is finite, try with Cs
-                    [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(abs(Av_min), vocm, iQ, Inf, GBW);
+                    [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(abs(Av_min), vocm, iQ, Inf, GBW, Av.PDK);
                     FF_zero = possible;
 
                     if ~possible
                         % if finite Cs cannot be calculated, do not use Cs
-                        [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf);
+                        [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf, Av.PDK);
                     end
                 else
-                    [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf);
+                    [possible, sizing_chart] = evaluate_Av_R_divider(abs(Av_min), vocm, iQ, Inf, Av.PDK);
                 end
             else
                 % by default, start with C1 = 1e-12 for the capacitive
                 % divider sizing
-                [possible, sizing_chart] = evaluate_Av_C_divider(abs(Av_min), 1e-12, expected_CL);
+                [possible, sizing_chart] = evaluate_Av_C_divider(abs(Av_min), 1e-12, expected_CL, Av.PDK);
             end
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No Av cell generated!")

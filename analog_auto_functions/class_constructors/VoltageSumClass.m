@@ -28,10 +28,12 @@ classdef VoltageSumClass < SumClass
         %% CLASS CONSTRUCTOR
         function voltsum = VoltageSumClass(unique_name, sum_tf, operation, weight1, weight2, differential, path)
             % size voltage adder
-            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2);
+            voltsum@SumClass(unique_name, sum_tf, operation, path);
+            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end
+            voltsum.chart = sizing_chart;
 
             % extract parameters from sizing chart
             Av1 = sizing_chart.Av1;
@@ -51,10 +53,7 @@ classdef VoltageSumClass < SumClass
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
             set_param(block_name, 'Av1', num2str(Av1));
-            set_param(block_name, 'Av2', num2str(abs(Av2)));
-    
-            voltsum@SumClass(unique_name, sum_tf, operation, path);
-            voltsum.chart = sizing_chart;
+            set_param(block_name, 'Av2', num2str(abs(Av2)));            
 
             % update tf function of sumblk
             voltsum.tf.Numerator{1} = Av1;

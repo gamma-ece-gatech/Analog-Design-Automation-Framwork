@@ -28,6 +28,10 @@ function netlist_cmfb = netlist_cmfb_gen(netlist, victim, out_net, CMFB_polarity
         Wgm = "10u"; % default transconductor width used for CMFB; can adjust
         nch = "nch";
         pch = "pch";
+    elseif matches(soft_cell.PDK, "TSMC_65nmLP")
+        Wgm = "5u"; % default transconductor width used for CMFB; can adjust
+        nch = "nch";
+        pch = "pch";
     elseif matches(victim.PDK, "FreePDK_45nm_VTG")
         Wgm = "4u"; % default transconductor width used for CMFB; can adjust
         nch = "NMOS_VTG";

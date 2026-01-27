@@ -24,17 +24,18 @@ classdef CurrentSumClass < SumClass
     methods     
         %% CLASS CONSTRUCTOR
         function currsum = CurrentSumClass(unique_name, sum_tf, operation, Rweight, differential, path)
-
             % check sign; right now currently only supports addition
             if ~matches(operation, "+")
                 error("Can only add currents in shunt. No current sum cell generated!\n");
             end
 
             % size current adder
-            [possible, sizing_chart] = evaluate_sum_I_R_adder(Rweight);
+            currsum@SumClass(unique_name, sum_tf, operation, path);
+            [possible, sizing_chart] = evaluate_sum_I_R_adder(Rweight, currsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No current sum cell generated!\n");
             end
+            currsum.chart = sizing_chart;
 
             % extract parameters from sizing chart
             Ai1 = sizing_chart.Ai1;
@@ -51,9 +52,6 @@ classdef CurrentSumClass < SumClass
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-    
-            currsum@SumClass(unique_name, sum_tf, operation, path);
-            currsum.chart = sizing_chart;
 
             % update tf function of sumblk
             currsum.tf.Numerator{1} = Ai1;

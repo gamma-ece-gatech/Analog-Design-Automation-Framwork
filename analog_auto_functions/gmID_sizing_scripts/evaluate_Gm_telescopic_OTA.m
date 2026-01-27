@@ -40,25 +40,17 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
     gmID_gm_const = 12; % balanced between weak and strong inversion
     gmID_load_const = 7; % strong inversion for high rop, low headroom consumption, and reduced system noise
     
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        cgso = PDK_info.cgso;
+        tox = PDK_info.tox;
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        % VSS = PDK_info.VSS;
+        VTH = PDK_info.VTH; 
+        Wmin = PDK_info.Wmin;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -130,8 +122,8 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
-            if W_gm < L(1)
-                W_gm = L(1);
+            if W_gm < Wmin
+                W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
                 gm = (gmID_array(closest_index))*ID;
             end
@@ -165,8 +157,8 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
                     W_load = abs(ID/id_W_load); % load successfully sized
 
                     % if W_gm is too small, set to minimum size
-                    if W_load < L(1)
-                        W_load = L(1);
+                    if W_load < Wmin
+                        W_load = Wmin;
                     end
 
                     % exit transconductor gm/ID search
@@ -250,8 +242,8 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
                 W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
                 % if W_gm is too small, increase ID & gm until it's sufficient
-                if W_gm < L(1)
-                    W_gm = L(1);
+                if W_gm < Wmin
+                    W_gm = Wmin;
                     ID = W_gm*abs(id_W_gm);
                     gm = (gmID_array(closest_index))*ID;
                 end
@@ -289,8 +281,8 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
                     W_load = abs(ID/id_W_load); % load successfully sized
 
                     % if W_gm is too small, set to minimum size
-                    if W_load < L(1)
-                        W_load = L(1);
+                    if W_load < Wmin
+                        W_load = Wmin;
                     end
     
                     % exit transconductor gm/ID search

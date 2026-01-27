@@ -44,25 +44,17 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
     gmID_load_const = 7; % strong inversion for high rop, low headroom consumption, and reduced system noise
     current_scale = 0.1; % smaller --> less current & width
     
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        cgso = PDK_info.cgso;
+        tox = PDK_info.tox;
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        VSS = PDK_info.VSS;
+        VTH = PDK_info.VTH; 
+        Wmin = PDK_info.Wmin;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -129,8 +121,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
-            if W_gm < L(1)
-                W_gm = L(1);
+            if W_gm < Wmin
+                W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
                 gm = (gmID_array(closest_index))*ID;
             end
@@ -163,8 +155,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
                     % NOTE: prepare top PMOS to handle ID + Itail
                     W_pload = abs(ID/id_W_pload); % load successfully sized
 
-                    if W_pload < L(1)
-                        W_pload = L(1);
+                    if W_pload < Wmin
+                        W_pload = Wmin;
                     end
 
                     % exit transconductor gm/ID search
@@ -196,8 +188,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
                     id_W_nload = id_W_Gm_chart(closest_index, 2*j).(1);
                     W_nload = abs(ID_load/id_W_nload); % load successfully sized
 
-                    if W_nload < L(1)
-                        W_nload = L(1);
+                    if W_nload < Wmin
+                        W_nload = Wmin;
                     end
 
                     % exit transconductor gm/ID search
@@ -299,8 +291,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
-            if W_gm < L(1)
-                W_gm = L(1);
+            if W_gm < Wmin
+                W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
                 gm = (gmID_array(closest_index))*ID;
             end
@@ -332,8 +324,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
                     % NOTE: prepare top PMOS to handle ID + Itail
                     W_pload = abs(ID/id_W_pload); % load successfully sized
 
-                    if W_pload < L(1)
-                        W_pload = L(1);
+                    if W_pload < Wmin
+                        W_pload = Wmin;
                     end
     
                     % exit load gm/ID search
@@ -365,8 +357,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
                     id_W_nload = id_W_Gm_chart(closest_index, 2*j).(1);
                     W_nload = abs(ID_load/id_W_nload); % load successfully sized
 
-                    if W_nload < L(1)
-                        W_nload = L(1);
+                    if W_nload < Wmin
+                        W_nload = Wmin;
                     end
     
                     % exit transconductor gm/ID search

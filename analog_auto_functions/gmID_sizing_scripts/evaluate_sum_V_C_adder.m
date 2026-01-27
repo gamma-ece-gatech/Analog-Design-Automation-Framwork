@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Coptimal)   
+function [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Coptimal, PDK)   
     % This function takes the specifications for a capacitive adder for
     % voltages Vin1 and Vin2.
 
@@ -6,6 +6,7 @@ function [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Cop
     %   weight1 [num]: relative weight of Vin1 w.r.t. Vin2
     %   weight2 [num]: relative weight of Vin2 w.r.t. Vin1
     %   Coptimal [num]: optimal value for C1
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
@@ -19,10 +20,15 @@ function [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Cop
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
 
-    
-    % FIXED SPECIFICATIONS:
-    % VDD = 5; VSS = 0; % V
-    Cmin = 100e-15; Cmax = 10e-12;
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Cmin = PDK_info.Cmin;
+        Cmax = PDK_info.Cmax;
+    else
+        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
+        return
+    end
 
     %% sizing the capacitor adder
     possible = 0; sizing_chart = struct();

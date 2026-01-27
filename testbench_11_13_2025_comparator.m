@@ -17,7 +17,7 @@ open_system(new_system(mymodel)); % create new simulink file programmatically
 %% simulation parameters
 Fs = 10000; % number of samples
 fin = 1e7;
-amplitude = 1.8;
+amplitude = 0.1;
 t_start = 0;
 t_stop = 20/fin;
 t = linspace(t_start, t_stop, Fs); % time interval

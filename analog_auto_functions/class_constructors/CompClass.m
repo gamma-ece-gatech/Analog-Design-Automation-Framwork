@@ -88,6 +88,7 @@ classdef CompClass < SumFBClass
                     case 3
                         sizing_chart = sizing_chart_self_biased;
                 end
+                sizing_chart = sizing_chart_2_stage;
             end
 
             % get transfer function parameters

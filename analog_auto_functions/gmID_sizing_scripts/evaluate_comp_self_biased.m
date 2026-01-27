@@ -45,25 +45,17 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     DC_max_curr_ratio = 2; % expected ratio between quiescent DC current and output slewing current
     overdesign_ratio = 1;
     
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        % VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        % VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        cgso = PDK_info.cgso;
+        tox = PDK_info.tox;
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        VSS = PDK_info.VSS;
+        % VTH = PDK_info.VTH;
+        Wmin = PDK_info.Wmin;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -109,8 +101,8 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
             Wn = abs(ID/id_W_N); 
 
             % if W is too small, increase ID & gm until it's sufficient
-            if Wn < L(1)
-                Wn = L(1);
+            if Wn < Wmin
+                Wn = Wmin;
                 ID = Wn*abs(id_W_N);
             end
             gmn = (gmID_array(closest_index))*ID;
@@ -135,8 +127,8 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
                 Wp = abs(ID/id_W_P);
 
                 % if W is too small, set to min size
-                if Wp < L(1)
-                    Wp = L(1);
+                if Wp < Wmin
+                    Wp = Wmin;
                     gmn = gmn*Wp*abs(id_W_P)/ID;
                     ID = Wp*abs(id_W_P);
                 end
@@ -159,11 +151,11 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         Wb = Wn*inv_bias_W_ratio; 
         Wt = Wp*inv_bias_W_ratio;
         % if W is too small, set to min size
-        if Wb < L(1)
-            Wb = L(1);
+        if Wb < Wmin
+            Wb = Wmin;
         end
-        if Wt < L(1)
-            Wt = L(1);
+        if Wt < Wmin
+            Wt = Wmin;
         end
 
         % calculate slewing current
