@@ -14,16 +14,8 @@ function port_string = netlist_comp_cell(soft_cell, fid)
     chart = num2spectre_chart(soft_cell.chart);
     topology = chart.topology;
 
-    % retrieve PDK-specific parameters
-    if matches(soft_cell.PDK, "3400_180nm") || matches(soft_cell.PDK, "TSMC_65nmLP")
-        nch = "nch";
-        pch = "pch";
-    elseif matches(soft_cell.PDK, "FreePDK_45nm_VTG")
-        nch = "NMOS_VTG";
-        pch = "PMOS_VTG";
-    else
-        error("ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", soft_cell.unique_name);
-    end
+    % get model names
+    [nch, pch] = get_models_PDK(soft_cell.PDK);
 
     if contains(topology, "two-stage 5T OTA-CS") % N type
         % instantiate subckt

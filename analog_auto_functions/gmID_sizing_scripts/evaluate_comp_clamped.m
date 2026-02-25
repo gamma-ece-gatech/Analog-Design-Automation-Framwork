@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)   
+function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a clamped comparator 
     % and sizes it using the gm/ID methodology. For the clamped comparator,
     % we assume that the current mirror ratio is B = 4 by default
@@ -8,6 +8,7 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
     % Inputs:
     %   tp [num]: desired propagation delay
     %   Av_min [num]: minimum required DC voltage gain
+    %   max_offset [num]: maximum input-referred offset allowed
     %   CL [num]: expected capacitive load
     %   PDK [str]: name of PDK used to size this system
     
@@ -39,6 +40,9 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
     %       Cout [num]: output capacitance
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
+    %       offset [num]: predicted offset
+    %       total_area [num]: combined W*L product of all transistors
+    %       IQ [num]: combined expected quiescent current consumption
 
     
     % FIXED SPECIFICATIONS:
@@ -58,6 +62,9 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
         VSS = PDK_info.VSS;
         % VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
+        AVTn = PDK_info.AVTn;
+        AVTp = PDK_info.AVTp;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -108,13 +115,13 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
             Lp2 = L(i);    
                        
             % extract W, knowing ID_min, gm/ID, and ID/W
-            id_W_P2 = id_W_P_chart(closest_index, 2*i).(1);
-            Wp2 = abs(ID2/id_W_P2); 
+            id_W_P2 = abs(id_W_P_chart(closest_index, 2*i).(1));
+            Wp2 = ID2/id_W_P2; 
 
             % if W is too small, increase ID & gm until it's sufficient
             if Wp2 < Wmin
                 Wp2 = Wmin;
-                ID2 = Wp2*abs(id_W_P2);
+                ID2 = Wp2*id_W_P2;
                 Gm2 = (gmID_array(closest_index))*ID2;
             end
 
@@ -138,14 +145,14 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
                 Ln2 = L(j);                         
 
                 % extract W, knowing ID_min, gm/ID, and ID/W
-                id_W_N2 = id_W_N_chart(closest_index, 2*j).(1);
-                Wn2 = abs(ID2/id_W_N2);
+                id_W_N2 = abs(id_W_N_chart(closest_index, 2*j).(1));
+                Wn2 = ID2/id_W_N2;
 
                 % if W is too small, set to min size
                 if Wn2 < Wmin
                     Wn2 = Wmin;
-                    % Gm2 = Gm2*Wn1*abs(id_W_N1)/ID2;
-                    % ID2 = Wn1*abs(id_W_N1);
+                    % Gm2 = Gm2*Wn1*id_W_N1/ID2;
+                    % ID2 = Wn1*id_W_N1;
                 end
 
                 possible = 1;
@@ -169,19 +176,19 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
         self_gain_N1 = self_gain_N_chart(closest_index, 2).(1);
     
         % extract W, knowing ID_min, gm/ID, and ID/W
-        id_W_N1 = id_W_N_chart(closest_index, 2).(1);
-        Wn1 = abs(ID1/id_W_N1);
+        id_W_N1 = abs(id_W_N_chart(closest_index, 2).(1));
+        Wn1 = ID1/id_W_N1;
     
         % if W_gm is too small, increase ID & gm until it's sufficient
         if Wn1 < Wmin
             Wn1 = Wmin;
-            ID1 = Wn1*abs(id_W_N1);
+            ID1 = Wn1*id_W_N1;
             Gm1 = (gmID_array(closest_index))*ID1;
     
             % also update current mirror stage
             Gm2 = Gm2*B*ID1/ID2;
             ID2 = B*ID1;
-            Wp2 = abs(ID2/id_W_P2); 
+            Wp2 = ID2/id_W_P2; 
             % leave N mirrors to be (not as important) (?)    
         end
     
@@ -193,20 +200,44 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
         self_gain_P1 = self_gain_P_chart(closest_index, 2*p_index).(1);
         
         % extract W, knowing ID_min, gm/ID, and ID/W
-        id_W_P1 = id_W_P_chart(closest_index, 2*p_index).(1);
-        Wp1 = abs(ID1/id_W_P1);
+        id_W_P1 = abs(id_W_P_chart(closest_index, 2*p_index).(1));
+        Wp1 = ID1/id_W_P1;
     
         % if W_load is too small, increase current
         if Wp1 < Wmin
             Wp1 = Wmin;
-            Gm1 = Gm1*Wp1*abs(id_W_P1)/ID1;
-            ID1 = Wp1*abs(id_W_P1);
+            Gm1 = Gm1*Wp1*id_W_P1/ID1;
+            ID1 = Wp1*id_W_P1;
+            Wn1 = ID1*id_W_N1;
 
             % also update current mirror stage
             Gm2 = Gm2*B*ID1/ID2;
             ID2 = B*ID1;
-            Wp2 = abs(ID2/id_W_P2); 
+            Wp2 = ID2/id_W_P2; 
             % leave N mirrors to be (not as important) (?)  
+        end
+
+        % ensure sizing meets offset requirements
+        % calculate offset
+        offset_sq = AVTn^2/Wn1/Ln1 + 2*((gmID_load_const/gmID_gm_const)^2)*AVTp^2/Wp2/Lp2 ...
+            + ((gmID_load_const/gmID_gm_const)^2)*AVTn^2/Wn2/Ln2;
+        offset = sqrt(offset_sq);
+        if (offset > max_offset)
+            % increase Wn (and ID/Wp correspondingly)
+            % size to maintain gm/ID of all devices
+            Wn1 = (AVTn^2/Ln1 + 2*id_W_P1/id_W_N1/Lp1/B*(AVTp*gmID_load_const/gmID_gm_const)^2 ...
+                + id_W_P1*id_W_N2/id_W_P2/id_W_N1/Ln2/B*(AVTn*gmID_load_const/gmID_gm_const)^2)/max_offset^2;
+            if (Wn1*B*id_W_N1/min([id_W_N1, id_W_P1]) > Wmax)
+                Wn1 = Wmax*min([id_W_N1, id_W_P1])/id_W_N1/B;
+            end
+            ID1 = Wn1*id_W_N1;
+            Wp1 = ID1/id_W_P1;
+            Wp2 = B*Wp1;
+            ID2 = B*ID1;
+            Wn2 = ID2/id_W_N2; % Wn2 is not that important, but still increase size because it affects offset value
+            offset_sq = AVTn^2/Wn1/Ln1 + 2*((gmID_load_const/gmID_gm_const)^2)*AVTp^2/Wp2/Lp2 ...
+                + ((gmID_load_const/gmID_gm_const)^2)*AVTn^2/Wn2/Ln2;
+            offset = sqrt(offset_sq);
         end
     
         % calculate output impedance
@@ -235,8 +266,13 @@ function [possible, sizing_chart] = evaluate_comp_clamped(tp, Av_min, CL, PDK)
         VOH = VDD;
         VOL = VSS;
 
+        % calculate total area & IQ for performance comparison
+        total_area = 2*Wn1*Ln1 + 2*Wp1*Lp1 + 2*Wp2*Lp2 + 2*Wn2*Ln2;
+        IQ = ID1 + ID2;
+
         sizing_chart = struct('topology', "clamped", 'Av', Av, 'B', B, 'Gm1', Gm1, 'Gm2', Gm2, 'Wn1', Wn1, ...
             'Ln1', Ln1, 'Wp1', Wp1, 'Lp1', Lp1, 'Wp2', Wp2, 'Lp2', Lp2, 'Wn2', Wn2, 'Ln2', Ln2, 'ID', ID1, 'ID2', ID2, ...
-            'Iout', B*ID1*2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VOH, 'VOL', VOL); 
+            'Iout', B*ID1*2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VOH, ...
+            'VOL', VOL, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
     end
 end

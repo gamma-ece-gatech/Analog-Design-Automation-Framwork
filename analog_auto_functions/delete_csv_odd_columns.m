@@ -6,7 +6,7 @@
 
 % find csv files
 clear; clc;
-path = "C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project\gmID_automation\gmID_charts_TSMC_65nmLP_0.3V";
+path = "C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project\gmID_automation\gmID_charts_TSMC_65nmLP_lvt_0.3V";
 files = {
     "pmos_cgs_vs_W.csv";
     "pmos_cgd_vs_W.csv";

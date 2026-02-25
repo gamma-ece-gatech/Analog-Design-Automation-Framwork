@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL, PDK)   
+function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a two-stage comparator 
     % and sizes it using the gm/ID methodology. The two stages are a 5T
     % stage and a common source stage, respectively.
@@ -7,6 +7,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
     % Inputs:
     %   tp [num]: desired propagation delay
     %   Av_min [num]: minimum required DC voltage gain
+    %   max_offset [num]: maximum input-referred offset allowed
     %   CL [num]: expected capacitive load
     %   PDK [str]: name of PDK used to size this system
     
@@ -39,6 +40,9 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
     %       Cout [num]: output capacitance of the 2nd stage
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
+    %       offset [num]: predicted offset
+    %       total_area [num]: combined W*L product of all transistors
+    %       IQ [num]: combined expected quiescent current consumption
 
     
     % FIXED SPECIFICATIONS:
@@ -57,6 +61,9 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
+        AVTn = PDK_info.AVTn;
+        AVTp = PDK_info.AVTp;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -110,13 +117,13 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
             ID1 = Gm1/(gmID_array(closest_index)); 
                        
             % extract W, knowing ID_min, gm/ID, and ID/W
-            id_W_N1 = id_W_N_chart(closest_index, 2*i).(1);
-            Wn1 = abs(ID1/id_W_N1); % transconductor successfully sized
+            id_W_N1 = abs(id_W_N_chart(closest_index, 2*i).(1));
+            Wn1 = ID1/id_W_N1; % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
             if Wn1 < Wmin
                 Wn1 = Wmin;
-                ID1 = Wn1*abs(id_W_N1);
+                ID1 = Wn1*id_W_N1;
                 Gm1 = (gmID_array(closest_index))*ID1;
             end
             ron1 = self_gain_N1/Gm1;
@@ -140,14 +147,14 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
                 Lp1 = L(j);                         
 
                 % extract W, knowing ID_min, gm/ID, and ID/W
-                id_W_P1 = id_W_P_chart(closest_index, 2*j).(1);
-                Wp1 = abs(ID1/id_W_P1); % load successfully sized
+                id_W_P1 = abs(id_W_P_chart(closest_index, 2*j).(1));
+                Wp1 = ID1/id_W_P1; % load successfully sized
 
                 % if W_load is too small, increase current
                 if Wp1 < Wmin
                     Wp1 = Wmin;
-                    Gm1 = Gm1*Wp1*abs(id_W_P1)/ID1;
-                    ID1 = Wp1*abs(id_W_P1);
+                    Gm1 = Gm1*Wp1*id_W_P1/ID1;
+                    ID1 = Wp1*id_W_P1;
                     ron1 = self_gain_N1/Gm1;
                 end
 
@@ -187,13 +194,13 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
             ID2 = Gm2/(gmID_array(closest_index)); 
                        
             % extract W, knowing ID_min, gm/ID, and ID/W
-            id_W_P2 = id_W_P_chart(closest_index, 2*i).(1);
-            Wp2 = abs(ID2/id_W_P2); % transconductor successfully sized
+            id_W_P2 = abs(id_W_P_chart(closest_index, 2*i).(1));
+            Wp2 = ID2/id_W_P2; % transconductor successfully sized
 
             % if W_gm is too small, increase ID & gm until it's sufficient
             if Wp2 < Wmin
                 Wp2 = Wmin;
-                ID2 = Wp2*abs(id_W_P2);
+                ID2 = Wp2*id_W_P2;
                 Gm2 = (gmID_array(closest_index))*ID2;
             end
             rop2 = self_gain_P2/Gm2;
@@ -220,15 +227,32 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
                 Ln2 = L(j);                         
 
                 % extract W, knowing ID_min, gm/ID, and ID/W
-                id_W_N2 = id_W_N_chart(closest_index, 2*j).(1);
-                Wn2 = abs(ID2/id_W_N2); % load successfully sized
+                id_W_N2 = abs(id_W_N_chart(closest_index, 2*j).(1));
+                Wn2 = ID2/id_W_N2; % load successfully sized
 
                 % if W_load is too small, increase current
                 if Wn2 < Wmin
                     Wn2 = Wmin;
-                    Gm2 = Gm2*Wn2*abs(id_W_N2)/ID2;
-                    ID2 = Wn2*abs(id_W_N2);
+                    Gm2 = Gm2*Wn2*id_W_N2/ID2;
+                    ID2 = Wn2*id_W_N2;
                     rop2 = self_gain_P2/Gm2;
+                end
+
+                % ensure sizing meets offset requirements
+                % calculate offset
+                offset_sq = AVTn^2/Wn1/Ln1 + ((gmID_load_const/gmID_gm_const)^2)*AVTp^2/Wp1/Lp1;
+                offset = sqrt(offset_sq);
+                if (offset > max_offset)
+                    % increase Wn (and ID/Wp correspondingly)
+                    % size to maintain gm/ID of all devices
+                    Wn1 = (AVTn^2/Ln1 + id_W_P1/id_W_N1/Lp1*(AVTp*gmID_load_const/gmID_gm_const)^2)/max_offset^2;
+                    if (Wn1*id_W_N1/min([id_W_N1, id_W_P1]) > Wmax)
+                        Wn1 = Wmax*min([id_W_N1, id_W_P1])/id_W_N1;
+                    end
+                    ID1 = Wn1*id_W_N1;
+                    Wp1 = ID1/id_W_P1;
+                    offset_sq = AVTn^2/Wn1/Ln1 + ((gmID_load_const/gmID_gm_const)^2)*AVTp^2/Wp1/Lp1;
+                    offset = sqrt(offset_sq);
                 end
 
                 % exit transconductor gm/ID search
@@ -267,9 +291,13 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, CL
         VOH = VDD - (VGS_P2 - VTH);
         VOL = VSS;
 
+        % calculate total area & IQ for performance comparison
+        total_area = 2*Wn1*Ln1 + 2*Wp1*Lp1 + Wp2*Lp2 + 2*Wn2*Ln2;
+        IQ = ID1 + ID2;
+
         sizing_chart = struct('topology', "two-stage 5T OTA-CS", 'Av', Av, 'Av1', Av1, 'Av2', Av2, 'Gm1', Gm1, 'Gm2', Gm2, ...
             'W_gm1', Wn1, 'L_gm1', Ln1, 'W_ld1', Wp1, 'L_ld1', Lp1, 'W_gm2', Wp2, 'L_gm2', Lp2, 'W_ld2', Wn2, 'L_ld2', ...
             Ln2, 'ID1', ID1, 'ID2', ID2, 'Iout', ID2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, ...
-            'VOH', VOH, 'VOL', VOL); 
+            'VOH', VOH, 'VOL', VOL, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
     end
 end

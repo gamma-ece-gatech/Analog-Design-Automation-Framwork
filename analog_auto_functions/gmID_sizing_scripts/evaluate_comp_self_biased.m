@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PDK)   
+function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a self-biased comparator 
     % and sizes it using the gm/ID methodology.
 
@@ -7,6 +7,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % Inputs:
     %   tp [num]: desired propagation delay
     %   Av_min [num]: minimum required DC voltage gain
+    %   max_offset [num]: maximum input-referred offset allowed
     %   CL [num]: expected capacitive load
     %   PDK [str]: name of PDK used to size this system
     
@@ -35,6 +36,9 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     %       Cout [num]: output capacitance
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
+    %       offset [num]: predicted offset
+    %       total_area [num]: combined W*L product of all transistors
+    %       IQ [num]: combined expected quiescent current consumption
 
     
     % FIXED SPECIFICATIONS:
@@ -56,6 +60,9 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         VSS = PDK_info.VSS;
         % VTH = PDK_info.VTH;
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
+        AVTn = PDK_info.AVTn;
+        AVTp = PDK_info.AVTp;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -68,8 +75,8 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % fT_P_chart = readtable(fullfile(path, 'fT_P_gmID.csv'), 'ReadVariableNames', false);
     id_W_N_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'), 'ReadVariableNames', false);
     id_W_P_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'), 'ReadVariableNames', false);
-    gmID_N_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
-    gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
+    % gmID_N_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
+    % gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     
     %% GM/ID METHODOLOGY
     possible = 0; sizing_chart = struct();
@@ -97,13 +104,13 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
             Ln = L(i);    
                        
             % extract W, knowing ID_min, gm/ID, and ID/W
-            id_W_N = id_W_N_chart(closest_index, 2*i).(1);
-            Wn = abs(ID/id_W_N); 
+            id_W_N = abs(id_W_N_chart(closest_index, 2*i).(1));
+            Wn = ID/id_W_N; 
 
             % if W is too small, increase ID & gm until it's sufficient
             if Wn < Wmin
                 Wn = Wmin;
-                ID = Wn*abs(id_W_N);
+                ID = Wn*id_W_N;
             end
             gmn = (gmID_array(closest_index))*ID;
 
@@ -123,16 +130,33 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
                 Lp = L(j);                         
 
                 % extract W, knowing ID_min, gm/ID, and ID/W
-                id_W_P = id_W_P_chart(closest_index, 2*j).(1);
-                Wp = abs(ID/id_W_P);
+                id_W_P = abs(id_W_P_chart(closest_index, 2*j).(1));
+                Wp = ID/id_W_P;
 
                 % if W is too small, set to min size
                 if Wp < Wmin
                     Wp = Wmin;
-                    gmn = gmn*Wp*abs(id_W_P)/ID;
-                    ID = Wp*abs(id_W_P);
+                    gmn = gmn*Wp*id_W_P/ID;
+                    ID = Wp*id_W_P;
                 end
                 gmp = (gmID_array(closest_index))*ID;
+
+                % ensure sizing meets offset requirements
+                % calculate offset
+                offset_sq = AVTn^2/Wn/Ln + AVTp^2/Wp/Lp;
+                offset = sqrt(offset_sq);
+                if (offset > max_offset)
+                    % increase Wn (and ID/Wp correspondingly)
+                    % size to maintain gm/ID of all devices
+                    Wn = (AVTn^2/Ln + id_W_P/id_W_N/Lp*AVTp^2)/max_offset^2;
+                    if (Wn*id_W_N/min([id_W_N, id_W_P]) > Wmax)
+                        Wn = Wmax*min([id_W_N, id_W_P])/id_W_N;
+                    end
+                    ID = Wn*id_W_N;
+                    Wp = ID/id_W_P;
+                    offset_sq = AVTn^2/Wn/Ln + AVTp^2/Wp/Lp;
+                    offset = sqrt(offset_sq);
+                end
 
                 possible = 1;
                 break;
@@ -183,8 +207,13 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         Cs = Rs*(gmn*cgd_N + gmp*cgd_P); % + cgs_B + cgd_B + cgs_T + cgd_T 
         Cout = cgd_N + cgd_P;
 
+        % calculate total area & IQ for performance comparison
+        total_area = 2*Wn*Ln + 2*Wp*Lp + Wt*Lt + Wb*Lb;
+        IQ = ID;
+
         sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm1', Gm, 'Wn', Wn, 'Ln', Ln, ...
             'Wp', Wp, 'Lp', Lp, 'Wt', Wt, 'Lt', Lt, 'Wb', Wb, 'Lb', Lb, 'ID', ID, 'Iout', Iout, ...
-            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS); 
+            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, ...
+            'VOL', VSS, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
     end
 end

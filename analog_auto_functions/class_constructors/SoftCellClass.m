@@ -30,7 +30,7 @@ classdef SoftCellClass < handle
     end
 
     properties (Hidden = true)
-        PDK string = "TSMC_65nmLP" % choose out of [3400_180nm, TSMC_65nm_LP, or FreePDK_45nm_VTG]
+        PDK string = "TSMC_65nmLP_lvt" % choose out of [3400_180nm, TSMC_65nmLP_lvt, or FreePDK_45nm_VTG]
         feedback_sumblks = struct('sumblk', {[]}, 'loopgain', [], 'mixing_type', {[]})
         VDD {mustBeNumeric}
         VSS {mustBeNumeric}
@@ -48,7 +48,7 @@ classdef SoftCellClass < handle
             % set supply voltages
             if matches(obj.PDK, "3400_180nm")
                 obj.VDD = 5; obj.VSS = 0;
-            elseif matches(obj.PDK, "FreePDK_45nm_VTG") || matches(obj.PDK, "TSMC_65nmLP")
+            elseif matches(obj.PDK, "FreePDK_45nm_VTG") || matches(obj.PDK, "TSMC_65nmLP_lvt")
                 obj.VDD = 1.8; obj.VSS = 0;
             end
         end
