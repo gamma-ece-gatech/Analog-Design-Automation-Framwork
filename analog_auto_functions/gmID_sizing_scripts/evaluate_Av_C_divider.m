@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL)   
+function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)   
     % This function takes the specifications for a capacitive divider. 
     % The capacitance (and thus gain) range used is fixed.
 
@@ -9,6 +9,7 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL)
     %   Av [num]: DC voltage gain
     %   Coptimal [num]: optimal capacitor value for C1
     %   CL [num]: expected load capacitance
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
@@ -25,9 +26,15 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL)
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
     
-    % FIXED SPECIFICATIONS:
-    Cmin = 100e-15; Cmax = 10e-12;
-    % Coptimal = 1e-12; % ideal value for C1
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Cmin = PDK_info.Cmin;
+        Cmax = PDK_info.Cmax;
+    else
+        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
+        return
+    end
 
     %% specify design limits
     Av_min = Cmin/(Cmin + Cmax);

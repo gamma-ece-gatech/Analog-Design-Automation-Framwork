@@ -16,18 +16,17 @@ function port_string = netlist_integIV_cell(soft_cell, fid)
 
     % retrieve PDK-specific parameters
     if matches(soft_cell.PDK, "3400_180nm")
-        nch = "nch";
-        pch = "pch";
         integ_VCASN = "2/5";
         integ_VCASP = "3/5";
-    elseif matches(soft_cell.PDK, "FreePDK_45nm_VTG")
-        nch = "NMOS_VTG";
-        pch = "PMOS_VTG";
+    elseif matches(soft_cell.PDK, "FreePDK_45nm_VTG") || matches(soft_cell.PDK, "TSMC_65nmLP_lvt")
         integ_VCASN = "1.1/1.8";
         integ_VCASP = "0.5/1.8";
     else
         error("ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", soft_cell.unique_name);
     end
+
+    % get model names
+    [nch, pch] = get_models_PDK(soft_cell.PDK);
     
     if matches(topology, "common source active integrator") % P type
         % add parameters

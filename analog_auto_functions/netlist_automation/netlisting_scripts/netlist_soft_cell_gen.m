@@ -209,6 +209,11 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
     
         fprintf(fid, 'ends %s\n', soft_cell.unique_name);
         fclose(fid);
+
+        %% if the technology is TSMC, finish netlist
+        if contains(soft_cell.PDK, "TSMC")
+            tsmc_finisher(netlist);
+        end
     
         %% add subckt to top level netlist
         % modify port string so it's unique for each soft cell

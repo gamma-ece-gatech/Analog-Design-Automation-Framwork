@@ -6,10 +6,15 @@
 
 % find csv files
 clear; clc;
-path = "C:\Users\andre\OneDrive\Documents\MATLAB\analog_automation_project\gmID_automation\gmID_charts_FreePDK_45nm_VTG_0.3V";
+path = "C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project\gmID_automation\gmID_charts_TSMC_65nmLP_lvt_0.3V";
 files = {
     "pmos_cgs_vs_W.csv";
-    "pmos_cgd_vs_W.csv"
+    "pmos_cgd_vs_W.csv";
+    "pmos_Cgg_vs_W.csv";
+    "pmos_Gpo_vs_W.csv";
+    "pmos_Rpo_vs_W.csv";
+    "pmos_VDSAT_vs_W.csv";
+    "pmos_VGS_vs_W.csv";
 };
 
 % loop through all .csv files

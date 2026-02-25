@@ -27,10 +27,12 @@ classdef VoltageSumFBClass < SumFBClass
         %% CLASS CONSTRUCTOR
         function voltsum = VoltageSumFBClass(unique_name, sum_tf, operation, weight1, weight2, path)
             % size voltage adder
-            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2);
+            voltsum@SumFBClass(unique_name, sum_tf, operation, path);
+            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end
+            voltsum.chart = sizing_chart;
 
             % extract parameters from sizing chart
             C1 = sizing_chart.C1; C2 = sizing_chart.C2;
@@ -57,9 +59,6 @@ classdef VoltageSumFBClass < SumFBClass
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
             set_param(block_name, 'Av1', num2str(Av1));
             set_param(block_name, 'Av2', num2str(abs(Av2)));
-    
-            voltsum@SumFBClass(unique_name, sum_tf, operation, path);
-            voltsum.chart = sizing_chart;
 
             % update tf function of sumblk
             voltsum.tf.Numerator{1} = Av1;

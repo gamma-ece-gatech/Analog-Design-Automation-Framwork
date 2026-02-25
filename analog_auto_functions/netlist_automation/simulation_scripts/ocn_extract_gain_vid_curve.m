@@ -57,15 +57,15 @@ function [ocn, new_netlist, data_out] = ocn_extract_gain_vid_curve(soft_cell, in
             end
         else
             if differential
-                if contains(tline, "m" + source_cell.unique_name) && ~contains(tline, "vid")
+                if contains(tline, "M_" + source_cell.unique_name) && ~contains(tline, "vid")
                     % replace dc=0 with dc=-vid/2 for negative source side
                     tline = strrep(tline, "dc=0", "dc=-vid/2");
-                elseif contains(tline, "p" + source_cell.unique_name) && ~contains(tline, "vid")
+                elseif contains(tline, "P_" + source_cell.unique_name) && ~contains(tline, "vid")
                     % replace dc=0 with dc=vid/2 for positive source side
                     tline = strrep(tline, "dc=0", "dc=vid/2");    
                 end
             else
-                if contains(tline, "s" + source_cell.unique_name) && ~contains(tline, "vid")
+                if contains(tline, "V_" + source_cell.unique_name) && ~contains(tline, "vid")
                     % replace dc=0 with dc=-vid/2 for negative source side
                     tline = strrep(tline, "dc=0", "dc=vid");
                 end

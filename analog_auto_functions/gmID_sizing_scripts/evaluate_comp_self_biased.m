@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PDK)   
+function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a self-biased comparator 
     % and sizes it using the gm/ID methodology.
 
@@ -7,6 +7,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % Inputs:
     %   tp [num]: desired propagation delay
     %   Av_min [num]: minimum required DC voltage gain
+    %   max_offset [num]: maximum input-referred offset allowed
     %   CL [num]: expected capacitive load
     %   PDK [str]: name of PDK used to size this system
     
@@ -16,7 +17,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     %   sizing_chart [struct]: sizing chart for OTA
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
-    %       Gm [num]: total transconductance
+    %       Gm1 [num]: total transconductance
     %       Wn [num]: width of transconductor transistor
     %       Ln [num]: length of transconductor transistor
     %       Wp [num]: width of load transistor
@@ -35,6 +36,9 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     %       Cout [num]: output capacitance
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
+    %       offset [num]: predicted offset
+    %       total_area [num]: combined W*L product of all transistors
+    %       IQ [num]: combined expected quiescent current consumption
 
     
     % FIXED SPECIFICATIONS:
@@ -43,26 +47,22 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % NP_ratio = 1.5; % this is set by Wn/Wp sizing
     inv_bias_W_ratio = 0.5; % expected ratio between widths of inv vs. bias transistors
     DC_max_curr_ratio = 2; % expected ratio between quiescent DC current and output slewing current
+    overdesign_ratio = 1;
     
-    % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        if N_type
-            cgso = 8.06e-10;
-        else
-            cgso = 6.52e-10;
-        end
-        tox = 4e-9;
-        L = (180e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        % VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        cgso = 1.1e-10;
-        tox = 1.14e-9;
-        L = (45e-9).*(1:1:10);
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        % VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        cgso = PDK_info.cgso;
+        tox = PDK_info.tox;
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        VSS = PDK_info.VSS;
+        % VTH = PDK_info.VTH;
+        Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
+        AVTn = PDK_info.AVTn;
+        AVTp = PDK_info.AVTp;
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return
@@ -75,8 +75,8 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % fT_P_chart = readtable(fullfile(path, 'fT_P_gmID.csv'), 'ReadVariableNames', false);
     id_W_N_chart = readtable(fullfile(path, 'id_W_N_gmID.csv'), 'ReadVariableNames', false);
     id_W_P_chart = readtable(fullfile(path, 'id_W_P_gmID.csv'), 'ReadVariableNames', false);
-    gmID_N_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
-    gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
+    % gmID_N_chart = readtable(fullfile(path, 'gmID_vs_Vgs_N.csv'), 'ReadVariableNames', false);
+    % gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     
     %% GM/ID METHODOLOGY
     possible = 0; sizing_chart = struct();
@@ -85,7 +85,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
     % size for slewing response
     SR_min = (VDD - VSS)/tp;
     Iout_min = SR_min*CL;
-    ID = Iout_min/2/DC_max_curr_ratio; % ID is bias current through ONE branch
+    ID = overdesign_ratio*Iout_min/2/DC_max_curr_ratio; % ID is bias current through ONE branch
     self_gain_min = Av_min;
     
     % size inverter pairs
@@ -104,13 +104,13 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
             Ln = L(i);    
                        
             % extract W, knowing ID_min, gm/ID, and ID/W
-            id_W_N = id_W_N_chart(closest_index, 2*i).(1);
-            Wn = abs(ID/id_W_N); 
+            id_W_N = abs(id_W_N_chart(closest_index, 2*i).(1));
+            Wn = ID/id_W_N; 
 
             % if W is too small, increase ID & gm until it's sufficient
-            if Wn < L(1)
-                Wn = L(1);
-                ID = Wn*abs(id_W_N);
+            if Wn < Wmin
+                Wn = Wmin;
+                ID = Wn*id_W_N;
             end
             gmn = (gmID_array(closest_index))*ID;
 
@@ -130,16 +130,33 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
                 Lp = L(j);                         
 
                 % extract W, knowing ID_min, gm/ID, and ID/W
-                id_W_P = id_W_P_chart(closest_index, 2*j).(1);
-                Wp = abs(ID/id_W_P);
+                id_W_P = abs(id_W_P_chart(closest_index, 2*j).(1));
+                Wp = ID/id_W_P;
 
                 % if W is too small, set to min size
-                if Wp < L(1)
-                    Wp = L(1);
-                    gmn = gmn*Wp*abs(id_W_P)/ID;
-                    ID = Wp*abs(id_W_P);
+                if Wp < Wmin
+                    Wp = Wmin;
+                    gmn = gmn*Wp*id_W_P/ID;
+                    ID = Wp*id_W_P;
                 end
                 gmp = (gmID_array(closest_index))*ID;
+
+                % ensure sizing meets offset requirements
+                % calculate offset
+                offset_sq = AVTn^2/Wn/Ln + AVTp^2/Wp/Lp;
+                offset = sqrt(offset_sq);
+                if (offset > max_offset)
+                    % increase Wn (and ID/Wp correspondingly)
+                    % size to maintain gm/ID of all devices
+                    Wn = (AVTn^2/Ln + id_W_P/id_W_N/Lp*AVTp^2)/max_offset^2;
+                    if (Wn*id_W_N/min([id_W_N, id_W_P]) > Wmax)
+                        Wn = Wmax*min([id_W_N, id_W_P])/id_W_N;
+                    end
+                    ID = Wn*id_W_N;
+                    Wp = ID/id_W_P;
+                    offset_sq = AVTn^2/Wn/Ln + AVTp^2/Wp/Lp;
+                    offset = sqrt(offset_sq);
+                end
 
                 possible = 1;
                 break;
@@ -158,11 +175,11 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         Wb = Wn*inv_bias_W_ratio; 
         Wt = Wp*inv_bias_W_ratio;
         % if W is too small, set to min size
-        if Wb < L(1)
-            Wb = L(1);
+        if Wb < Wmin
+            Wb = Wmin;
         end
-        if Wt < L(1)
-            Wt = L(1);
+        if Wt < Wmin
+            Wt = Wmin;
         end
 
         % calculate slewing current
@@ -183,15 +200,20 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, CL, PD
         % calculate capacitances
         [cgs_N, cgd_N] = calculate_cgs_cgd(Wn, Ln, cgso, tox);
         [cgs_P, cgd_P] = calculate_cgs_cgd(Wp, Lp, cgso, tox);
-        [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
-        [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
+        % [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
+        % [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
 
         Cin = cgs_N + cgd_N + cgs_P + cgd_P;
-        Cs = cgs_B + cgd_B + cgs_T + cgd_T + Rs*(gmn*cgd_N + gmp*cgd_P);
+        Cs = Rs*(gmn*cgd_N + gmp*cgd_P); % + cgs_B + cgd_B + cgs_T + cgd_T 
         Cout = cgd_N + cgd_P;
 
-        sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm', Gm, 'Wn', Wn, 'Ln', Ln, ...
+        % calculate total area & IQ for performance comparison
+        total_area = 2*Wn*Ln + 2*Wp*Lp + Wt*Lt + Wb*Lb;
+        IQ = ID;
+
+        sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm1', Gm, 'Wn', Wn, 'Ln', Ln, ...
             'Wp', Wp, 'Lp', Lp, 'Wt', Wt, 'Lt', Lt, 'Wb', Wb, 'Lb', Lb, 'ID', ID, 'Iout', Iout, ...
-            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS); 
+            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, ...
+            'VOL', VSS, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
     end
 end

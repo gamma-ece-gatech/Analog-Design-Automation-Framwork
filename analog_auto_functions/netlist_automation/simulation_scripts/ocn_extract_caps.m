@@ -395,7 +395,29 @@ function [ocn, new_netlist, data_out] = ocn_extract_caps(soft_cell, netlist, pat
         fprintf(fid, 'Cs = cgd_p2*gm2*Rout\n'); % ignore cgs_p1 & cgs_p2 due to relative magnitude
         fprintf(fid, 'Cout = cgd_p2 + cgd_n2\n');
         fprintf(fid, 'ocnPrint(?output "%s" Cin Cout Cs)\n', data_out);
+    
+    elseif matches(topology, "self-biased")
+        Mn = "M1"; Mp = "M2";
+        % Cin = cgs_N + cgd_N + cgs_P + cgd_P;
+        % Cs = (rop || ron)*(gmn*cgd_N + gmp*cgd_P);
+        % Cout = cgd_N + cgd_P;
 
+        fprintf(fid, '\n; calculating caps for %s\n', softcell_name);
+        fprintf(fid, 'gmn = OP("inst_%s.%s" "gm")\n', softcell_name, Mn);
+        fprintf(fid, 'gmp = OP("inst_%s.%s" "gm")\n', softcell_name, Mp);
+        fprintf(fid, 'gds_n = OP("inst_%s.%s" "gds")\n', softcell_name, Mn);
+        fprintf(fid, 'gds_p = OP("inst_%s.%s" "gds")\n', softcell_name, Mp);
+        fprintf(fid, 'cgs_n = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mn);
+        fprintf(fid, 'cgd_n = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mn);
+        fprintf(fid, 'cgs_p = abs(OP("inst_%s.%s" "cgs"))\n', softcell_name, Mp);
+        fprintf(fid, 'cgd_p = abs(OP("inst_%s.%s" "cgd"))\n', softcell_name, Mp);
+        fprintf(fid, 'Rs = 1/(gds_n + gds_p)\n');
+
+        fprintf(fid, 'Cin = cgs_n + cgd_n + cgs_p + cgd_p\n');
+        fprintf(fid, 'Cs = Rs*(gmn*cgd_n + gmp*cgd_p)\n');
+        fprintf(fid, 'Cout = cgd_p + cgd_n\n');
+        fprintf(fid, 'ocnPrint(?output "%s" Cin Cout Cs)\n', data_out);
+    
     else
         fprintf(2, 'ERROR: %s is not a valid topology! Program aborting.\n', topology);
         addblock(); % trigger random error

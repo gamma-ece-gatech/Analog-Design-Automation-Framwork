@@ -33,9 +33,8 @@ function netlist = netlist_top_level_gen(VDD, VSS, path, PDK)
     elseif matches(PDK, "FreePDK_45nm_VTG")
         fprintf(fid, 'include "/nethome/sli741/freepdk/FreePDK45/ncsu_basekit/models/hspice/tran_models/models_nom/PMOS_VTG.inc"\n');
         fprintf(fid, 'include "/nethome/sli741/freepdk/FreePDK45/ncsu_basekit/models/hspice/tran_models/models_nom/NMOS_VTG.inc"\n');
-    else
-        fprintf(2, 'ERROR: Invalid PDK selected for netlist! Program aborted.\n');
-        addblock(); % trigger random error
+    elseif matches(PDK, "TSMC_65nmLP_lvt")
+        fprintf(fid, 'include "/tools/tsmc/shared/tsmc65ic61/tsmcN65/../models/spectre/toplevel.scs" section=tt_lib"\n');
     end
     parameters_string = "parameters temperature=27 VDD=" + num2spectre(VDD) + " VSS=" + num2spectre(VSS) + "\n\n";
     fprintf(fid, parameters_string);

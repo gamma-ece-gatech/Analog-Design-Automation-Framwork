@@ -1,7 +1,7 @@
 function [ocn, new_netlist, data_out] = ocn_extract_oppoint(oppoint, device, soft_cell, netlist, path)
     % This function prepares a complete netlist to extract an operating
     % point of the specified soft cell (or subcircuit) within the netlist.
-    % This isaccomplished through DC simulation. An OCEAN script will be 
+    % This is accomplished through DC simulation. An OCEAN script will be 
     % produced that will automatically extract the desired results 
     % post-simulation.
 

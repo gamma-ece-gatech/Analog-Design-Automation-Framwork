@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr)
+function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr, PDK)
     % This function takes the specifications for an output capacitor with
     % some finite ESR. The capacitive load value is calculated based on
     % Rout and BW. 
@@ -7,6 +7,7 @@ function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr)
     %   BW [num]: desired pole value associated with output capacitor
     %   Rout [num]: expected node resistance at the output
     %   Resr [num]: expected ESR value for this capacitor
+    %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
@@ -19,9 +20,15 @@ function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr)
     %       VOH [num]: maximum output voltage
     %       VOL [num]: minimum output voltage
     
-    % FIXED SPECIFICATIONS:
-    % VDD = 5; VSS = 0; % V
-    Cmin = 100e-15; Cmax = 1e-3;
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Cmin = PDK_info.Cmin;
+        Cmax = PDK_info.Cmax;
+    else
+        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
+        return
+    end
 
     %% sizing the output capacitor
     possible = 0; sizing_chart = struct();

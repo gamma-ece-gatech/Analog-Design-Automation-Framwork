@@ -63,13 +63,16 @@ function tcsh = generate_shellscript(filename, netlist_cell, ocn_cell, netlist_p
 
     fprintf(fid, '\n# run spectre simulation(s)\n');
     for i = 1:1:num_netlist
-        fprintf(fid, 'spectre %s\n', netlist(i));
-        fprintf(fid, '# check if simulation failed\n');
-        fprintf(fid, 'set fatal_flag = `grep -c "fatal error" %s.log`\n', erase(netlist(i), ".scs"));
-        fprintf(fid, 'if ( `echo "$fatal_flag > 0" | bc -l` ) then\n');
-        fprintf(fid, '\techo "Fatal spectre error encountered in run of %s. Exiting shellscript..."\n', netlist(i));
-        fprintf(fid, '\texit\n');
-        fprintf(fid, 'endif\n\n');
+        % skip this simulation if the .scs file is named "netlist" --> it's for monte carlo and must be run in OCEAN
+        if ~matches(netlist(i), "netlist") 
+            fprintf(fid, 'spectre %s\n', netlist(i));
+            fprintf(fid, '# check if simulation failed\n');
+            fprintf(fid, 'set fatal_flag = `grep -c "fatal error" %s.log`\n', erase(netlist(i), ".scs"));
+            fprintf(fid, 'if ( `echo "$fatal_flag > 0" | bc -l` ) then\n');
+            fprintf(fid, '\techo "Fatal spectre error encountered in run of %s. Exiting shellscript..."\n', netlist(i));
+            fprintf(fid, '\texit\n');
+            fprintf(fid, 'endif\n\n');
+        end
     end
     fprintf(fid, '# run ocean script(s)\n');
     for i = 1:1:num_ocn

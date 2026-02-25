@@ -15,16 +15,12 @@ function port_string = netlist_diffVV_cell(soft_cell, fid)
     topology = chart.topology;
 
     % retrieve PDK-specific parameters
-    if matches(soft_cell.PDK, "3400_180nm")
-        nch = "nch";
-        pch = "pch";
+    if matches(soft_cell.PDK, "3400_180nm") 
         folded_VCASN = "2.5/5";
         folded_VCASP = "4/5";
         telescopic_VCASN = "3/5";
         telescopic_VCASP = "3.9/5";
-    elseif matches(soft_cell.PDK, "FreePDK_45nm_VTG")
-        nch = "NMOS_VTG";
-        pch = "PMOS_VTG";
+    elseif matches(soft_cell.PDK, "FreePDK_45nm_VTG") || matches(soft_cell.PDK, "TSMC_65nmLP_lvt")
         folded_VCASN = "0.7/1.8";
         folded_VCASP = "1.1/1.8";
         telescopic_VCASN = "1.4/1.8";
@@ -32,6 +28,9 @@ function port_string = netlist_diffVV_cell(soft_cell, fid)
     else
         error("ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", soft_cell.unique_name);
     end
+
+    % get model names
+    [nch, pch] = get_models_PDK(soft_cell.PDK);
 
     % initialize parameters string & port string
     parameters_string2 = "\t\tWg2=" + chart.buffer_W_gm + " Lg2=" + chart.buffer_L_gm + ...

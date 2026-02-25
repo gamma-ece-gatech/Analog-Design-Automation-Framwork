@@ -39,16 +39,13 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
     %       io [num]: expected DC output current
    
     % PDK SPECIFICATION:
-    if matches(PDK, "3400_180nm")
-        Lmin = 180e-9;
-        path = "gmID_automation/gmID_charts_180nm_0.4V";
-        VDD = 5; VSS = 0; % V
-        VTH = 0.5;
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        Lmin = 45e-9;
-        path = "gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V";
-        VDD = 1.8; VSS = 0; % V
-        VTH = 0.4;
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        L = PDK_info.L;
+        path = PDK_info.path;
+        VDD = PDK_info.VDD; 
+        VSS = PDK_info.VSS;
+        VTH = PDK_info.VTH; 
     else
         fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
         return

@@ -1,5 +1,5 @@
-%% 11.13.2025
-% Simulating comparator
+%% 2/12/2026
+% Automated monte-carlo simulations
 
 clear; clc;
 cd 'C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project';
@@ -17,17 +17,18 @@ open_system(new_system(mymodel)); % create new simulink file programmatically
 %% simulation parameters
 Fs = 10000; % number of samples
 fin = 1e7;
-amplitude = 0.01;
+amplitude = 0.1;
 t_start = 0;
 t_stop = 20/fin;
 t = linspace(t_start, t_stop, Fs); % time interval
 t_step = t(2) - t(1);
-netlist_only = 0;
+netlist_only = 1;
 
 %% comparator specifications
 CL = 0.5e-12;
 tp_min = 10e-9;
 Av_min = 10;
+max_offset = 10e-3;
 
 %% create system
 % create soft cells
@@ -39,7 +40,7 @@ vinp_probe = IVSink("vinp_probe", "voltage", 0, 0, 0, mymodel);
 vinm_probe = IVSink("vinm_probe", "voltage", 0, 0, 0, mymodel);
 vout_probe = IVSink("vout_probe", "voltage", Inf, CL, 0, mymodel);
 
-comp = CompClass("comp", tp_min, Av_min, CL, mymodel);
+comp = CompClass("comp", tp_min, Av_min, max_offset, CL, mymodel);
 vout_cross = (comp.VOH + comp.VOL)/2;
 
 % soft cell routing
@@ -57,37 +58,26 @@ H_tf = tf(Hb, Ha);
 %% netlist automation
 % generate netlists
 netlist_top = netlist_top_level_gen(comp.VDD, comp.VSS, dump, comp.PDK);
-netlist_vinp = netlist_soft_cell_gen(vinp, netlist_top, dump);
-netlist_vinm = netlist_soft_cell_gen(vinm, netlist_top, dump);
+netlist_vinp = netlist_soft_cell_gen(vinp, netlist_top, dump);  
 netlist_vout_probe = netlist_soft_cell_gen(vout_probe, netlist_top, dump);
 
 netlist_1 = netlist_soft_cell_gen(comp, netlist_top, dump);
 subckts = {netlist_1};
 
 % generate simulations
-[ocn0, net0, data0] = ocn_extract_oppoint("gm", "M0", comp, netlist_top, dump);
-[ocn1, net1, data1] = ocn_extract_oppoint("gds", "M0", comp, netlist_top, dump);
-[ocn2, net2, data2] = ocn_extract_oppoint("gm", "M4", comp, netlist_top, dump);
-[ocn3, net3, data3] = ocn_extract_oppoint("gds", "M4", comp, netlist_top, dump);
-[ocn4, net4, data4_mag, data4_phase] = ocn_plot_gain_mag_phase_d2s(comp.src_blocks{1}.net, comp.src_blocks{2}.net, comp.dst_blocks{1}.net, netlist_top, dump);
-% [ocn5, net5, data5_mag, data5_phase] = ocn_plot_gain_mag_phase_d2s(comp.src_blocks{1}.net, comp.src_blocks{2}.net, "comp_vs", netlist_top, dump);
-% [ocn6, net6, data6_mag, data6_phase] = ocn_plot_gain_mag_phase("comp_vs", comp.dst_blocks{1}.net, 0, netlist_top, dump);
-[ocn7, net7, data7] = ocn_plot_net_tran_response(t_step, t_stop, comp.src_blocks{1}.net, 0, netlist_top, dump);
-[ocn8, net8, data8] = ocn_plot_net_tran_response(t_step, t_stop, comp.src_blocks{2}.net, 0, netlist_top, dump);
-% [ocn9, net9, data9] = ocn_plot_net_tran_response(t_step, t_stop, "comp_vs", 0, netlist_top, dump);
-[ocn10, net10, data10] = ocn_plot_net_tran_response(t_step, t_stop, comp.dst_blocks{1}.net, 0, netlist_top, dump);
-[ocn11, net11, data11] = ocn_plot_node_tran_response(t_step, t_stop, "inst_comp.M4:g", netlist_top, dump);
+[ocn1, net1, data1_mag, data1_phase] = ocn_plot_gain_mag_phase_d2s(comp.src_blocks{1}.net, comp.src_blocks{2}.net, comp.dst_blocks{1}.net, netlist_top, dump);
+[ocn2, net2, data2] = ocn_plot_net_tran_response(t_step, t_stop, comp.src_blocks{1}.net, 0, netlist_top, dump);
+[ocn3, net3, data3] = ocn_plot_net_tran_response(t_step, t_stop, comp.src_blocks{2}.net, 0, netlist_top, dump);
+[ocn4, net4, data4] = ocn_plot_net_tran_response(t_step, t_stop, comp.dst_blocks{1}.net, 0, netlist_top, dump);
+[ocn5, net5, data5] = ocn_plot_node_tran_response(t_step, t_stop, "CL:plus", netlist_top, dump);
 [ocn12, net12, data12] = ocn_plot_node_tran_response(t_step, t_stop, "inst_comp.vout1", netlist_top, dump);
-[ocn13, net13, data13] = ocn_extract_caps(comp, netlist_top, dump);
 [ocn14, net14, data14p, data14z] = ocn_extract_pole_zero(comp.dst_blocks{1}.net, vinp, 0, netlist_top, dump);
 [ocn15, net15, data15r, data15f] = ocn_extract_crossings(t_step, t_stop, comp.dst_blocks{1}.net, 0, netlist_top, dump);
 [ocn16, net16, data16r, data16f] = ocn_extract_crossings_diff(t_step, t_stop, vinp.dst_blocks{1}.net, vinm.dst_blocks{1}.net, netlist_top, dump);
 
 % produce shellscript
-% netlist_cell = {net0; net1; net2; net3; net4; net5; net6; net7; net8; net9; net12; net13; net14; net15; net16};
-% ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn9; ocn12; ocn13; ocn14; ocn15; ocn16};
 netlist_cell = {net0; net1; net2; net3; net4; net7; net8; net12; net13; net14; net15; net16};
-ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn4; ocn7; ocn8; ocn12; ocn13; ocn14; ocn15; ocn16};
+ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn1; ocn7; ocn8; ocn12; ocn13; ocn14; ocn15; ocn16};
 myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, "", dump);
 
 % run shellscript
@@ -109,10 +99,10 @@ catch
 end
 
 %% plotting comparison
-[net_mag, net_phase, s] = post_plot_gain_mag_phase(fullfile(dump, data4_mag), fullfile(dump, data4_phase), 0);
-[vinp_tran, ~] = post_plot_tran_response(fullfile(dump, data7), 0);
-[vinm_tran, ~] = post_plot_tran_response(fullfile(dump, data8), 0);
-[vout_tran, tsim] = post_plot_tran_response(fullfile(dump, data10), 0);
+[net_mag, net_phase, s] = post_plot_gain_mag_phase(fullfile(dump, data1_mag), fullfile(dump, data1_phase), 0);
+[vinp_tran, ~] = post_plot_tran_response(fullfile(dump, data2), 0);
+[vinm_tran, ~] = post_plot_tran_response(fullfile(dump, data3), 0);
+[vout_tran, tsim] = post_plot_tran_response(fullfile(dump, data4), 0);
 [iout_tran, ~] = post_plot_tran_response(fullfile(dump, data12), 0);
 
 % compare propagation times
@@ -132,23 +122,6 @@ w = 2.*pi.*s;
 slog = log10(s);
 
 %% back-annotation
-% % extract simulation parameters
-% [Cin, Cout, Cs] = post_extract_caps(fullfile(dump, data13));
-% gm1 = post_extract_oppoint(fullfile(dump, data0));
-% gm2 = post_extract_oppoint(fullfile(dump, data2));
-% gain = post_extract_DC_gain(fullfile(dump, data4_mag));
-% rout = gain/gm1/comp.chart.B;
-% 
-% % back-annotate soft cells
-% comp.backannotate_Gm1(gm1);
-% comp.backannotate_Gm2(gm2);
-% % comp.backannotate_Rs(1/gm2);
-% comp.backannotate_Rout(rout);
-% comp.backannotate_inherent_Cin(Cin, 1);
-% comp.backannotate_inherent_Cin(Cin, 2);
-% comp.backannotate_inherent_Cout(Cout);
-% comp.backannotate_Cs(Cs);
-
 [poles_array, zeros_array] = post_extract_pole_zero(fullfile(dump, data14p), fullfile(dump, data14z));
 comp.set_fs(poles_array(1));
 comp.set_fout(poles_array(2));
@@ -236,19 +209,6 @@ ylabel("Vout (V)");
 xlabel("Time (s)");
 legend('Vid (Model)', 'Vid (Netlist)', 'Vout (Model)', 'Vout (Netlist)', 'Vout Crossing');
 hold off
-% figure()
-% title("Transient Response")
-% hold on
-% plot(out1.tout, out1.vinp_probe - out1.vinm_probe);
-% plot(tsim, vinp_tran - vinm_tran);
-% plot(out1.tout, out1.vout_probe);
-% plot(tsim, vout_tran);
-% yline(vout_cross);
-% xlim([5/fin 6/fin]);
-% ylabel("Signal (V)");
-% xlabel("Time (s)");
-% legend('Vid (Model)', 'Vid (Netlist)', 'Vout (Model)', 'Vout (Netlist)', 'Vout Crossing');
-% hold off
 
 figure()
 title("Propagation Delay vs. Time")

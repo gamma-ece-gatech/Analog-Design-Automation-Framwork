@@ -34,7 +34,7 @@ classdef CompClass < SumFBClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function comp = CompClass(unique_name, tp_min, Av_min, expected_CL, path) 
+        function comp = CompClass(unique_name, tp_min, Av_min, max_offset, expected_CL, path) 
             % user may choose minimum specifications
 
             % create sumblk expression
@@ -53,24 +53,47 @@ classdef CompClass < SumFBClass
                 error("Comparator gain must be positive and greater than 1. No comp cell generated!");
             end
             
-            % SIZE BOTH, PICK THE ONE WITH LOWER CURRENT DRAW
-            [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, expected_CL, comp.PDK); 
-            if ~possible
-                [possible, sizing_chart] = evaluate_comp_clamped(tp_min, Av_min, expected_CL, comp.PDK);
-                if ~possible
-                    error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
-                end
+            % SIZE BOTH, PICK THE ONE WITH BEST FoM
+            [possible1, sizing_chart_2_stage] = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, max_offset, expected_CL, comp.PDK); 
+            [possible2, sizing_chart_clamped] = evaluate_comp_clamped(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
+            [possible3, sizing_chart_self_biased] = evaluate_comp_self_biased(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
+            if ~(possible1 || possible2 || possible3)
+                error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
             else
-                [possible, sizing_chart_clamped] = evaluate_comp_clamped(tp_min, Av_min, expected_CL, comp.PDK);
-                if possible % both iterations are possible to size for
-                    % calculate current draw of each topology
-                    ID_total = 2*sizing_chart.ID1 + 2*sizing_chart.ID2;
-                    ID_total_clamped = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
-                    if ID_total > ID_total_clamped
-                        % by default, use 2 stage comp until clamped comp
-                        % has less current draw
+                % evaluate quiescent current draw of each topology
+                if possible1
+                    IQ1 = 2*sizing_chart_2_stage.ID1 + 2*sizing_chart_2_stage.ID2;
+                    % offset1 = sizing_chart_2_stage.offset;
+                else
+                    IQ1 = Inf;
+                    % offset1 = Inf;
+                end
+                if possible2
+                    IQ2 = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
+                    % offset2 = sizing_chart_clamped.offset;
+                else
+                    IQ2 = Inf;
+                    % offset2 = Inf;
+                end
+                if possible3
+                    IQ3 = 2*sizing_chart_self_biased.ID;
+                    % offset3 = sizing_chart_self_biased.offset;
+                else
+                    IQ3 = Inf;
+                    % offset3 = Inf;
+                end
+
+                % pick possible iteration with best FoM
+                % FoMs = [IQ1*offset1, IQ2*offset2, IQ3*offset3];
+                FoMs = [IQ1, IQ2, IQ3];
+                [~, min_index] = min(FoMs);
+                switch min_index
+                    case 1
+                        sizing_chart = sizing_chart_2_stage;
+                    case 2
                         sizing_chart = sizing_chart_clamped;
-                    end
+                    case 3
+                        sizing_chart = sizing_chart_self_biased;
                 end
             end
 
@@ -146,7 +169,11 @@ classdef CompClass < SumFBClass
 
             comp.Av = gain;
             comp.Gm1 = sizing_chart.Gm1;
-            comp.Gm2 = sizing_chart.Gm2;
+            if isfield(sizing_chart, "Gm2")
+                comp.Gm2 = sizing_chart.Gm2;
+            else
+                comp.Gm2 = NaN;
+            end
             comp.fs = fs;
             comp.fout = fout;
             comp.Rs = Rs;
@@ -218,9 +245,11 @@ classdef CompClass < SumFBClass
 
             % back-annotate Rs (first-stage output impedance)
             % update gain
-            new_Av = obj.Gm1*obj.Gm2*Rs*obj.Rout;
-            obj.set_Av(new_Av);
-
+            if ~isnan(obj.Gm2)
+                new_Av = obj.Gm1*obj.Gm2*Rs*obj.Rout;
+                obj.set_Av(new_Av);
+            end
+            
             % update BW
             new_fs = 1/obj.Cs/Rs/2/pi;
             obj.set_fs(new_fs);
@@ -343,7 +372,11 @@ classdef CompClass < SumFBClass
                 end
 
                 % calculate new gain
-                new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
+                if isnan(obj.Gm2)
+                    new_Av = obj.Gm1*Rout;
+                else
+                    new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
+                end
                 obj.set_Av(new_Av);
 
                 % modify property
