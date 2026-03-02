@@ -2,7 +2,7 @@
 % Automated monte-carlo simulations
 
 clear; clc;
-cd 'C:\Users\sandr\OneDrive\Documents\MATLAB\analog_automation_project';
+cd 'C:\Users\sandr\Dropbox\brick\Documents\MATLAB\analog_automation_project';
 
 % add function/class library
 addpath(genpath('analog_auto_functions'));
