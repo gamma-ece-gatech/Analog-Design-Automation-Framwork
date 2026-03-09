@@ -1,4 +1,4 @@
-function sum = sumblk_route_voltage(unique_name, opstring, in1, in1_num, weight1, in2, in2_num, weight2, out, out_num, path)
+function sum = sumblk_route_voltage(unique_name, opstring, weight1, weight2, Coptimal, in1, in1_num, in2, in2_num, out, out_num, path)
     % This function is a wrapper for the 'sumblk' function that also routes
     % the associated soft cells in Simulink accordingly using a sum block.
     % Currently handles two inputs maximum. Second input is either added to
@@ -60,7 +60,8 @@ function sum = sumblk_route_voltage(unique_name, opstring, in1, in1_num, weight1
     sum_tf = sumblk(sumblk_expression);
 
     % creates sum block
-    sum = VoltageSumClass(unique_name, sum_tf, opstring, weight1, weight2, path);
+    differential = out.differential;
+    sum = VoltageSumClass(unique_name, sum_tf, opstring, weight1, weight2, Coptimal, differential, path);
 
     % routing the sum block in Simulink  
     input1_port = in1.unique_name  + "/" + num2str(in1_num);

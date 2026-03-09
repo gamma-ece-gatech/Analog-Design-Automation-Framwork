@@ -1,6 +1,6 @@
 classdef CompClass < SumFBClass
     % This is a subclass of SumFBClass for a comparator cell.
-    % Actual Av, etc. are determined by possible hardware topologies 
+    % Actual tp, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 

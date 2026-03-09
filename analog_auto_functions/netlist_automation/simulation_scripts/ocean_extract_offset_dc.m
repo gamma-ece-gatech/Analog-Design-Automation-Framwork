@@ -1,4 +1,4 @@
-function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net, seed, run_num, soft_cell, netlist, path)
+function [ocn, new_netlist, data_out] = ocean_extract_offset_dc(input_cell, out_net, seed, run_num, soft_cell, netlist, path)
     % This function prepares a complete netlist that runs a process
     % variation Monte Carlo simulation in order to extract the
     % input-referred offset of the specified soft cell (or subcircuit)
@@ -8,7 +8,10 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net
 
     % NOTE: Assume the flip point of out_net can be calculated as the
     % average of ymin(out_net) and ymax(out_net) (as opposed to,
-    % say, VCM of the system). 
+    % say, VCM of the system).
+
+    % NOTE: Clocked comparators cannot use this script, as they are not
+    % static. Use ocean_extract_offset_tran instead.
 
     % Inputs:
     %   input_cell: SoftCellClass obj source taken as referred input
@@ -33,7 +36,7 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net
     % create a new netlist for the monte carlo simulation
   
     % create new netlist
-    new_netlist_name = "sim_process_mc";
+    new_netlist_name = "sim_process_mc_dc";
     new_netlist = fullfile(path, new_netlist_name + ".scs");
     fid_new = fopen(new_netlist, 'wt+');
     fid_old  = fopen(netlist, 'r');
@@ -63,7 +66,7 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net
         
         % add header line
         if contains(tline, "// Programmatically created top-level netlist.")
-            fprintf(fid_new, '// Simulate to extract input-referred offset for %s.\n', soft_cell.unique_name);
+            fprintf(fid_new, '// Simulate to extract input-referred offset for %s using DC sim.\n', soft_cell.unique_name);
         end
     end
     fclose(fid_old);
@@ -81,9 +84,9 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net
     % fprintf(fid_new, '\tdc dc param=vramp start=%0.2f stop=%0.2f step=0.0001 maxiters=150 oppoint=rawfile\n', ...
     fprintf(fid_new, '\tdc dc param=vramp start=%0.2f stop=%0.2f step=0.0001 maxiters=150\n', ...
         0.2*soft_cell.VDD, 0.8*soft_cell.VDD); % sweep from 20% to 80% VDD to avoid unnecessary simulation
-    fprintf(fid_new, '\texport cross_val=oceanEval("(ymax(VS(\\"%s\\")) - ymin(VS(\\"%s\\"))) / 2" ) \n', out_net, out_net);
-    fprintf(fid_new, '\texport vid_cross=oceanEval("value(cross(VS(\\"%s\\") cross_val 1 \\"either\\") 0)" )\n', out_net);
-    fprintf(fid_new, '\texport offset=oceanEval("vid_cross - %0.2f" ) \n', soft_cell.VDD/2);
+    fprintf(fid_new, '\texport x_val_out=oceanEval("(ymax(VS(\\"%s\\")) - ymin(VS(\\"%s\\"))) / 2") \n', out_net, out_net);
+    fprintf(fid_new, '\texport vid_x=oceanEval("value(cross(VS(\\"%s\\") x_val_out 1 \\"either\\") 0)")\n', out_net);
+    fprintf(fid_new, '\texport x_val=oceanEval("vid_x - %0.2f") \n', soft_cell.VDD/2);
     fprintf(fid_new, '}\n');
     fprintf(fid_new, '\n');
     fprintf(fid_new, '// print results to rawfile\n');
@@ -112,7 +115,7 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset(input_cell, out_net
     
     % create a new OCEAN script for this new spectre simulation
     fid = fopen(ocn, 'wt+');
-    fprintf(fid, '; OCEAN script for extracting offset of %s\n', soft_cell.unique_name);
+    fprintf(fid, '; OCEAN script for extracting DC offset of %s\n', soft_cell.unique_name);
 
     % print OCEAN script
     fprintf(fid, 'offsets = nil\n');

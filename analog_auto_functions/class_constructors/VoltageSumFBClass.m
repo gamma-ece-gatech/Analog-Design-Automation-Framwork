@@ -25,10 +25,10 @@ classdef VoltageSumFBClass < SumFBClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function voltsum = VoltageSumFBClass(unique_name, sum_tf, operation, weight1, weight2, path)
+        function voltsum = VoltageSumFBClass(unique_name, sum_tf, operation, weight1, weight2, Coptimal, path)
             % size voltage adder
             voltsum@SumFBClass(unique_name, sum_tf, operation, path);
-            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2, voltsum.PDK);
+            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2, Coptimal, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end

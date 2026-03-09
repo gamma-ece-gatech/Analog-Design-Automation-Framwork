@@ -1,4 +1,4 @@
-function offset = post_extract_offset(textfile)
+function offset = post_extract_offset_dc(textfile)
     % Extract offset (1 sigma standard deviation) from simulation data
     % produced via OCEAN script.
 

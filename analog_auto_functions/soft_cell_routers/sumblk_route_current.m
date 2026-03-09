@@ -59,7 +59,8 @@ function sum = sumblk_route_current(unique_name, opstring, Rweight, in1, in1_num
     sum_tf = sumblk(sumblk_expression);
 
     % creates sum block
-    sum = CurrentSumClass(unique_name, sum_tf, opstring, Rweight, path);
+    differential = out.differential;
+    sum = CurrentSumClass(unique_name, sum_tf, opstring, Rweight, differential, path);
     
     % routing the sum block in Simulink  
     input1_port = in1.unique_name  + "/" + num2str(in1_num);

@@ -67,7 +67,7 @@ function tcsh = generate_shellscript(filename, netlist_cell, ocn_cell, netlist_p
         if ~matches(netlist(i), "netlist") 
             fprintf(fid, 'spectre %s\n', netlist(i));
             fprintf(fid, '# check if simulation failed\n');
-            fprintf(fid, 'set fatal_flag = `grep -c "fatal error" %s.log`\n', erase(netlist(i), ".scs"));
+            fprintf(fid, 'set fatal_flag = `grep -c "ERROR" %s.log`\n', erase(netlist(i), ".scs"));
             fprintf(fid, 'if ( `echo "$fatal_flag > 0" | bc -l` ) then\n');
             fprintf(fid, '\techo "Fatal spectre error encountered in run of %s. Exiting shellscript..."\n', netlist(i));
             fprintf(fid, '\texit\n');

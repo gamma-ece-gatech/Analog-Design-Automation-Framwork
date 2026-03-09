@@ -153,6 +153,10 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
             % call netlisting function for CompClass objects
             port_string = netlist_comp_cell(soft_cell, fid); 
 
+        elseif isa(soft_cell, "ClkCompClass")
+            % call netlisting function for ClkCompClass objects
+            port_string = netlist_clkComp_cell(soft_cell, fid);
+
         elseif matches(topology, "output capacitor")
             % add parameters
             chart = num2spectre_chart(soft_cell.chart);

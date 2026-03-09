@@ -26,10 +26,10 @@ classdef VoltageSumClass < SumClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function voltsum = VoltageSumClass(unique_name, sum_tf, operation, weight1, weight2, differential, path)
+        function voltsum = VoltageSumClass(unique_name, sum_tf, operation, weight1, weight2, Coptimal, differential, path)
             % size voltage adder
             voltsum@SumClass(unique_name, sum_tf, operation, path);
-            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, voltsum.PDK);
+            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Coptimal, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end

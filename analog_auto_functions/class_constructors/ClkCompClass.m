@@ -1,6 +1,6 @@
-classdef CompClass < SumFBClass
-    % This is a subclass of SumFBClass for a comparator cell.
-    % Actual Av, etc. are determined by possible hardware topologies 
+classdef ClkCompClass < SumFBClass
+    % This is a subclass of SumFBClass for a clocked comparator cell.
+    % Actual tp, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
@@ -8,30 +8,20 @@ classdef CompClass < SumFBClass
     % represents the positive side.
 
     % Properties:
-    %   fs [num]: first-stage output pole / non-dominant pole (Hz)
-    %   fout [num]: output pole / dominant pole (Hz)
-    %   Rs [num]: node resistance at first-stage output (Ohms)
-    %   Cs [num]: node capacitance at first-stage output (F)
-    %   tp_lin [num]: propagation delay in seconds of linear response
-    %   tp_SR [num]: propagation delay in seconds of slewing response
-    %   vin_num [num]: minimum detectable input voltage (V)
+    %   tp [num]: propagation delay in seconds of slewing response
+    %   Vreset [num]: output value when the comparator is resetting (V)
 
     properties
-        fs {mustBeNumeric} = Inf
-        fout {mustBeNumeric} = Inf
-        tp_lin {mustBeNumeric} = 0
-        tp_SR {mustBeNumeric} = 0
-        vin_min {mustBeNumeric} = 0
+        tp {mustBeNumeric} = 0
     end
 
     properties (Hidden = true)
-        Rs {mustBeNumeric} = Inf
-        Cs {mustBeNumeric} = 0
+        Vreset {mustBeNumeric} = 0
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function comp = CompClass(unique_name, tp_min, Av_min, max_offset, expected_CL, path) 
+        function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, path) 
             % user may choose minimum specifications
 
             % create sumblk expression
@@ -43,55 +33,14 @@ classdef CompClass < SumFBClass
 
             comp@SumFBClass(unique_name, sum_tf, "-", path);
             comp.expression = sumblk_expression;
-
-            % gain cannot be less than 1!
-            % no point in inverting gain --> just flip input terminals
-            if (Av_min <= 1)
-                error("Comparator gain must be positive and greater than 1. No comp cell generated!");
-            end
             
             % SIZE BOTH, PICK THE ONE WITH BEST FoM
-            [possible1, sizing_chart_2_stage] = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, max_offset, expected_CL, comp.PDK); 
-            [possible2, sizing_chart_clamped] = evaluate_comp_clamped(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
-            [possible3, sizing_chart_self_biased] = evaluate_comp_self_biased(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
-            if ~(possible1 || possible2 || possible3)
-                error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
-            else
-                % evaluate quiescent current draw of each topology
-                if possible1
-                    IQ1 = 2*sizing_chart_2_stage.ID1 + 2*sizing_chart_2_stage.ID2;
-                    % offset1 = sizing_chart_2_stage.offset;
-                else
-                    IQ1 = Inf;
-                    % offset1 = Inf;
-                end
-                if possible2
-                    IQ2 = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
-                    % offset2 = sizing_chart_clamped.offset;
-                else
-                    IQ2 = Inf;
-                    % offset2 = Inf;
-                end
-                if possible3
-                    IQ3 = 2*sizing_chart_self_biased.ID;
-                    % offset3 = sizing_chart_self_biased.offset;
-                else
-                    IQ3 = Inf;
-                    % offset3 = Inf;
-                end
-
-                % pick possible iteration with best FoM
-                % FoMs = [IQ1*offset1, IQ2*offset2, IQ3*offset3];
-                FoMs = [IQ1, IQ2, IQ3];
-                [~, min_index] = min(FoMs);
-                switch min_index
-                    case 1
-                        sizing_chart = sizing_chart_2_stage;
-                    case 2
-                        sizing_chart = sizing_chart_clamped;
-                    case 3
-                        sizing_chart = sizing_chart_self_biased;
-                end
+            [possible, sizing_chart] = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
+            if ~possible
+                [possible, sizing_chart] = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
+            end
+            if ~possible
+                error("This combination of specifications is not possible to implement in hardware. No clkComp cell generated!");
             end
 
             % get transfer function parameters
@@ -101,20 +50,13 @@ classdef CompClass < SumFBClass
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            Rs = sizing_chart.Rs;
-            Cs = sizing_chart.Cs;
-            VOCM = comp.VDD/2;
-
-            % calculate poles & zeros
-            s_fs = 1/Rs/Cs;
-            fs = s_fs/2/pi;
-            s_fout = 1/rout/cout;
-            fout = s_fout/2/pi;
+            tp = sizing_chart.tp;
+            Vreset = sizing_chart.Vreset;
 
             % DEFINE TRANSFER FUNCTION
             % NOTE: For CompClass, the tf is just modeled as a delay/phase
-            % shift. Based on fs/fout, set_timing() models the tf model
-            % phase shifts.
+            % shift.
+            comp.tf.IODelay = [tp tp];
         
             % name tf model input and output uniquely
             comp.tf.InputName{1} = char(in1_route);
@@ -124,26 +66,15 @@ classdef CompClass < SumFBClass
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
             
-            add_block('analog_soft_cells/Comparator', block_name);
-            set_param(block_name, 'Av', num2str(gain));
-            set_param(block_name, 'VOH', num2str(VOH - VOCM));
-            set_param(block_name, 'VOL', num2str(VOL - VOCM));
+            add_block('analog_soft_cells/Clocked Comparator', block_name);
+            set_param(block_name, 'tp', num2str(tp));
+            set_param(block_name, 'VDD', num2str(comp.VDD));
+            set_param(block_name, 'Vreset', num2str(Vreset));
+            set_param(block_name, 'VOH', num2str(VOH));
+            set_param(block_name, 'VOL', num2str(VOL));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name,'LinkStatus','none');
-
-            % name propagation delay probe
-            set_param(block_name  + "/tp Probe", 'VariableName', unique_name + "_tp");
-
-            % based on topology, edit tp calculation equation if necessary
-            if matches(sizing_chart.topology, "two-stage 5T OTA-CS")
-                % set MATLAB function expression
-                tp_calc = block_name + "/tp Calculator";
-                config = get_param(tp_calc, "MATLABFunctionConfiguration");
-                
-                % set tpp to have infinite slewing speed/rate
-                config.FunctionScript = strrep(config.FunctionScript, "tpp = max(tp_SR, tp_lin);", "tpp = tp_lin;");
-            end
 
             % set Av's parameters
             comp.chart = sizing_chart;
@@ -162,18 +93,11 @@ classdef CompClass < SumFBClass
             comp.inherent_Cin = [cin, cin];
             comp.inherent_Cout = cout;
 
-            comp.fs = fs;
-            comp.fout = fout;
-            comp.Rs = Rs;
-            comp.Cs = Cs;
-
-            % set headroom limits
+            comp.tp = tp;
+            comp.Vreset = Vreset;
+            comp.VOCM = Vreset; % let default 'VOCM' be Vreset
             comp.VOH = VOH;
             comp.VOL = VOL;
-            comp.set_VOCM(VOCM); % guess
-
-            % set timing parameters
-            comp.set_timing;
         end
 
         %% BACK-ANNOTATION
@@ -199,25 +123,6 @@ classdef CompClass < SumFBClass
                     end
                 end
             end            
-        end
-
-        function backannotate_Rs(obj, Rs)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % back-annotate Rs (first-stage output impedance)
-            % update gain
-            if ~isnan(obj.Gm2)
-                new_Av = obj.Gm1*obj.Gm2*Rs*obj.Rout;
-                obj.set_Av(new_Av);
-            end
-            
-            % update BW
-            new_fs = 1/obj.Cs/Rs/2/pi;
-            obj.set_fs(new_fs);
-
-            % modify properties
-            obj.Rs = Rs;
         end
 
         function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
@@ -254,47 +159,6 @@ classdef CompClass < SumFBClass
             obj.inherent_Cout = new_inherent_Cout;
         end
 
-        function backannotate_Cs(obj, new_Cs)
-            % back-annotate Cs of two-stage Av cell
-
-            % since there are no other source/dest cells connected to this
-            % node, just modify Cs directly
-            obj.modify_Cs(new_Cs);
-        end
-
-        %% COMPUTE PROPAGATION TIME
-        function set_timing(obj)
-            % This function takes the sizing/small-signal parameters and uses it to
-            % approximate the comparator propagation delay.
-        
-            % calculate slewing delay
-            SR = obj.chart.Iout/obj.Cout;
-            new_tp_SR = (obj.VOH - obj.VOL)/2/SR;
-        
-            % calculate linear delay (with worst-case k = 1)
-            m = obj.fout/obj.fs;
-            new_tp_lin = 1/(2*pi*obj.fs)/sqrt(m);
-
-            % calculate minimum input level
-            % has a lower bound of 10 mV
-            new_vin_min = max((obj.VOH - obj.VOL)/obj.Av, 0.01);
-        
-            % set soft cell timing properties
-            obj.vin_min = new_vin_min;
-            obj.tp_SR = new_tp_SR;
-            obj.tp_lin = new_tp_lin;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'vin_min', num2str(new_vin_min));
-            set_param(block_name, 'tp_lin', num2str(new_tp_lin));
-            set_param(block_name, 'tp_SR', num2str(new_tp_SR));
-
-            % update tf model
-            tpp = max([new_tp_SR, new_tp_lin]);
-            obj.tf.IODelay = [tpp tpp];
-        end
-
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
@@ -329,25 +193,9 @@ classdef CompClass < SumFBClass
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
             % Rout = 1/(1/obj.Rout + 1/Rload);
-
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if obj.fout ~= Inf
-                    % calculate new output pole
-                    new_fout = 1/Rout/obj.Cout/2/pi;
-                    obj.set_fout(new_fout);
-                end
-
-                % % calculate new gain
-                % if isnan(obj.Gm2)
-                %     new_Av = obj.Gm1*Rout;
-                % else
-                %     new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
-                % end
-                % obj.set_Av(new_Av);
-
-                % modify property
-                obj.Rout = Rout;
-            end
+        
+            % modify property
+            obj.Rout = Rout;
         end
 
         function modify_Rin(obj, Rin, in_num)
@@ -365,27 +213,8 @@ classdef CompClass < SumFBClass
         function modify_Cout(obj, Cout, ~)
             % Cout = obj.Cout + Cload;
 
-            % modify output pole if it exists
-            if obj.fout ~= Inf
-                % calculate output pole
-                new_fout = 1/obj.Rout/Cout/2/pi;
-                obj.set_fout(new_fout);
-            end
-
             % modify properties
             obj.Cout = Cout;
-        end
-
-        function modify_Cs(obj, Cs)
-            % update BW if it exists
-            if obj.fs ~= Inf
-                % calculate new BW
-                new_fs = 1/Cs/obj.Rs/2/pi;
-                obj.set_fs(new_fs);
-            end
-
-            % modify property
-            obj.Cs = Cs;
         end
 
         %% modify set_VICM & set_VOCM
@@ -396,34 +225,6 @@ classdef CompClass < SumFBClass
             % the two VICMs of the differential inputs must match
             other_num = (-1)*in_num + 3;
             set_VICM@SumClass(obj, VICM, other_num);
-        end
-
-        function set_VOCM(obj, VOCM, ~)
-            % set the input common-mode level
-            obj.VOCM = VOCM;
-
-            % adjust VOH & VOL
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'VOH', num2str(obj.VOH - VOCM));
-            set_param(block_name, 'VOL', num2str(obj.VOL - VOCM));
-        end
-
-        %% SET FUNCTIONS
-        % update both MATLAB & Simulink models at once
-        function set_fs(obj, fs)
-            % modify property
-            obj.fs = fs;
-
-            % update timing
-            obj.set_timing;
-        end
-
-        function set_fout(obj, fout)
-            % modify property
-            obj.fout = fout;
-
-            % update timing
-            obj.set_timing;
         end
     end
 end
