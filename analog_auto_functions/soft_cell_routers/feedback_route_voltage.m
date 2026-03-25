@@ -194,7 +194,6 @@ function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, C
     % calculate loop gain
     % add probe point at feedback loop output point
     H = connect(tf_array{:}, sum.tf.InputName{1}, out_route, out_route);
-    return
 
     % get DC loop gain
     L = getLoopTransfer(H, out_route);

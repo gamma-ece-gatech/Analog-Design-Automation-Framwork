@@ -9,10 +9,12 @@ classdef ClkCompClass < SumFBClass
 
     % Properties:
     %   tp [num]: propagation delay in seconds of slewing response
+    %   Fs [num]: sampling frequency for CLK signal
     %   Vreset [num]: output value when the comparator is resetting (V)
 
     properties
         tp {mustBeNumeric} = 0
+        Fs {mustBeNumeric} = 1
     end
 
     properties (Hidden = true)
@@ -67,7 +69,7 @@ classdef ClkCompClass < SumFBClass
             block_name = path + "/" + unique_name;
             
             add_block('analog_soft_cells/Clocked Comparator', block_name);
-            set_param(block_name, 'tp', num2str(tp));
+            set_param(block_name, 'tp', sprintf("%0.2e", tp));
             set_param(block_name, 'VDD', num2str(comp.VDD));
             set_param(block_name, 'Vreset', num2str(Vreset));
             set_param(block_name, 'VOH', num2str(VOH));
@@ -215,6 +217,32 @@ classdef ClkCompClass < SumFBClass
 
             % modify properties
             obj.Cout = Cout;
+        end
+
+        %% set model parameters
+        function set_Fs(obj, Fs)
+            % set the sampling frequency
+            
+            % modify simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, "Fs", num2str(Fs));
+
+            % modify parameters
+            obj.Fs = Fs;
+        end
+
+        function set_tp(obj, tp)
+            % set the comparator delay
+
+            % modify tf function
+            obj.tf.IODelay = [tp tp];
+        
+            % modify simulink block
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'tp', sprintf("%0.2e", tp));
+
+            % modify parameters
+            obj.tp = tp;
         end
 
         %% modify set_VICM & set_VOCM

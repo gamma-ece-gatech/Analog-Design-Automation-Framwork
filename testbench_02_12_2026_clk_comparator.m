@@ -23,7 +23,7 @@ t_start = 0;
 t_stop = 20/fin;
 t = linspace(t_start, t_stop, Fs); % time interval
 t_step = t(2) - t(1);
-netlist_only = 1;
+netlist_only = 0;
 
 %% comparator specifications
 CL = 0.5e-12;
@@ -106,13 +106,10 @@ catch
 end
 
 %% plotting comparison
-offset = post_extract_offset(fullfile(dump, data0));
-[tpp, tpm] = post_extract_tp(fullfile(dump, data8r), fullfile(dump, data8f), fullfile(dump, data7r), fullfile(dump, data7f));
-tpp_avg = mean(tpp(2:end));
-tpm_avg = mean(tpm);
-
-fprintf("Offset is %0.3fmV.\n", offset*1000);
-fprintf("Area is %0.3f(um)^2.\n", comp.chart.total_area*(1e6)^2);
+post_extract_offset_tran(fullfile(dump, data0))
+%[tpp, tpm] = post_extract_tp(fullfile(dump, data8r), fullfile(dump, data8f), fullfile(dump, data7r), fullfile(dump, data7f));
+%tpp_avg = mean(tpp(2:end));
+%tpm_avg = mean(tpm);
 
 %% close simulink model
 close_system(mymodel, 0);

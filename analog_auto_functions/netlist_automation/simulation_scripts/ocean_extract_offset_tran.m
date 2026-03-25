@@ -34,7 +34,7 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset_tran(input_cell, ou
     t_ramp = num2spectre(t_ramp);
   
     % create new netlist
-    new_netlist_name = "sim_process_mc_tran";
+    new_netlist_name = "sim_process_mc_tr";
     new_netlist = fullfile(path, new_netlist_name + ".scs");
     fid_new = fopen(new_netlist, 'wt+');
     fid_old  = fopen(netlist, 'r');
@@ -121,11 +121,13 @@ function [ocn, new_netlist, data_out] = ocean_extract_offset_tran(input_cell, ou
     fprintf(fid, 'd = nil\n');
     fprintf(fid, 'fid = infile("%s/%s")\n', rawfile, mc_file);
     fprintf(fid, 'while( fscanf(fid "%%f %%f %%f %%f" a b c d)\n');
-    fprintf(fid, '\toffset_rise = cons(c offset_rise)\n');
-    fprintf(fid, '\toffset_fall = cons(d offset_fall)\n');
+    fprintf(fid, "\tprogn(\n");
+    fprintf(fid, '\t\toffset_rise = cons(c offset_rise)\n');
+    fprintf(fid, '\t\toffset_fall = cons(d offset_fall)\n');
+    fprintf(fid, '\t)\n');
     fprintf(fid, ')\n');
     fprintf(fid, 'close(fid)\n');
-    fprintf(fid, 'ocnPrint(?output "%s %s" offset_rise offset_fall)\n', data_out);
+    fprintf(fid, 'ocnPrint(?output "%s" offset_rise offset_fall)\n', data_out);
     fprintf(fid, '\n; exit OCEAN environment\n');
     fprintf(fid, 'exit\n');
 

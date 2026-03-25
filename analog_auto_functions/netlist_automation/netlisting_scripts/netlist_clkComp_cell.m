@@ -36,22 +36,17 @@ function port_string = netlist_clkComp_cell(soft_cell, fid)
         fprintf(fid, '\t// strong-arm latch\n');
         fprintf(fid, '\tM1 (Vp vin1 net1 net1) %s w=Wn12 l=Ln12\n', nch);
         fprintf(fid, '\tM2 (Vq vin2 net1 net1) %s w=Wn12 l=Ln12\n', nch);
-        fprintf(fid, '\tM3 (Vx Vy Vp Vp) %s w=Wn34 l=Ln34\n', nch);
-        fprintf(fid, '\tM4 (Vy Vx Vq Vq) %s w=Wn34 l=Ln34\n', nch);
-        fprintf(fid, '\tM5 (Vx Vy VDD VDD) %s w=Wp56 l=Lp56\n', pch);
-        fprintf(fid, '\tM6 (Vy Vx VDD VDD) %s w=Wp56 l=Lp56\n', pch);
+        fprintf(fid, '\tM3 (vout2 vout1 Vp Vp) %s w=Wn34 l=Ln34\n', nch);
+        fprintf(fid, '\tM4 (vout1 vout2 Vq Vq) %s w=Wn34 l=Ln34\n', nch);
+        fprintf(fid, '\tM5 (vout2 vout1 VDD VDD) %s w=Wp56 l=Lp56\n', pch);
+        fprintf(fid, '\tM6 (vout1 vout2 VDD VDD) %s w=Wp56 l=Lp56\n', pch);
         fprintf(fid, '\tM7 (net1 vCLK VSS VSS) %s w=Wn7 l=Ln7\n', nch);
         fprintf(fid, '\n');
-        fprintf(fid, '\tMS1 (Vx vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
-        fprintf(fid, '\tMS2 (Vy vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
+        fprintf(fid, '\tMS1 (vout2 vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
+        fprintf(fid, '\tMS2 (vout1 vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
         fprintf(fid, '\tMS3 (Vp vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
         fprintf(fid, '\tMS4 (Vq vCLK VDD VDD) %s w=Ws l=Ls\n', pch);
         fprintf(fid, '\n');
-        if CAP_DUMMY
-            fprintf(fid, '\t// dummy capacitive load at vout2\n');
-            fprintf(fid, '\tCdummy (vout2 VSS) capacitor c=%s\n', num2spectre(soft_cell.Cout - soft_cell.inherent_Cout));
-            fprintf(fid, '\n');
-        end
 
     elseif contains(topology, "miyahara two-stage") % N type
         % instantiate subckt
@@ -87,10 +82,11 @@ function port_string = netlist_clkComp_cell(soft_cell, fid)
         fprintf(fid, '\tM14 (vcsp vdip VDD VDD) %s w=Wp1415 l=Lp1415\n', pch);
         fprintf(fid, '\tM15 (vcsm vdim VDD VDD) %s w=Wp1415 l=Lp1415\n', pch);
         fprintf(fid, '\n');
-        if CAP_DUMMY
-            fprintf(fid, '\t// dummy capacitive load at vout2\n');
-            fprintf(fid, '\tCdummy (vout2 VSS) capacitor c=%s\n', num2spectre(soft_cell.Cout - soft_cell.inherent_Cout));
-            fprintf(fid, '\n');
-        end
+    end
+
+    if CAP_DUMMY
+        fprintf(fid, '\t// dummy capacitive load at vout2\n');
+        fprintf(fid, '\tCdummy (vout2 VSS) capacitor c=%s\n', num2spectre(soft_cell.Cout - soft_cell.inherent_Cout));
+        fprintf(fid, '\n');
     end
 end

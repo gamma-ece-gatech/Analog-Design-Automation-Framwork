@@ -52,13 +52,13 @@ classdef VoltageSumFBClass < SumFBClass
 
             % create Simulink block
             block_name = path + "/" + unique_name;
-            add_block('analog_soft_cells/Voltage Adder', block_name);
+            add_block('analog_soft_cells/Adder', block_name);
             set_param(block_name + "/Main Sum", 'Inputs', "|+" + operation);
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-            set_param(block_name, 'Av1', num2str(Av1));
-            set_param(block_name, 'Av2', num2str(abs(Av2)));
+            set_param(block_name, 'gain1', num2str(Av1));
+            set_param(block_name, 'gain2', num2str(abs(Av2)));
 
             % update tf function of sumblk
             voltsum.tf.Numerator{1} = Av1;
@@ -228,7 +228,7 @@ classdef VoltageSumFBClass < SumFBClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            Av_str = "Av" + num2str(in_num);
+            Av_str = "gain" + num2str(in_num);
             set_param(block_name, Av_str, num2str(abs(Av)));
             
             % modify parameters
