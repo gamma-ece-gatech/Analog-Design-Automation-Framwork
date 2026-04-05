@@ -6,6 +6,7 @@ classdef RmClass < SISOCellClass
 
     % Properties:
     %   Rm [num]: transimpedance (Ohms)
+    %   LG [num]: feedback loop gain (plus 1) (V/V)
     %   fs [num]: op-amp bandwidth/internal pole (Hz)
     %   fout [num]: output pole (Hz)
 
@@ -14,6 +15,7 @@ classdef RmClass < SISOCellClass
     end
 
     properties (Hidden = true)
+        LG {mustBeNumeric} = 0
         fs {mustBeNumeric} = Inf
         fout {mustBeNumeric} = Inf
     end
@@ -40,7 +42,8 @@ classdef RmClass < SISOCellClass
 
             % get tf parameters
             rm_gain = sizing_chart.Rm; % already negative
-            fs = 1/2/pi/sizing_chart.Rs/sizing_chart.Cs/(1 + sizing_chart.Av_opamp);
+            LG = sizing_chart.Av_opamp + 1;
+            fs = 1/2/pi/sizing_chart.Rs/sizing_chart.Cs/LG;
             fout = 1/2/pi/sizing_chart.Rout/sizing_chart.Cout;
             rin = sizing_chart.Rin;
             cin = sizing_chart.Cin;
@@ -76,6 +79,7 @@ classdef RmClass < SISOCellClass
             Rm.fout = fout;
             Rm.input_type = "current";
             Rm.output_type = "voltage";
+            Rm.LG = LG;
 
             Rm.Rin = rin;
             Rm.Rout = rout;
@@ -96,21 +100,53 @@ classdef RmClass < SISOCellClass
 
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
+            % parasitic Rp is now part of the FB loop
+            % new_Rout = eval_parallel([obj.Rout*obj.LG, Rp])/obj.LG;
             new_Rout = eval_parallel([obj.Rout, Rp]);
-
+            
             obj.modify_Rout(new_Rout);
 
-            %% MODIFY OTHER CELL'S OUTPUT IMEPDANCE TOO ==> FEEDBACK!!
+            % % modify dst_block's Rin, as it is now part of the -FB loop
+            % dest = obj.dst_blocks{1};
+            % if ~isempty(dest.block)
+            %     dest_num = length(dest.block);
+            %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+            %         dest_cell = dest.block{g};
+            %         dest_Rin = dest_cell.Rin(dest.port(g))/obj.LG;
+            %         try
+            %             dest_cell.modify_Rin(new_Rout, dest.port(i));
+            %         catch
+            %             % calculate new Rin_par from new_Rout
+            %             new_Rin_par = extract_parallel(dest_cell.inherent_Rin(dest.port(i)), new_Rout);
+            %             dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
+            %         end
+            %     end
+            % end
         end
 
         function load_Rin(obj, Rp, ~)
-            % load parasitic Rp to input node
+            % parasitic Rp is now part of the FB loop
+            % new_Rin = eval_parallel([obj.Rin*obj.LG, Rp])/obj.LG;
             new_Rin = eval_parallel([obj.Rin, Rp]);
 
             obj.modify_Rin(new_Rin);
 
-            %% MODIFY OTHER CELL'S OUTPUT IMEPDANCE TOO ==> FEEDBACK!!
+            % % modify src_block's Rin, as it is now part of the -FB loop
+            % src = obj.src_blocks{1};
+            % if ~isempty(src.block)
+            %     src_cell = src.block{1};
+            %     src_Rout = src_cell.Rout(src.port)/obj.LG;
+            %     try
+            %         src_cell.modify_Rout(src_Rout, src.port);
+            %     catch
+            %         % calculate new Rout_par from src_Rout
+            %         new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), src_Rout);
+            %         src_cell.modify_Rout_par(new_Rout_par, src.port);
+            %     end
+            % 
+            %     % modify src_cell's other dst_blocks
+            %     src_cell.reload_Rout(src_Rout);
+            % end
         end
 
         function load_Cin(obj, Cp, ~)
