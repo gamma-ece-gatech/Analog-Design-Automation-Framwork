@@ -52,10 +52,10 @@ classdef CurrentSumFBClass < SumFBClass
 
             % create Simulink block
             block_name = path + "/" + unique_name;
-            add_block('analog_soft_cells/Current Adder', block_name);
+            add_block('analog_soft_cells/Adder', block_name);
             set_param(block_name + "/Main Sum", 'Inputs', "|+" + operation);
-            set_param(block_name, 'Ai1', num2str(Ai1));
-            set_param(block_name, 'Ai2', num2str(abs(Ai2)));
+            set_param(block_name, 'gain1', num2str(Ai1));
+            set_param(block_name, 'gain2', num2str(abs(Ai2)));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
@@ -204,7 +204,7 @@ classdef CurrentSumFBClass < SumFBClass
                     this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
 
                     if (this_VICM ~= VICM)
-                        error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumFBClass cell!\n", ...
+                        warning('SoftCells:general', "WARNING: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumFBClass cell!", ...
                             in_num, other_num, obj.unique_name);
                     end
                 end
@@ -239,7 +239,7 @@ classdef CurrentSumFBClass < SumFBClass
                     expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2));
 
                     if (expected_VOCM ~= VOCM)
-                        error("ERROR: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumFBClass cell!\n", ...
+                        warning('SoftCells:general', "WARNING: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumFBClass cell!", ...
                             obj.unique_name);
                     end
                 end
@@ -294,7 +294,7 @@ classdef CurrentSumFBClass < SumFBClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            Ai_str = "Ai" + num2str(in_num);
+            Ai_str = "gain" + num2str(in_num);
             set_param(block_name, Ai_str, num2str(abs(Ai)));
             
             % modify parameters

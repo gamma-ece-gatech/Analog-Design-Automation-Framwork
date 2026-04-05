@@ -236,7 +236,7 @@ classdef ActiveAvClass < AvClass
                 % modify properties
                 obj.Rs = Rs;
             else
-                fprintf(2, 'WARNING: Av cell %s is not a two-stage cell. No Rs to back-annotate.\n', obj.unique_name);
+                warning('SoftCells:general', 'WARNING: Av cell %s is not a two-stage cell. No Rs to back-annotate.', obj.unique_name);
             end
         end
 

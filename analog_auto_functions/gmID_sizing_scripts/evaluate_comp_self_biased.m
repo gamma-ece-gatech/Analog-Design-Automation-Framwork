@@ -64,8 +64,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
         AVTn = PDK_info.AVTn;
         AVTp = PDK_info.AVTp;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
     
     %% wrap N vs. P as an if-else statement with chart select

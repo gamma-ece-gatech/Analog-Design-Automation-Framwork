@@ -1,4 +1,4 @@
-function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, in, in_num, fb, fb_num, error, error_num, out, out_num, loop_cells, path)
+function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, Coptimal, in, in_num, fb, fb_num, error, error_num, out, out_num, loop_cells, path)
     % This function is a wrapper for the sumblk function that routes the
     % specified loop cells into a feedback loop. This cell supports
     % voltage-signal type for the feedback sumblk.
@@ -60,7 +60,7 @@ function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, i
     sum_tf = sumblk(sumblk_expression);
 
     % creates sum block
-    sum = VoltageSumFBClass(unique_name, sum_tf, opstring, weight1, weight2, path);
+    sum = VoltageSumFBClass(unique_name, sum_tf, opstring, weight1, weight2, Coptimal, path);
     
     % check for unity-gain feedback configuration
     % if matches(fb_route, out_route)
@@ -194,8 +194,8 @@ function sum = feedback_route_voltage(unique_name, opstring, weight1, weight2, i
     % calculate loop gain
     % add probe point at feedback loop output point
     H = connect(tf_array{:}, sum.tf.InputName{1}, out_route, out_route);
-    % get DC loop gain
 
+    % get DC loop gain
     L = getLoopTransfer(H, out_route);
     [Lb, La] = ss2tf(L.A, L.B, L.C, L.D);
     L_tf = tf(Lb, La);

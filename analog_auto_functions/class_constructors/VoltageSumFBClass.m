@@ -25,10 +25,10 @@ classdef VoltageSumFBClass < SumFBClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function voltsum = VoltageSumFBClass(unique_name, sum_tf, operation, weight1, weight2, path)
+        function voltsum = VoltageSumFBClass(unique_name, sum_tf, operation, weight1, weight2, Coptimal, path)
             % size voltage adder
             voltsum@SumFBClass(unique_name, sum_tf, operation, path);
-            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2, voltsum.PDK);
+            [possible, sizing_chart] = evaluate_sumFB_V_C_adder(weight1, weight2, Coptimal, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end
@@ -52,13 +52,13 @@ classdef VoltageSumFBClass < SumFBClass
 
             % create Simulink block
             block_name = path + "/" + unique_name;
-            add_block('analog_soft_cells/Voltage Adder', block_name);
+            add_block('analog_soft_cells/Adder', block_name);
             set_param(block_name + "/Main Sum", 'Inputs', "|+" + operation);
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-            set_param(block_name, 'Av1', num2str(Av1));
-            set_param(block_name, 'Av2', num2str(abs(Av2)));
+            set_param(block_name, 'gain1', num2str(Av1));
+            set_param(block_name, 'gain2', num2str(abs(Av2)));
 
             % update tf function of sumblk
             voltsum.tf.Numerator{1} = Av1;
@@ -228,7 +228,7 @@ classdef VoltageSumFBClass < SumFBClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            Av_str = "Av" + num2str(in_num);
+            Av_str = "gain" + num2str(in_num);
             set_param(block_name, Av_str, num2str(abs(Av)));
             
             % modify parameters

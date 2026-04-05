@@ -90,7 +90,7 @@ classdef NSumClass < SumClass
         function set_armgain_all(obj, gain_array)
             % modify all values in the armgain array
             if length(gain_array) ~= obj.N
-                fprintf("WARNING: Gain array is not compatible sizes with %s's number of inputs. Nothing was changed.\n", obj.unique_name);
+                warning('SoftCells:general', "WARNING: Gain array is not compatible sizes with %s's number of inputs. Nothing was changed.", obj.unique_name);
             else
                 for i = 1:1:obj.N
                     obj.set_armgain(gain_array(i), i);

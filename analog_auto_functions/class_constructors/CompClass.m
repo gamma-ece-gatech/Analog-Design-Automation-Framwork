@@ -1,6 +1,6 @@
 classdef CompClass < SumFBClass
     % This is a subclass of SumFBClass for a comparator cell.
-    % Actual Av, etc. are determined by possible hardware topologies 
+    % Actual tp, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
@@ -8,16 +8,15 @@ classdef CompClass < SumFBClass
     % represents the positive side.
 
     % Properties:
-    %   Av [num]: DC differential voltage gain
     %   fs [num]: first-stage output pole / non-dominant pole (Hz)
     %   fout [num]: output pole / dominant pole (Hz)
-    %   Gm1 [num]: transconductance of OTA stage (S)
-    %   Gm2 [num]: transconductance of buffer stage (S)
     %   Rs [num]: node resistance at first-stage output (Ohms)
     %   Cs [num]: node capacitance at first-stage output (F)
+    %   tp_lin [num]: propagation delay in seconds of linear response
+    %   tp_SR [num]: propagation delay in seconds of slewing response
+    %   vin_num [num]: minimum detectable input voltage (V)
 
     properties
-        Av {mustBeNumeric} = 0
         fs {mustBeNumeric} = Inf
         fout {mustBeNumeric} = Inf
         tp_lin {mustBeNumeric} = 0
@@ -26,8 +25,6 @@ classdef CompClass < SumFBClass
     end
 
     properties (Hidden = true)
-        Gm1 {mustBeNumeric} = 0
-        Gm2 {mustBeNumeric} = 0
         Rs {mustBeNumeric} = Inf
         Cs {mustBeNumeric} = 0
     end
@@ -106,7 +103,6 @@ classdef CompClass < SumFBClass
             cout = sizing_chart.Cout;
             Rs = sizing_chart.Rs;
             Cs = sizing_chart.Cs;
-            gain = sizing_chart.Av;
             VOCM = comp.VDD/2;
 
             % calculate poles & zeros
@@ -116,10 +112,9 @@ classdef CompClass < SumFBClass
             fout = s_fout/2/pi;
 
             % DEFINE TRANSFER FUNCTION
-            comp.tf.Numerator{1} = gain;
-            comp.tf.Denominator{1} = [1/(s_fs*s_fout) (1/s_fs + 1/s_fout) 1];
-            comp.tf.Numerator{2} = -gain;
-            comp.tf.Denominator{2} = [1/(s_fs*s_fout) (1/s_fs + 1/s_fout) 1];
+            % NOTE: For CompClass, the tf is just modeled as a delay/phase
+            % shift. Based on fs/fout, set_timing() models the tf model
+            % phase shifts.
         
             % name tf model input and output uniquely
             comp.tf.InputName{1} = char(in1_route);
@@ -167,13 +162,6 @@ classdef CompClass < SumFBClass
             comp.inherent_Cin = [cin, cin];
             comp.inherent_Cout = cout;
 
-            comp.Av = gain;
-            comp.Gm1 = sizing_chart.Gm1;
-            if isfield(sizing_chart, "Gm2")
-                comp.Gm2 = sizing_chart.Gm2;
-            else
-                comp.Gm2 = NaN;
-            end
             comp.fs = fs;
             comp.fout = fout;
             comp.Rs = Rs;
@@ -189,32 +177,6 @@ classdef CompClass < SumFBClass
         end
 
         %% BACK-ANNOTATION
-        function backannotate_Gm1(obj, Gm1)
-            if (Gm1 < 0)
-                error('ERROR: Gm1 is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
-            end
-
-            % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
-            new_Av = obj.Av*Gm1/obj.Gm1;
-            obj.set_Av(new_Av);
-
-            % update properties
-            obj.Gm1 = Gm1;
-        end
-
-        function backannotate_Gm2(obj, Gm2)
-            if (Gm2 < 0)
-                error('ERROR: Gm2 is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
-            end
-
-            % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
-            new_Av = obj.Av*Gm2/obj.Gm2;
-            obj.set_Av(new_Av);
-
-            % update properties
-            obj.Gm2 = Gm2;
-        end
-
         function backannotate_Rout(obj, Rout)
             % modify Rout after all routing & initial simulation is
             % completed in order to improve model
@@ -327,6 +289,10 @@ classdef CompClass < SumFBClass
             set_param(block_name, 'vin_min', num2str(new_vin_min));
             set_param(block_name, 'tp_lin', num2str(new_tp_lin));
             set_param(block_name, 'tp_SR', num2str(new_tp_SR));
+
+            % update tf model
+            tpp = max([new_tp_SR, new_tp_lin]);
+            obj.tf.IODelay = [tpp tpp];
         end
 
         %% LOAD NODE IMPEDANCES
@@ -371,13 +337,13 @@ classdef CompClass < SumFBClass
                     obj.set_fout(new_fout);
                 end
 
-                % calculate new gain
-                if isnan(obj.Gm2)
-                    new_Av = obj.Gm1*Rout;
-                else
-                    new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
-                end
-                obj.set_Av(new_Av);
+                % % calculate new gain
+                % if isnan(obj.Gm2)
+                %     new_Av = obj.Gm1*Rout;
+                % else
+                %     new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
+                % end
+                % obj.set_Av(new_Av);
 
                 % modify property
                 obj.Rout = Rout;
@@ -444,41 +410,7 @@ classdef CompClass < SumFBClass
 
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
-
-        function set_Av(obj, Av)
-            % update tf model
-            obj.tf.Numerator{1} = obj.tf.Numerator{1}.*Av./(obj.Av);
-            obj.tf.Numerator{2} = -1*abs(obj.tf.Numerator{2}.*Av./(obj.Av)); % ensure Av2 < 0
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "Av", num2str(abs(Av)));
-            
-            % modify parameters
-            obj.Av = Av;
-
-            % update timing
-            obj.set_timing;
-        end
-
-        function set_adj(obj, adj)
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "adj", num2str(abs(adj)));
-        end
-
         function set_fs(obj, fs)
-            % update tf model
-            s_BW = fs*2*pi;
-            if isinf(obj.fout)
-                obj.tf.Denominator{1} = [1/s_BW 1];
-                obj.tf.Denominator{2} = [1/s_BW 1];
-            else
-                s_out = obj.fout*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-            end
-
             % modify property
             obj.fs = fs;
 
@@ -487,17 +419,6 @@ classdef CompClass < SumFBClass
         end
 
         function set_fout(obj, fout)
-            % update tf model
-            s_out = fout*2*pi;
-            if isinf(obj.fs)
-                obj.tf.Denominator{1} = [1/s_out 1];
-                obj.tf.Denominator{2} = [1/s_out 1];
-            else
-                s_BW = obj.fs*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-            end
-
             % modify property
             obj.fout = fout;
 

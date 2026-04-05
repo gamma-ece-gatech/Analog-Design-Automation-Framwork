@@ -63,17 +63,17 @@ classdef IVSink < SinkClass
         end
 
         function modify_Rin(obj, Rin, ~)
-            % if the signal is current type, and Rin is finite, calculate
-            % output voltage
-
-            if matches(obj.input_type, "current") && isfinite(Rin)
-                % modify transfer function
-                obj.tf.Numerator{1} = Rin;
-
-                % modify simulink
-                gain_name = obj.path + "/" + obj.unique_name + "/R";
-                set_param(gain_name, 'Gain', num2str(Rin));
-            end
+            % % if the signal is current type, and Rin is finite, calculate
+            % % output voltage
+            % 
+            % if matches(obj.input_type, "current") && isfinite(Rin)
+            %     % modify transfer function
+            %     obj.tf.Numerator{1} = Rin;
+            % 
+            %     % modify simulink
+            %     gain_name = obj.path + "/" + obj.unique_name + "/R";
+            %     set_param(gain_name, 'Gain', num2str(Rin));
+            % end
 
             obj.Rin = Rin;
         end

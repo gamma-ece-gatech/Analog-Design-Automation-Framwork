@@ -44,7 +44,7 @@ function [tcsh, spectre, ocn] = optimize_bias_pattern_search(init_VCASN, init_VC
     topology = soft_cell.chart.topology;
     if ~(contains(topology, "telescopic") || contains(topology, "cascode"))
         % no VCASN / VCASP to optimize for
-        fprintf('WARNING: %s has no DC bias points to optimize! No additional scripts generated for %s.\n', topology, soft_cell.unique_name);
+        warning('SoftCells:general', 'WARNING: %s has no DC bias points to optimize! No additional scripts generated for %s.', topology, soft_cell.unique_name);
         return
     end
 

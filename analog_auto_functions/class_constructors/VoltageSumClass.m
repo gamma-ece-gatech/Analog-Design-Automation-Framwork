@@ -26,10 +26,10 @@ classdef VoltageSumClass < SumClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function voltsum = VoltageSumClass(unique_name, sum_tf, operation, weight1, weight2, differential, path)
+        function voltsum = VoltageSumClass(unique_name, sum_tf, operation, weight1, weight2, Coptimal, differential, path)
             % size voltage adder
             voltsum@SumClass(unique_name, sum_tf, operation, path);
-            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, voltsum.PDK);
+            [possible, sizing_chart] = evaluate_sum_V_C_adder(weight1, weight2, Coptimal, voltsum.PDK);
             if ~possible
                 error("This combination of specifications is not possible to implement in hardware. No voltage sum cell generated!\n");
             end
@@ -52,8 +52,8 @@ classdef VoltageSumClass < SumClass
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-            set_param(block_name, 'Av1', num2str(Av1));
-            set_param(block_name, 'Av2', num2str(abs(Av2)));            
+            set_param(block_name, 'gain1', num2str(Av1));
+            set_param(block_name, 'gain2', num2str(abs(Av2)));            
 
             % update tf function of sumblk
             voltsum.tf.Numerator{1} = Av1;
@@ -110,8 +110,8 @@ classdef VoltageSumClass < SumClass
 
                 % add loading pole to Simulink model
                 block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'Av1', num2str(Cz1));
-                set_param(block_name, 'Av2', num2str(abs(Cz2)));
+                set_param(block_name, 'gain1', num2str(Cz1));
+                set_param(block_name, 'gain2', num2str(abs(Cz2)));
                 block_name_Av1 = block_name + "/Av1";
                 block_name_Av2 = block_name + "/Av2";
     
@@ -224,8 +224,8 @@ classdef VoltageSumClass < SumClass
                 block_name_Av2 = block_name + "/Av2";
 
                 % set Av parameters again
-                set_param(block_name, 'Av1', num2str(Av1));
-                set_param(block_name, 'Av2', num2str(abs(Av2)));
+                set_param(block_name, 'gain1', num2str(Av1));
+                set_param(block_name, 'gain2', num2str(abs(Av2)));
 
                 % remove zeros from Av1 block
                 remove_line(block_name_Av1, "Gain 1/1", "Coupling Zero/1");
@@ -346,7 +346,7 @@ classdef VoltageSumClass < SumClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            Av_str = "Av" + num2str(in_num);
+            Av_str = "gain" + num2str(in_num);
             set_param(block_name, Av_str, num2str(abs(Av)));
             
             % modify parameters

@@ -65,7 +65,7 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
                 num2spectre(soft_cell.delay), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
                 num2spectre(soft_cell.rise_fall_time), num2spectre(soft_cell.rise_fall_time));
         else
-            fprintf(fid_toplvl, 'V_%s (%s %s) vsource type=pulse dc=%s mag=1 val0=%s val1=(%s+%s) period=1/(%s) delay=%s width=(%s/%s) rise=%s fall=%s\n', ...
+            fprintf(fid_toplvl, 'V_%s (%s %s) vsource type=pulse dc=%s mag=1 val0=(%s-%s/2) val1=(%s+%s/2) period=1/(%s) delay=%s width=(%s/%s) rise=%s fall=%s\n', ...
                 soft_cell.unique_name, soft_cell.tf.OutputName{1}, VSS, num2spectre(soft_cell.VOCM), num2spectre(soft_cell.VOCM), ...
                 num2spectre(soft_cell.amplitude), num2spectre(soft_cell.VOCM), num2spectre(soft_cell.frequency), ...
                 num2spectre(soft_cell.delay), num2spectre(soft_cell.duty_cycle), num2spectre(soft_cell.frequency),...
@@ -152,6 +152,10 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         elseif isa(soft_cell, "CompClass")
             % call netlisting function for CompClass objects
             port_string = netlist_comp_cell(soft_cell, fid); 
+
+        elseif isa(soft_cell, "ClkCompClass")
+            % call netlisting function for ClkCompClass objects
+            port_string = netlist_clkComp_cell(soft_cell, fid);
 
         elseif matches(topology, "output capacitor")
             % add parameters

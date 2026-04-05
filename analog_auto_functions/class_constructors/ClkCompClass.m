@@ -1,6 +1,6 @@
 classdef ClkCompClass < SumFBClass
     % This is a subclass of SumFBClass for a clocked comparator cell.
-    % Actual Av, etc. are determined by possible hardware topologies 
+    % Actual tp, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
@@ -8,16 +8,18 @@ classdef ClkCompClass < SumFBClass
     % represents the positive side.
 
     % Properties:
-    %   Av [num]: DC differential voltage gain
-    %   fout [num]: output pole / dominant pole (Hz)
+    %   tp [num]: propagation delay in seconds of slewing response
+    %   Fs [num]: sampling frequency for CLK signal
+    %   Vreset [num]: output value when the comparator is resetting (V)
 
     properties
-        Av {mustBeNumeric} = 0
-        fout {mustBeNumeric} = Inf
+        tp {mustBeNumeric} = 0
+        Fs {mustBeNumeric} = 1
     end
 
-    % properties (Hidden = true)
-    % end
+    properties (Hidden = true)
+        Vreset {mustBeNumeric} = 0
+    end
 
     methods    
         %% CLASS CONSTRUCTOR
@@ -35,9 +37,12 @@ classdef ClkCompClass < SumFBClass
             comp.expression = sumblk_expression;
             
             % SIZE BOTH, PICK THE ONE WITH BEST FoM
-            [possible, sizing_chart] = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK);
+            [possible, sizing_chart] = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
             if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
+                [possible, sizing_chart] = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
+            end
+            if ~possible
+                error("This combination of specifications is not possible to implement in hardware. No clkComp cell generated!");
             end
 
             % get transfer function parameters
@@ -47,19 +52,13 @@ classdef ClkCompClass < SumFBClass
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            gain = sizing_chart.Av;
-            VOCM = comp.VDD; % in reset state
             tp = sizing_chart.tp;
-
-            % calculate poles & zeros
-            s_fout = 1/rout/cout;
-            fout = s_fout/2/pi;
+            Vreset = sizing_chart.Vreset;
 
             % DEFINE TRANSFER FUNCTION
-            comp.tf.Numerator{1} = gain;
-            comp.tf.Denominator{1} = [1/s_fout 1];
-            comp.tf.Numerator{2} = -gain;
-            comp.tf.Denominator{2} = [1/s_fout 1];
+            % NOTE: For CompClass, the tf is just modeled as a delay/phase
+            % shift.
+            comp.tf.IODelay = [tp tp];
         
             % name tf model input and output uniquely
             comp.tf.InputName{1} = char(in1_route);
@@ -70,10 +69,11 @@ classdef ClkCompClass < SumFBClass
             block_name = path + "/" + unique_name;
             
             add_block('analog_soft_cells/Clocked Comparator', block_name);
-            set_param(block_name, 'tp', num2str(tp));
-            set_param(block_name, 'VDD', num2str(VDD));
-            set_param(block_name, 'VOH', num2str(VOH - VOCM));
-            set_param(block_name, 'VOL', num2str(VOL - VOCM));
+            set_param(block_name, 'tp', sprintf("%0.2e", tp));
+            set_param(block_name, 'VDD', num2str(comp.VDD));
+            set_param(block_name, 'Vreset', num2str(Vreset));
+            set_param(block_name, 'VOH', num2str(VOH));
+            set_param(block_name, 'VOL', num2str(VOL));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name,'LinkStatus','none');
@@ -95,13 +95,11 @@ classdef ClkCompClass < SumFBClass
             comp.inherent_Cin = [cin, cin];
             comp.inherent_Cout = cout;
 
-            comp.Av = gain;
-            comp.fout = fout;
-
-            % set headroom limits
+            comp.tp = tp;
+            comp.Vreset = Vreset;
+            comp.VOCM = NaN; % no well-defined VOCM
             comp.VOH = VOH;
             comp.VOL = VOL;
-            comp.set_VOCM(VOCM); % guess
         end
 
         %% BACK-ANNOTATION
@@ -197,19 +195,9 @@ classdef ClkCompClass < SumFBClass
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
             % Rout = 1/(1/obj.Rout + 1/Rload);
-
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if obj.fout ~= Inf
-                    % calculate new output pole
-                    new_fout = 1/Rout/obj.Cout/2/pi;
-                    obj.set_fout(new_fout);
-                end
-
-                % gain not dependent on Rout
-
-                % modify property
-                obj.Rout = Rout;
-            end
+        
+            % modify property
+            obj.Rout = Rout;
         end
 
         function modify_Rin(obj, Rin, in_num)
@@ -227,15 +215,34 @@ classdef ClkCompClass < SumFBClass
         function modify_Cout(obj, Cout, ~)
             % Cout = obj.Cout + Cload;
 
-            % modify output pole if it exists
-            if obj.fout ~= Inf
-                % calculate output pole
-                new_fout = 1/obj.Rout/Cout/2/pi;
-                obj.set_fout(new_fout);
-            end
-
             % modify properties
             obj.Cout = Cout;
+        end
+
+        %% set model parameters
+        function set_Fs(obj, Fs)
+            % set the sampling frequency
+            
+            % modify simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, "Fs", num2str(Fs));
+
+            % modify parameters
+            obj.Fs = Fs;
+        end
+
+        function set_tp(obj, tp)
+            % set the comparator delay
+
+            % modify tf function
+            obj.tf.IODelay = [tp tp];
+        
+            % modify simulink block
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'tp', sprintf("%0.2e", tp));
+
+            % modify parameters
+            obj.tp = tp;
         end
 
         %% modify set_VICM & set_VOCM
@@ -246,44 +253,6 @@ classdef ClkCompClass < SumFBClass
             % the two VICMs of the differential inputs must match
             other_num = (-1)*in_num + 3;
             set_VICM@SumClass(obj, VICM, other_num);
-        end
-
-        function set_VOCM(obj, VOCM, ~)
-            % set the input common-mode level
-            obj.VOCM = VOCM;
-
-            % adjust VOH & VOL
-            % block_name = obj.path + "/" + obj.unique_name;
-            % set_param(block_name, 'VOH', num2str(obj.VOH - VOCM));
-            % set_param(block_name, 'VOL', num2str(obj.VOL - VOCM));
-        end
-
-        %% SET FUNCTIONS
-        % update both MATLAB & Simulink models at once
-
-        function set_Av(obj, Av)
-            % update tf model
-            obj.tf.Numerator{1} = obj.tf.Numerator{1}.*Av./(obj.Av);
-            obj.tf.Numerator{2} = -1*abs(obj.tf.Numerator{2}.*Av./(obj.Av)); % ensure Av2 < 0
-            
-            % modify parameters
-            obj.Av = Av;
-        end
-
-        function set_fout(obj, fout)
-            % update tf model
-            s_out = fout*2*pi;
-            if isinf(obj.fs)
-                obj.tf.Denominator{1} = [1/s_out 1];
-                obj.tf.Denominator{2} = [1/s_out 1];
-            else
-                s_BW = obj.fs*2*pi;
-                obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-            end
-
-            % modify property
-            obj.fout = fout;
         end
     end
 end

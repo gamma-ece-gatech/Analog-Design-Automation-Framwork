@@ -58,8 +58,7 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
         AVTn = PDK_info.AVTn;
         % AVTp = PDK_info.AVTp;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
 
     %% wrap N vs. P as an if-else statement with chart select
@@ -131,7 +130,7 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
         t3 = CL*VDD/Iout;
         tp = t1 + t2 + t3;
 
-        sizing_chart = struct('topology', "strongarm", 'Av', Av, 'tp', tp, 'Wn12', Wn12, 'Ln12', Ln12, ...
+        sizing_chart = struct('topology', "strong-arm latch", 'Av', Av, 'tp', tp, 'Wn12', Wn12, 'Ln12', Ln12, ...
             'Wn34', Wn34, 'Ln34', Ln34, 'Wp56', Wp56, 'Lp56', Lp56, 'Wn7', Wn7, 'Ln7', Ln7, 'Ws', Ws, 'Ls', Ls, ...
             'Iout', Iout, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS, ...
             'Vreset', VSS, 'offset', max_offset); 

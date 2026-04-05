@@ -59,8 +59,7 @@ function [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(K, C_ide
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
     
     %% wrap N vs. P as an if-else statement with chart select
@@ -109,8 +108,7 @@ function [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(K, C_ide
         [possible_OTA, sizing_chart_OTA] = evaluate_Gm_folded_cascode_OTA(gm_OTA, Av, -1, 0, PDK);
     end
     if ~possible_OTA
-        fprintf(2, 'OTA unable to be generated in integVV cell!\n');
-        return % not possible to generate an OTA that means gain & gm requirements
+        error('OTA unable to be generated in integVV cell!');
     end
 
     % then size the buffer
@@ -223,10 +221,10 @@ function [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(K, C_ide
                 VOL = VSS + (VGS_L - VTH);
 
                 % calculate VOCM (for single-ended operation)
-                VOCM = sizing_chart.VOCM - VGS_Gm;
+                VOCM = sizing_chart_OTA.VOCM - VGS_Gm;
             end
 
-            sizing_chart = struct('topology', sizing_chart.topology + "-based RC integrator", 'R', R, 'C', C, ...
+            sizing_chart = struct('topology', sizing_chart_OTA.topology + "-based RC integrator", 'R', R, 'C', C, ...
                 'Gm', sizing_chart_OTA.Gm, 'gm_buffer', gm, 'buffer_gain', buffer_gain, 'OTA_gain', OTA_gain, 'Av', total_Av, ...
                 'W_gm', sizing_chart_OTA.W_gm, 'L_gm', sizing_chart_OTA.L_gm, 'W_load', sizing_chart_OTA.W_load, 'L_load', ...
                 sizing_chart_OTA.L_load, 'buffer_W_gm', W_gm, 'buffer_L_gm', L_gm, 'buffer_W_load', W_load, ...

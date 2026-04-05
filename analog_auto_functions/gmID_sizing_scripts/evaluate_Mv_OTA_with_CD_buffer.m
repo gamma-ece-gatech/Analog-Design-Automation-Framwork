@@ -39,14 +39,11 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
     %           defined, or VOL - VICM if VOL depends on VICM
 
     %% GM/ID METHODOLOGY
-    possible = 0;
-
     % size the buffer
     [possible_buffer, sizing_chart_buffer] = evaluate_Av_CD_buffer(1, fnd, CL, "P", PDK);
 
     if ~possible_buffer
-        fprintf(2, 'Buffer unable to be generated in Mv cell!\n');
-        return
+        error('Buffer unable to be generated in Mv cell!');
     end
 
     % write gm/ID calculations for the OTA stage
@@ -62,7 +59,7 @@ function [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av, GBW, fnd,
         [possible_OTA, sizing_chart_OTA] = evaluate_Gm_folded_cascode_OTA(gm_OTA, Av, -1, 0, PDK);
     end
     if ~possible_OTA
-        fprintf(2, 'OTA unable to be generated in Mv cell!\n');
+        error('OTA unable to be generated in Mv cell!');
     end
 
     % evaluate sizing possibility 
