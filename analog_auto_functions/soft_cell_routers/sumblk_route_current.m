@@ -70,24 +70,24 @@ function sum = sumblk_route_current(unique_name, opstring, Rweight, in1, in1_num
     add_line(path, input2_port, unique_name + "/2");
     add_line(path, unique_name + "/1", output_port);
 
-    % % load cells with the resistances
-    % % load sum's cells with adjacent impedances
-    % out_Rin = out.get_Rin(out_num); in1_Rout = in1.get_Rout(in1_num); in2_Rout = in2.get_Rout(in2_num);
-    % sum.load_Rout(out_Rin);
-    % sum.load_Rin(in1_Rout, 1);
-    % sum.load_Rin(in2_Rout, 2);
-    % 
-    % % load adjacent cells with sum's impedances
-    % % this must be done after sum is loaded because Rin/Rout are
-    % % dependent on each other for the current sumblk
-    % 
-    % % recalculate Rin/Rout without the just-added Rp 
-    % sum_Rout = extract_parallel(out_Rin, sum.get_Rout);
-    % sum_Rin1 = extract_parallel(in1_Rout, sum.get_Rin(1));
-    % sum_Rin2 = extract_parallel(in2_Rout, sum.get_Rin(2));
-    % in1.load_Rout(sum_Rin1, in1_num);
-    % in2.load_Rout(sum_Rin2, in2_num);
-    % out.load_Rin(sum_Rout, out_num);
+    % load cells with the resistances
+    % load sum's cells with adjacent impedances
+    out_Rin = out.get_Rin(out_num); in1_Rout = in1.get_Rout(in1_num); in2_Rout = in2.get_Rout(in2_num);
+    sum.load_Rout(out_Rin);
+    sum.load_Rin(in1_Rout, 1);
+    sum.load_Rin(in2_Rout, 2);
+
+    % load adjacent cells with sum's impedances
+    % this must be done after sum is loaded because Rin/Rout are
+    % dependent on each other for the current sumblk
+
+    % recalculate Rin/Rout without the just-added Rp 
+    sum_Rout = extract_parallel(out_Rin, sum.get_Rout);
+    sum_Rin1 = extract_parallel(in1_Rout, sum.get_Rin(1));
+    sum_Rin2 = extract_parallel(in2_Rout, sum.get_Rin(2));
+    in1.load_Rout(sum_Rin1, in1_num);
+    in2.load_Rout(sum_Rin2, in2_num);
+    out.load_Rin(sum_Rout, out_num);
 
     % load cells with capacitances
     in1_Cout = in1.get_Cout(in1_num); 

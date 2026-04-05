@@ -58,8 +58,7 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
         AVTn = PDK_info.AVTn;
         % AVTp = PDK_info.AVTp;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
 
     %% wrap N vs. P as an if-else statement with chart select

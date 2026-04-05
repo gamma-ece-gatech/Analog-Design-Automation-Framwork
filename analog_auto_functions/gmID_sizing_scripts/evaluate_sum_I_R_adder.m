@@ -25,8 +25,7 @@ function [possible, sizing_chart] = evaluate_sum_I_R_adder(Rweight, PDK)
         Rmin = PDK_info.Rmin;
         Rmax = PDK_info.Rmax;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
 
     %% sizing the current adder

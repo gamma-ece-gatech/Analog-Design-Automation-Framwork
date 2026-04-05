@@ -48,8 +48,7 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
     
     %% wrap N vs. P as an if-else statement with chart select

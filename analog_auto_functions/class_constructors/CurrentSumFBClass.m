@@ -204,7 +204,7 @@ classdef CurrentSumFBClass < SumFBClass
                     this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
 
                     if (this_VICM ~= VICM)
-                        error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumFBClass cell!\n", ...
+                        warning('SoftCells:general', "WARNING: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumFBClass cell!", ...
                             in_num, other_num, obj.unique_name);
                     end
                 end
@@ -239,7 +239,7 @@ classdef CurrentSumFBClass < SumFBClass
                     expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2));
 
                     if (expected_VOCM ~= VOCM)
-                        error("ERROR: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumFBClass cell!\n", ...
+                        warning('SoftCells:general', "WARNING: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumFBClass cell!", ...
                             obj.unique_name);
                     end
                 end

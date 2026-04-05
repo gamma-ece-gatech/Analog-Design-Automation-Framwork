@@ -41,20 +41,19 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
     possible = 0;
     if (C1 == Inf) || (C2 == Inf)
         % invalid C1 & C2 values
-        fprintf(2, 'ERROR: Series capacitances cannot be infinite! No sizing possible.\n');
+        error('ERROR: Series capacitances cannot be infinite! No sizing possible.');
     elseif (R2 == 0) || (R1 == 0)
         % invalid R2 value
-        fprintf(2, 'ERROR: R1 & R2 cannot be zero! No sizing possible.\n');
+        error('ERROR: R1 & R2 cannot be zero! No sizing possible.');
     elseif (R1 == Inf) && (C1 == 0)
         % port 1 is an open circuit
-        fprintf(2, 'ERROR: Input port 1 sees an open circuit! No sizing possible.\n');
+        error('ERROR: Input port 1 sees an open circuit! No sizing possible.');
     elseif (R2 == Inf) && (C2 == 0)
         % port 2 is an open circuit
-        fprintf(2, 'ERROR: Input port 2 sees an open circuit! No sizing possible.\n');
+        error('ERROR: Input port 2 sees an open circuit! No sizing possible.');
     elseif (RL == 0) || (CL == Inf)
-        fprintf(2, 'ERROR: Invalid load! Output will be shorted to ground. No sizing possible.\n');
+        error('ERROR: Invalid load! Output will be shorted to ground. No sizing possible.');
     else
-        possible = 1;
         topology = "loaded RC adder";
 
         % calculate input impedance at port 1
@@ -125,11 +124,7 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
         end
     end
 
-    if possible
-        % fill out sizing chart
-        sizing_chart = struct('topology', topology, 'Av1', Av1, 'Av2', Av2, 'BW', BW, 'fz1', fz1, 'fz2', fz2, ...
-            'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, 'VOH', Inf, 'VOL', -Inf);
-    else
-        sizing_chart = struct();
-    end
+    % fill out sizing chart
+    sizing_chart = struct('topology', topology, 'Av1', Av1, 'Av2', Av2, 'BW', BW, 'fz1', fz1, 'fz2', fz2, ...
+        'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, 'VOH', Inf, 'VOL', -Inf);
 end

@@ -9,6 +9,10 @@ classdef PulseSource < IVSource
     %       *Only relevant for netlist simulations
     %   duty_cycle [num]: input pulse duty cycle (from 0 to 1)
 
+    % NOTE: The amplitude is centered differentially around VOCM of the
+    % pulse. For example, if VOCM = 0, the negative duty cycle of the pulse
+    % will be negative-valued.
+
     properties
         frequency {mustBeNumeric}
         delay {mustBeNumeric}
@@ -25,13 +29,13 @@ classdef PulseSource < IVSource
 
             % create sine source block in simulink
             block_name = sys_path + "/" + unique_name;
-            add_block('simulink/Sources/Pulse Generator', block_name);
+            add_block('analog_soft_cells/Pulse Source', block_name);
             set_param(block_name, 'PulseType', 'Time based');
             set_param(block_name, 'TimeSource', 'Use simulation time');
-            set_param(block_name, 'Period', num2str(1/frequency));
-            set_param(block_name, 'Amplitude', num2str(amplitude));
-            set_param(block_name, 'PulseWidth', num2str(duty_cycle*100));
-            set_param(block_name, 'PhaseDelay', num2str(delay));
+            set_param(block_name, 'fin', num2str(frequency));
+            set_param(block_name, 'amplitude', num2str(amplitude));
+            set_param(block_name, 'duty_cycle', num2str(duty_cycle));
+            set_param(block_name, 'delay', num2str(delay));
 
             % modify properties
             obj.frequency = frequency;

@@ -32,8 +32,7 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)
         Cmin = PDK_info.Cmin;
         Cmax = PDK_info.Cmax;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
 
     %% specify design limits

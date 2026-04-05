@@ -28,7 +28,7 @@ classdef GmClass < SISOCellClass
 
             % note: Gm & Av must be of the same polarity if both are defined!
             if Gm_min*Av_min < 0
-                error("Expected Gm and Av must be of the same sign so gain polarity is consistent. No Gm cell generated!\n");
+                error("Expected Gm and Av must be of the same sign so gain polarity is consistent. No Gm cell generated!");
             end
         
             % try 5T OTA, then telescopic OTA, then folded-cascode OTA
@@ -46,7 +46,7 @@ classdef GmClass < SISOCellClass
             end
 
             % get tf parameters
-            gm = Gm_min; % sizing_chart.Gm;
+            gm = sizing_chart.Gm;
             rout = sizing_chart.Rout;
             rin = sizing_chart.Rin;
             cin = sizing_chart.Cin;

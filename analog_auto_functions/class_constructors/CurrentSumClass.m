@@ -283,12 +283,12 @@ classdef CurrentSumClass < SumClass
                     % common-mode levels are consistent with gains
 
                     % calculate expected this_VICM
-                    % this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
-                    % 
-                    % if (this_VICM ~= VICM)
-                    %     error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumClass cell!\n", ...
-                    %         in_num, other_num, obj.unique_name);
-                    % end
+                    this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
+
+                    if (this_VICM ~= VICM)
+                        warning('SoftCells:general', "WARNING: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumClass cell!", ...
+                            in_num, other_num, obj.unique_name);
+                    end
                 end
             elseif ~isnan(other_VICM)
                 % VOCM unset and other_VICM set
@@ -318,12 +318,12 @@ classdef CurrentSumClass < SumClass
                     % common-mode levels are consistent with gains
 
                     % calculate expected VOCM
-                    % expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2));
-                    % 
-                    % if (expected_VOCM ~= VOCM)
-                    %     error("ERROR: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumClass cell!\n", ...
-                    %         obj.unique_name);
-                    % end
+                    expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2));
+
+                    if (expected_VOCM ~= VOCM)
+                        warning('SoftCells:general', "WARNING: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumClass cell!\n", ...
+                            obj.unique_name);
+                    end
                 end
             elseif ~isnan(VICM2)
                 % VICM1 is unset and VICM2 is set

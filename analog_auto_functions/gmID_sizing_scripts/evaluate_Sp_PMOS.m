@@ -47,8 +47,7 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
 
     %% load in design charts

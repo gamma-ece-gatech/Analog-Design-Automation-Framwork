@@ -6,9 +6,6 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
 
     % The goal is to meet the minimum specs while minimizing power.
 
-    % NOTE: If Gm is specified, Cs is ignored. Otherwise, if Gm = 0, 
-    % then Gm is calculated from specified Cs & GBW.
-
     % Inputs:
     %   Av [num]: DC voltage gain
     %   GBW [num]: minimum required gain-bandwidth product
@@ -67,8 +64,7 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
     else
-        fprintf(2, "ERROR: Invalid PDK specified! %s is not supported!\n", PDK);
-        return
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
     
     %% wrap N vs. P as an if-else statement with chart select
@@ -119,7 +115,6 @@ function [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, 
     end
     if ~possible_OTA
         error('OTA unable to be generated in Av cell!');
-        return % not possible to generate an OTA that means gain & gm requirements
     end
 
     % then size the buffer

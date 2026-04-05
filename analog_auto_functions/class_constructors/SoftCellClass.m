@@ -22,6 +22,8 @@ classdef SoftCellClass < handle
     %   VSS [num]: negative supply of the specified PDK
     %   VDD_net [str]: name of VDD net
     %   VSS_net [str]: name of VSS net
+    %   real_sizing [bool]: indicates whether or not we are using realistic
+    %       sizing parameters or not (default is True)
 
     properties
         tf % Control Systems Toolbox tf object
@@ -36,6 +38,7 @@ classdef SoftCellClass < handle
         VSS {mustBeNumeric}
         VDD_net string = "VDD"
         VSS_net string = "VSS"
+        real_sizing logical = true
     end
 
     methods    

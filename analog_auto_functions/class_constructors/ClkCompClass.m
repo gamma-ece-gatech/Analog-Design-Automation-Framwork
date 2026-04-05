@@ -97,7 +97,7 @@ classdef ClkCompClass < SumFBClass
 
             comp.tp = tp;
             comp.Vreset = Vreset;
-            comp.VOCM = Vreset; % let default 'VOCM' be Vreset
+            comp.VOCM = NaN; % no well-defined VOCM
             comp.VOH = VOH;
             comp.VOL = VOL;
         end

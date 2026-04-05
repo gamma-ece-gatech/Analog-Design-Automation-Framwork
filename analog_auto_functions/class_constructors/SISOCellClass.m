@@ -98,7 +98,7 @@ classdef SISOCellClass < SoftCellClass
             % only affects time-domain behavior --> doesn't affect tf obj
 
             % to calculate IOH & IOL, we need Rload at each node & VOCM!
-            fprintf(2, "WARNING: Accurate headroom models can only be accomplished after all cells are routed. Do not call before routing is complete!\n");
+            warning('SoftCells:general', "WARNING: Accurate headroom models can only be accomplished after all cells are routed. Do not call before routing is complete!");
 
             % constant values
             VDD = obj.VDD; VSS = obj.VSS; vSR = 2/12;
@@ -271,7 +271,7 @@ classdef SISOCellClass < SoftCellClass
 
                 Simulink.BlockDiagram.arrangeSystem(gain_path);
             else
-                fprintf(2, "WARNING: No DC gain block found in %s! No gain back-annotation performed.\n", obj.unique_name);
+                warning('SoftCells:general', "WARNING: No DC gain block found in %s! No gain back-annotation performed.", obj.unique_name);
             end
         end
         
