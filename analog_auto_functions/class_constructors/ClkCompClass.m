@@ -23,7 +23,7 @@ classdef ClkCompClass < SumFBClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, path) 
+        function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, differential, path) 
             % user may choose minimum specifications
 
             % create sumblk expression
@@ -100,6 +100,7 @@ classdef ClkCompClass < SumFBClass
             comp.VOCM = NaN; % no well-defined VOCM
             comp.VOH = VOH;
             comp.VOL = VOL;
+            comp.differential = differential;
         end
 
         %% BACK-ANNOTATION

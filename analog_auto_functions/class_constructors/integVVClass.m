@@ -93,7 +93,7 @@ classdef integVVClass < SISOCellClass
             objMask = Simulink.Mask.get(block_name);
             objMask.addParameter('Type', 'edit', 'Name', 'Rm', 'Value', num2str(Av), 'Prompt', 'Voltage Gain (V/V)', 'Container', 'ParameterGroupVar');
             objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Miller Pole (Hz)', 'Container', 'ParameterGroupVar');
-            objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+            objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Op-amp Pole (Hz)', 'Container', 'ParameterGroupVar');
 
             % delete original Integ response
             delete_line(block_name, "in1(t)/1", "Integ/1");
@@ -106,12 +106,12 @@ classdef integVVClass < SISOCellClass
             set_param(block_name + "/Integ", 'LinkStatus','none');
 
             % add pole block to Simulink model
-            add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-            set_param(block_name + "/Output Pole", 'p', 'fnd');
+            add_block('analog_soft_cells/Pole', block_name + "/Op-amp Pole");
+            set_param(block_name + "/Op-amp Pole", 'p', 'fnd');
             
             % route pole block
-            add_line(block_name, "Integ/1", "Output Pole/1");
-            add_line(block_name, "Output Pole/1", "out1(t)/1");
+            add_line(block_name, "Integ/1", "Op-amp Pole/1");
+            add_line(block_name, "Op-amp Pole/1", "out1(t)/1");
 
             Simulink.BlockDiagram.arrangeSystem(block_name);
            
@@ -325,6 +325,8 @@ classdef integVVClass < SISOCellClass
             % modify property
             obj.Cout = Cout;
         end
+
+        % TO DO: modify_Rs and miller effect? needed for back-annotation
 
         function modify_Cs(obj, Cs)
             % update non-dominant pole

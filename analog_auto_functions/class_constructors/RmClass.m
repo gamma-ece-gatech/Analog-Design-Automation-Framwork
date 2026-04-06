@@ -9,6 +9,8 @@ classdef RmClass < SISOCellClass
     %   LG [num]: feedback loop gain (plus 1) (V/V)
     %   fs [num]: op-amp bandwidth/internal pole (Hz)
     %   fout [num]: output pole (Hz)
+    %   differential [bool]: if true, build this soft cell in a
+    %       differential manner
 
     properties
         Rm {mustBeNumeric} = 0
@@ -18,11 +20,12 @@ classdef RmClass < SISOCellClass
         LG {mustBeNumeric} = 0
         fs {mustBeNumeric} = Inf
         fout {mustBeNumeric} = Inf
+        differential logical = 1
     end
 
     methods     
         %% CLASS CONSTRUCTOR
-        function Rm = RmClass(unique_name, Rm_min, Av_min, BW_min, Cs, expected_CL, path)
+        function Rm = RmClass(unique_name, Rm_min, Av_min, BW_min, Cs, expected_CL, differential, path)
             % Av_min, BW_min, and Cs are used to size the internal op-amp, while
             % Rm_min determines the feedback resistor network
 
@@ -95,6 +98,7 @@ classdef RmClass < SISOCellClass
             % set headroom limits
             Rm.VOH = sizing_chart.VOH;
             Rm.VOL = sizing_chart.VOL;
+            Rm.differential = differential;
         end
 
 

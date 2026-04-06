@@ -38,7 +38,7 @@ function series_route(in, in_num, out, out_num, path)
     in.load_Cout(out_Cin, in_num);
     out.load_Cin(in_Cout, out_num);
 
-    if matches(class(out), 'integIVClass') || contains(class(out), 'integCo')
+    if contains(class(out), 'integIV') || contains(class(out), 'integCo')
         % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
         % integrator cell already models Cout loading
 

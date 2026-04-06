@@ -119,6 +119,7 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch(R1, C1, R2, C2, 
     end
 
     % fill out sizing chart
+    possible = 1;
     sizing_chart = struct('topology', topology, 'Av1', Av1, 'Av2', Av2, 'BW', BW, 'fz1', fz1, 'fz2', fz2, ...
         'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, 'VOH', Inf, 'VOL', -Inf);
 end

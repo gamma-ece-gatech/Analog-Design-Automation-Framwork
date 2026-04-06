@@ -5,10 +5,12 @@ classdef NSumClass < SumClass
     % Currently only supports addition. This block can build itself without
     % sumblk_route type functions.
 
-    % Additionally defines:
-    %   1) gain of each input arm to output
+    % Properties:
+    %   armgain [num array]: array of input arm gains 
+    %   N [int]: number of input arms
+    %   offset [num]: input-referred offset (V)
 
-    properties
+    properties (Hidden = true)
         armgain {mustBeNumeric} = []
         N {mustBeNumeric} = 0
         offset {mustBeNumeric} = 0
@@ -18,8 +20,8 @@ classdef NSumClass < SumClass
         %% CLASS CONSTRUCTOR
         function sum = NSumClass(unique_name, N, path)
             % sumblk requires at least 2 inputs
-            if N < 2
-                error("ERROR: NSumClass requires at least 2 inputs! No soft cell generated.")
+            if N < 1
+                error("ERROR: NSumClass requires at least 1 input! No soft cell generated.")
             end
 
             % create sumblk expression & transfer function
@@ -50,41 +52,29 @@ classdef NSumClass < SumClass
         
             % create Simulink block
             block_name = path + "/" + unique_name;
-            add_block('analog_soft_cells/Voltage Adder', block_name);
-            set_param(block_name, 'Av1', num2str(1));
-            set_param(block_name, 'Av2', num2str(1));
+            add_block('analog_soft_cells/DAC', block_name);
+            set_param(block_name, 'gain1', num2str(1));
+            set_param(block_name, 'offset', num2str(sum.offset));
+            set_param(block_name + "/Main Sum", 'Inputs', opstring);
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
 
-            % add input arms to simulink block if N > 2
-            for i = 3:1:N
-                Avn = sprintf("Av%d", i);
-                block_name = path + "/" + unique_name;
-                set_param(block_name + "/Main Sum", 'Inputs', opstring);
-                add_block('analog_soft_cells/Av3 Arm', block_name + "/" + Avn);
+            % add input arms to simulink block if N > 1
+            for i = 2:1:N
+                Avn = sprintf("gain%d", i);
+                Avn_block = sprintf("Gain %d", i);
+                add_block('Simulink/Math Operations/Gain', block_name + "/" + Avn_block);
+                set_param(block_name + "/" + Avn_block, 'Gain', Avn); % Set initial gain to 1
                 add_block('simulink/Commonly Used Blocks/In1', sprintf("%s/in%d(t)", block_name, i));
-                add_line(block_name, sprintf("in%d(t)/1", i), Avn + "/1");
-                add_line(block_name, Avn + "/1", sprintf("Main Sum/%d", i));
-                set_param(block_name + "/" + Avn + "/Gain 3", 'Gain', Avn)
+                add_line(block_name, sprintf("in%d(t)/1", i), Avn_block + "/1");
+                add_line(block_name, Avn_block + "/1", sprintf("Main Sum/%d", i + 1));
                 Simulink.BlockDiagram.arrangeSystem(block_name);
-                set_param(block_name + "/" + Avn, 'LinkStatus', 'none');
-               
+
                 % add Avn as mask parameter
                 sumMask = Simulink.Mask.get(block_name);
-                sumMask.addParameter('Type', 'edit', 'Name', Avn, 'Value', num2str(1), 'Prompt', sprintf('Gain %d', i), 'Container', 'ParameterGroupVar');
+                sumMask.addParameter('Type', 'edit', 'Name', Avn, 'Value', num2str(1), 'Prompt', Avn_block, 'Container', 'ParameterGroupVar');
             end
-
-            block_name = path + "/" + unique_name;
-            add_block('simulink/Commonly Used Blocks/Constant', block_name + "/offset");
-            add_line(block_name, "offset/1", sprintf("Main Sum/%d", N + 1));
-            set_param(block_name + "/offset", 'Value', 'offset')
-            Simulink.BlockDiagram.arrangeSystem(block_name);
-            set_param(block_name + "/offset", 'LinkStatus', 'none');
-           
-            % add Avn as mask parameter
-            sumMask = Simulink.Mask.get(block_name);
-            sumMask.addParameter('Type', 'edit', 'Name', 'offset', 'Value', num2str(sum.offset), 'Prompt', 'Summer Offset', 'Container', 'ParameterGroupVar');
         end
         
         function set_armgain_all(obj, gain_array)
@@ -107,7 +97,15 @@ classdef NSumClass < SumClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, sprintf('Av%d', index), num2str(gain));
+            set_param(block_name, sprintf('gain%d', index), num2str(gain));
+        end
+
+        function scale_armgain(obj, gain)
+            % scale all armgains by gain
+            % modify all values in the armgain array
+            for i = 1:1:obj.N
+                obj.set_armgain(gain*obj.armgain(i), i);
+            end
         end
 
         function set_offset(obj, offset)

@@ -31,7 +31,7 @@ classdef CompClass < SumFBClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function comp = CompClass(unique_name, tp_min, Av_min, max_offset, expected_CL, path) 
+        function comp = CompClass(unique_name, tp_min, Av_min, max_offset, expected_CL, differential, path) 
             % user may choose minimum specifications
 
             % create sumblk expression
@@ -166,6 +166,7 @@ classdef CompClass < SumFBClass
             comp.fout = fout;
             comp.Rs = Rs;
             comp.Cs = Cs;
+            comp.differential = differential;
 
             % set headroom limits
             comp.VOH = VOH;

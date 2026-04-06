@@ -82,6 +82,7 @@ classdef SpClass < SumFBClass
             % set headroom limits
             Sp.VOH = sizing_chart.VOH;
             Sp.VOL = sizing_chart.VOL;
+            Sp.differential = 0; % not used differentially
         end
 
         %% BACK-ANNOTATION

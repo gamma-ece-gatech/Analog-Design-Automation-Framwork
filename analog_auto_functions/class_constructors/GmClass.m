@@ -4,6 +4,8 @@ classdef GmClass < SISOCellClass
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
+    % NOTE: Always differential
+
     % Properties:
     %   Gm [num]: transconductance (S)
     %   BW [num]: bandwidth/output pole (Hz)
@@ -301,7 +303,7 @@ classdef GmClass < SISOCellClass
                 if obj.BW ~= Inf
                     % calculate new output pole
                     new_BW = 1/obj.Rout/Cout/2/pi;
-                    obj.set_BW( new_BW);
+                    obj.set_BW(new_BW);
                 end
     
                 % modify properties

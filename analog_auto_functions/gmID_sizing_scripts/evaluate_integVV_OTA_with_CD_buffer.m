@@ -24,7 +24,8 @@ function [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(K, C_ide
     %       Av [num]: voltage gain
     %       R [num]: inverting op-amp RC network R value
     %       C [num]: inverting op-amp RC network C value
-    %       gm_buffer [num]: transconductance of transconductor transistor
+    %       Gm [num]: transconductance of the OTA stage
+    %       gm_buffer [num]: transconductance of the buffer
     %       buffer_gain [num]: buffer voltage gain
     %       OTA_gain [num]: OTA voltage gain
     %       Rs [num]: R value of dominant pole

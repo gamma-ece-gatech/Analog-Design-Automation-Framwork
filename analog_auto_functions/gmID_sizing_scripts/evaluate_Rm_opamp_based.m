@@ -16,7 +16,7 @@ function [possible, sizing_chart] = evaluate_Rm_opamp_based(Rm, Av, BW, Cs, CL, 
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart [struct]: sizing chart of the OTA with added/modified fields:
+    %   sizing_chart [struct]: sizing chart of the op-amp with added/modified fields:
     %       topology [str]: voltage gain cell hardware topology
     %       Rm [num]: transimpedance gain
     %       Rf [num]: feedback resistor value

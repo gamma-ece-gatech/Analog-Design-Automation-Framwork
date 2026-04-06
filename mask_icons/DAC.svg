@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="400" height="369" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock;">
+	<defs>
+		<style>
+			.font-size-xl {
+				font-size: 118px; stroke-width: 2.95px;
+			}
+					</style>
+	</defs>
+	<g id="part" title="part_0" ie-ports="left:simulink,top:,right:simulink,bottom:">
+		<line id="line" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="0" x2="0" y2="369"/>
+		<line id="line_1" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="0" x2="253" y2="0"/>
+		<line id="line_2" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="253" y1="0" x2="400" y2="184.5"/>
+		<line id="line_4" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="0" y1="367" x2="253" y2="367"/>
+		<line id="line_5" class="line" style="stroke-width: 10;stroke-linecap:round;" x1="253" y1="367" x2="400" y2="184.5"/>
+		<text id="text" class="text font-size-xl" x="55" y="118.5">
+			<tspan dx="0" dy="107" x="55">DAC</tspan>
+		</text>
+	</g>
+</svg>

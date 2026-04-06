@@ -76,7 +76,6 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
     possible = 0; sizing_chart = struct();
 
     % write gm/ID parameter equations
-    Cc = 1/K;
     gm_min = p_out*2*pi*CL; % BW (non-dom pole) = gm/(2pi*CL)
     Rz = 1/gm_min;
     self_gain_min = sqrt(2*Av);
@@ -163,6 +162,8 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
             rout_gm = gm*ro_gm^2;
             rout_load = gm_load*ro_load^2;
             Rout = 1/(1/rout_gm + 1/rout_load);
+
+            Cc = 1/K/(gm*Rout + 1);
             
             if ~N_type
                 % calculate Cin & Cout

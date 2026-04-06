@@ -35,7 +35,6 @@ classdef SourceClass < SoftCellClass
      
             obj@SoftCellClass(unique_name, source_tf, sys_path); 
             obj.output_type = signal_type;
-            
         end
     end
 end

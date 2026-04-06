@@ -160,6 +160,7 @@ classdef MvClass < SumFBClass
             if isfield(sizing_chart, "VOL")
                 Mv.VOL = sizing_chart.VOL;
             end
+            Mv.differential = 0; % not used differentially
         end
 
         %% BACK-ANNOTATION

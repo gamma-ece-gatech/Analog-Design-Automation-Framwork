@@ -16,7 +16,6 @@ classdef IVSink < SinkClass
     properties (Hidden = true)
         Rin {mustBeNumeric} = Inf
         Cin {mustBeNumeric} = 0
-
         VICM {mustBeNumeric} = NaN
     end
 

@@ -1,0 +1,301 @@
+classdef RdacClass < ThermoSumClass
+    % This is a subclass of ThermoSumClass for a resistor DAC (RDAC) with
+    % thermometer-coded weights. Actual tp, etc. are determined by the
+    % hardware implementation of the system.
+
+    % Properties:
+    %   k1 [num]: DAC equivalent linear gain
+    %   tpp [num]: (rising) propagation delay of the DAC (s)
+    %   tpm [num]: (falling) propagation delay of the DAC (s)
+    %   Fs [num]: sampling frequency for the DAC (Hz)
+    %   Ru [num]: RDAC unit resistance (Ohms)
+    %   R_array [num array]: arm resistances for RDAC (Ohms)
+    %   BW [num]: bandwidth / output pole (Hz)
+
+    properties
+        Ru {mustBeNumeric}
+        BW {mustBeNumeric} = Inf
+        tpp {mustBeNumeric} = 0
+        tpm {mustBeNumeric} = 0
+    end
+
+    properties (Hidden = true)
+        k1 {mustBeNumeric} = 1
+        Fs {mustBeNumeric} = 1
+        R_array {mustBeNumeric}
+    end
+        
+    methods    
+        %% CLASS CONSTRUCTOR
+        function rdac = RdacClass(unique_name, B, Rout_total, differential, path) 
+            % user may choose minimum specifications
+
+            rdac@ThermoSumClass(unique_name, B, path);
+            
+            % size RDAC with methodology
+            [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, rdac.PDK);
+            if ~possible
+                error("This combination of specifications is not possible to implement in hardware. No RDAC cell generated!");
+            end
+
+            % get transfer function parameters
+            Ru = sizing_chart.Ru;
+            rin = sizing_chart.Rin;
+            cin = sizing_chart.Cin;
+            rout = sizing_chart.Rout;
+            cout = sizing_chart.Cout;
+            R_array = createArray(1, rdac.N, FillValue=double(Ru));
+
+            % no need to modify tf, as no non-idealities are present now
+            % simulink model already generated inside of NSumClass
+
+            % set rdac's parameters
+            rdac.chart = sizing_chart;
+        
+            % modify properties
+            rdac.input_type = "voltage";
+            rdac.output_type = "current";
+
+            rdac.Rin = rin;
+            rdac.Cin = cin;
+            rdac.Rout = rout;
+            rdac.Cout = cout;
+
+            rdac.inherent_Rin = rin;
+            rdac.inherent_Cin = cin;
+            rdac.inherent_Rout = rout;
+            rdac.inherent_Cout = cout;
+
+            rdac.Ru = Ru;
+            rdac.R_array = R_array;
+            rdac.differential = differential;
+            % k1 & armgains remain ideal
+        end
+
+        %% CALCULATING DAC PARAMETERS
+        function [k1, armgains] = eval_rdac_gain(obj)
+            % each arm ideally has a gain of 1/N which corresponds to Ru
+            armgains = zeros(1, obj.N);
+            for i = 1:1:obj.N
+                armgains(i) = obj.R_array(i)/obj.Ru/obj.N;
+            end
+
+            % calculate equivalent gain k1
+            % all armgains added up should equal to 1
+            k1 = sum(armgains, "all");
+        end
+
+        %% LOAD NODE IMPEDANCES
+        function load_Rout(obj, Rp, ~)
+            % load parasitic Rp to output node
+            new_Rout = obj.Rout + Rp; 
+
+            obj.modify_Rout(new_Rout);
+        end
+
+        function load_Rin(obj, Rp, ~)
+            % load parasitic Rp to input node
+            new_Rin = eval_parallel([obj.Rin, Rp]);
+
+            obj.modify_Rin(new_Rin);
+        end
+
+        function load_Cin(obj, Cp, ~)
+            % load parasitic Cp to input node
+            new_Cin = obj.Cin + Cp;
+
+            obj.modify_Cin(new_Cin);
+        end
+
+        function load_Cout(obj, Cp, ~)
+            % load parasitic Cp to output node
+            % add output pole if one doesn't exist already
+
+            new_Cout = obj.Cout + Cp;
+
+            if (obj.BW == Inf) && (new_Cout > 0) && ~obj.unload_flag
+                % load output pole if one doesn't exist already
+
+                % calculate new output pole
+                s_BW = 1/obj.Rout/new_Cout; 
+                new_BW = s_BW/2/pi; 
+
+                % modify tf model
+                for i = 1:1:obj.N
+                    obj.tf.Denominator{i} = [1/s_BW 1];
+                end
+
+                % add loading pole to Simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+    
+                % add BW as mask parameter
+                objMask = Simulink.Mask.get(block_name);
+                objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+
+                % add pole to Simulink model
+                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                set_param(block_name + "/Output Pole", 'p', 'BW');
+                
+                % route pole block
+                delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                add_line(block_name, "Main Sum/1", "Output Pole/1");
+                add_line(block_name, "Output Pole/1", "out1(t)/1");
+
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+
+                % modify properties
+                obj.BW = new_BW;
+                obj.Cout = new_Cout;
+            else
+                obj.modify_Cout(new_Cout);
+            end
+        end
+
+        function unload_Cout(obj, ~)
+            % remove output pole if we are following this stage with
+            % integrator cell
+
+            % remove BW if it exists
+            if obj.BW ~= Inf
+                % return tf model to original form
+                for i = 1:1:obj.N
+                    obj.tf.Denominator{i} = 1;
+                end
+
+                % remove loading pole from Simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+    
+                % remove BW from mask parameters
+                objMask = Simulink.Mask.get(block_name);
+                objMask.removeParameter('BW');
+
+                % reroute after removing pole block
+                delete_line(block_name, "Main Sum/1", "Output Pole/1");
+                delete_line(block_name, "Output Pole/1", "out1(t)/1");
+                delete_block(block_name + "/Output Pole");
+                add_line(block_name, "Main Sum/1", "out1(t)/1");
+               
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+
+                % reset property
+                obj.BW = Inf;
+            end
+
+            % set unload_flag = 1
+            obj.unload_flag = 1;
+        end
+            
+        %% MODIFY NODE IMPEDANCES
+        function modify_Rout(obj, Rout, ~)
+            % Rout = 1/(1/obj.Rout + 1/Rload);
+            
+            if (Rout ~= Inf) && (Rout ~= obj.Rout)
+                if (obj.BW ~= Inf)
+                    % if Rdac has a finite bandwidth, then Rout changes BW
+                    new_BW = 1/Rout/obj.Cout/2/pi;
+                    obj.set_BW(new_BW);
+                end
+
+                % modify property
+                obj.Rout = Rout;
+            end
+        end
+
+        function modify_Rin(obj, Rin, ~)
+            % Cin*Rin is modeled in the output pole of the preceeding stage already
+
+            obj.Rin = Rin;
+        end
+
+        function modify_Cin(obj, Cin, ~)
+            % Cin*Rin is modeled in the output pole of the preceeding stage already
+
+            obj.Cin = Cin;
+        end
+
+        function modify_Cout(obj, Cout, ~)
+            % Cout = Cload + obj.Cout;
+
+            if (Cout ~= obj.Cout)
+                if obj.BW ~= Inf
+                    % calculate new output pole
+                    new_BW = 1/obj.Rout/Cout/2/pi;
+                    obj.set_BW(new_BW);
+                end
+    
+                % modify properties
+                obj.Cout = Cout;
+            end
+        end
+
+        %% set model parameters
+        function set_Fs(obj, Fs)
+            % set the sampling frequency
+            
+            % % modify simulink model
+            % block_name = obj.path + "/" + obj.unique_name;
+            % set_param(block_name, "Fs", num2str(Fs));
+
+            % modify parameters
+            obj.Fs = Fs;
+        end
+
+        function set_BW(obj, BW)
+            % modify tf model
+            s_BW = BW*2*pi;
+            for i = 1:1:obj.N
+                obj.tf.Denominator{i} = [(1/s_BW) 1];
+            end
+
+            % modify simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'BW', num2str(BW));
+
+            % modify properties
+            obj.BW = BW;
+        end
+
+        function set_tpp_tpm(obj, tpp, tpm)
+            % set the comparator delay
+            % CURRENTLY DOESN'T SUPPORT SEPARATE TPM/TPP (FIX LATER)
+            
+            % calculate tp
+            tp = (tpp + tpm)/2;
+
+            if tp > 0
+                % modify tf function
+                obj.tf.OutputDelay = tp;
+            
+                % modify simulink block
+                block_name = obj.path + "/" + obj.unique_name;
+    
+                % add BW as mask parameter
+                objMask = Simulink.Mask.get(block_name);
+                objMask.addParameter('Type', 'edit', 'Name', 'tp', 'Value', num2str(tp), 'Prompt', 'DAC Delay (s)', 'Container', 'ParameterGroupVar');
+
+                % add delay block to Simulink model
+                add_block('Simulink/Continuous/Variable Time Delay', block_name + "/Variable Time Delay");
+                set_param(block_name + "/Variable Time Delay", 'VariableDelayType', 'Variable time delay');
+                add_block('Simulink/Sources/Constant', block_name + "/Constant");
+                set_param(block_name + "/Constant", 'Value', 'tp')
+                add_line(block_name, "Constant/1", "Variable Time Delay/2");
+                
+                % route delay block
+                if obj.BW == Inf
+                    prev_block = "Main Sum/1";
+                else
+                    prev_block = "Output Pole/1";
+                end
+                delete_line(block_name, prev_block, "out1(t)/1");
+                add_line(block_name, prev_block, "Variable Time Delay/1");
+                add_line(block_name, "Variable Time Delay/1", "out1(t)/1");
+
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+            end
+
+            % modify parameters
+            obj.tpp = tpp;
+            obj.tpm = tpm;
+        end
+    end
+end

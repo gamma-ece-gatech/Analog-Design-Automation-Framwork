@@ -1,10 +1,12 @@
-classdef integIVClass < SISOCellClass
+classdef integIVoClass < SISOCellClass
     % This is a subclass of SISOCellClass for a integrator cell.
     % Actual K, fnd, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
-    % This topology has current-type input and voltage-type output.
+    % This topology has current-type input and voltage-type output. Unlike
+    % integIVzClass, this IV integrator specifically has low output
+    % impedance.
 
     % Properties:
     %   K [num]: scaling coefficient
@@ -12,7 +14,10 @@ classdef integIVClass < SISOCellClass
     %   BW [num]: OTA output pole / feedback-loop bandwidth (Hz)
     %   fnd [num]: op-amp/buffer output pole / feedback-loop non-dominant
     %       pole (Hz)
-    %   Gm [num]: transconductance (S)
+    %   gm_OTA [num]: transconductance of op-amp's OTA (S)
+    %   Cs_intentional [num]: compensation cap value used to stabilize
+    %       feedback loop (F)
+    %   Rs [num]: node resistance of Cs node (Ohms)
     %   differential [bool]: if true, build this soft cell in a
     %       differential manner
 
@@ -24,34 +29,31 @@ classdef integIVClass < SISOCellClass
     end
 
     properties (Hidden = true)
-        Gm {mustBeNumeric} = 0
+        gm_OTA {mustBeNumeric} = 0
+        Cs_intentional {mustBeNumeric} = 0
+        Rs {mustBeNumeric} = Inf
         differential logical = 0
     end
 
     methods    
         %% CLASS CONSTRUCTOR
-        function integ = integIVClass(unique_name, K, Av_min, fnd_min, expected_CL, differential, path)
+        function integ = integIVoClass(unique_name, K, Av_min, GBW_min, Cs, expected_CL, differential, path)
             % user may choose minimum (magnitude) specifications
+            integ@SISOCellClass(unique_name, tf(1), path);
             
             % NOTE: Av represents the DC voltage gain and is needed to size
-            % the integrator stage. It determines the DC gain of the
-            % integrator's flat region at low frequencies.
-
-            % DC voltage gain is represented as Gm*Rout
-            integ@SISOCellClass(unique_name, tf(1), path);
+            % the integrator stage. Since the integrator is implemented
+            % with feedback, Av determines the gain error.
 
             % note: K & Av must be of the same polarity!
             if K*Av_min < 0
-                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!\n");
+                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!");
             end
 
-            % try  CS stage with miller cap, then cascode stage with miller cap
-            [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
+            % try to implement an op-amp C integrator
+            [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av_min, GBW_min, Cs, expected_CL, integ.PDK);
             if ~possible
-                [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
-            end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!\n");
+                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!");
             end
 
             % get tf parameters
@@ -60,13 +62,22 @@ classdef integIVClass < SISOCellClass
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
 
+            C = sizing_chart.C;
+            Cs = sizing_chart.Cs;
+            Rs = sizing_chart.Rs;
+            Av = sizing_chart.Av;
+
+            % calculate transfer function parameters
+            s_fnd = (1 + Av)/Cs/Rs;
+
             % DEFINE TRANSFER FUNCTION
-            integ_tf = tf(K, [1 0]);
-            % models int_sys = K/s
+            integ_tf = tf(K, [1/s_fnd 1 0]);
         
             % name tf model input and output uniquely
             integ_tf.InputName = unique_name + "_in";
             integ_tf.OutputName = unique_name + "_out";
+
+            
         
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;

@@ -76,7 +76,6 @@ function [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(K, Av,
     possible = 0; sizing_chart = struct();
 
     % write gm/ID parameter equations
-    Cc = 1/K;
     gm_min = p_out*2*pi*CL; % BW (non-dom pole) = gm/(2pi*CL)
     Rz = 1/gm_min;
     self_gain_min = 2*Av;
@@ -162,6 +161,7 @@ function [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(K, Av,
         if possible
             % calculate output impedance
             Rout = 1/(1/ro_gm + 1/ro_load);
+            Cc = 1/K/(gm*Rout + 1);
 
             if ~N_type
                 % calculate Cin & Cout

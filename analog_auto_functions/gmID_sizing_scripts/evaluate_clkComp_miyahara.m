@@ -13,7 +13,7 @@ function [possible, sizing_chart] = evaluate_clkComp_miyahara(tp, max_offset, CL
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart [struct]: sizing chart for OTA
+    %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
     %       tp [num]: anticipated propagation time 

@@ -19,7 +19,7 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
     % Outputs:
     %   possible [bool]: flag that indicates whether input specs are
     %       achievable for this topology
-    %   sizing_chart [struct]: sizing chart for the pass transistor
+    %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Gpo [num]: device transconductance
     %       Rpo [num]: device output impedance
