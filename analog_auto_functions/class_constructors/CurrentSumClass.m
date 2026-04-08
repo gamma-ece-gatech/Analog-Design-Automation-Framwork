@@ -202,6 +202,11 @@ classdef CurrentSumClass < SumClass
                     obj.set_BW(new_BW);
                 end
 
+                % scale Ai by 1/Rout
+                for i = 1:1:length(obj.Ai)
+                    obj.set_Ai(1/new_Rout, i);
+                end
+
                 % modify properties
                 obj.Rout = new_Rout;
                 obj.Rout_par = obj.Rout_par;
@@ -223,6 +228,11 @@ classdef CurrentSumClass < SumClass
                     % calculate new BW
                     new_BW = 1/new_Rout/obj.Cout/2/pi;
                     obj.set_BW(new_BW);
+                end
+
+                % scale Ai by 1/Rout
+                for i = 1:1:length(obj.Ai)
+                    obj.set_Ai(1/new_Rout, i);
                 end
     
                 % calculate new Rin

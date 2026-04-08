@@ -11,6 +11,7 @@ classdef RdacClass < ThermoSumClass
     %   Ru [num]: RDAC unit resistance (Ohms)
     %   R_array [num array]: arm resistances for RDAC (Ohms)
     %   BW [num]: bandwidth / output pole (Hz)
+    %   FSR [num]: full-scale range of DAC output (V)
 
     properties
         Ru {mustBeNumeric}
@@ -20,14 +21,15 @@ classdef RdacClass < ThermoSumClass
     end
 
     properties (Hidden = true)
-        k1 {mustBeNumeric} = 1
+        % k1 {mustBeNumeric} = 1
         Fs {mustBeNumeric} = 1
         R_array {mustBeNumeric}
+        FSR {mustBeNumeric} = 0
     end
         
     methods    
         %% CLASS CONSTRUCTOR
-        function rdac = RdacClass(unique_name, B, Rout_total, differential, path) 
+        function rdac = RdacClass(unique_name, B, FSR, Rout_total, differential, path) 
             % user may choose minimum specifications
 
             rdac@ThermoSumClass(unique_name, B, path);
@@ -40,8 +42,8 @@ classdef RdacClass < ThermoSumClass
 
             % get transfer function parameters
             Ru = sizing_chart.Ru;
-            rin = sizing_chart.Rin;
-            cin = sizing_chart.Cin;
+            rin = createArray(1, rdac.N, FillValue=double(sizing_chart.Rin));
+            cin = createArray(1, rdac.N, FillValue=double(sizing_chart.Cin));
             rout = sizing_chart.Rout;
             cout = sizing_chart.Cout;
             R_array = createArray(1, rdac.N, FillValue=double(Ru));
@@ -53,7 +55,7 @@ classdef RdacClass < ThermoSumClass
             rdac.chart = sizing_chart;
         
             % modify properties
-            rdac.input_type = "voltage";
+            rdac.input_type = "digital";
             rdac.output_type = "current";
 
             rdac.Rin = rin;
@@ -69,7 +71,8 @@ classdef RdacClass < ThermoSumClass
             rdac.Ru = Ru;
             rdac.R_array = R_array;
             rdac.differential = differential;
-            % k1 & armgains remain ideal
+            rdac.FSR = FSR;
+            rdac.scale_armgain(FSR/2); % scale DAC gain by FSR/2
         end
 
         %% CALCULATING DAC PARAMETERS
@@ -77,7 +80,7 @@ classdef RdacClass < ThermoSumClass
             % each arm ideally has a gain of 1/N which corresponds to Ru
             armgains = zeros(1, obj.N);
             for i = 1:1:obj.N
-                armgains(i) = obj.R_array(i)/obj.Ru/obj.N;
+                armgains(i) = obj.FSR/2*obj.R_array(i)/obj.Ru/obj.N;
             end
 
             % calculate equivalent gain k1
@@ -93,18 +96,18 @@ classdef RdacClass < ThermoSumClass
             obj.modify_Rout(new_Rout);
         end
 
-        function load_Rin(obj, Rp, ~)
+        function load_Rin(obj, Rp, in_num)
             % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin, Rp]);
+            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
 
-            obj.modify_Rin(new_Rin);
+            obj.modify_Rin(new_Rin, in_num);
         end
 
-        function load_Cin(obj, Cp, ~)
+        function load_Cin(obj, Cp, in_num)
             % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
+            new_Cin = obj.Cin(in_num) + Cp;
 
-            obj.modify_Cin(new_Cin);
+            obj.modify_Cin(new_Cin, in_num);
         end
 
         function load_Cout(obj, Cp, ~)
@@ -201,16 +204,16 @@ classdef RdacClass < ThermoSumClass
             end
         end
 
-        function modify_Rin(obj, Rin, ~)
+        function modify_Rin(obj, Rin, in_num)
             % Cin*Rin is modeled in the output pole of the preceeding stage already
 
-            obj.Rin = Rin;
+            obj.Rin(in_num) = Rin;
         end
 
-        function modify_Cin(obj, Cin, ~)
+        function modify_Cin(obj, Cin, in_num)
             % Cin*Rin is modeled in the output pole of the preceeding stage already
 
-            obj.Cin = Cin;
+            obj.Cin(in_num) = Cin;
         end
 
         function modify_Cout(obj, Cout, ~)

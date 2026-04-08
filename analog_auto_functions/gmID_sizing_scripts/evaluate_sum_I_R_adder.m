@@ -43,6 +43,6 @@ function [possible, sizing_chart] = evaluate_sum_I_R_adder(R1, R2, PDK)
     Ai1 = 1; Ai2 = 1;
 
     possible = 1;
-    sizing_chart = struct('topology', "resisitive adder", 'Ai1', Ai1, 'Ai2', Ai2, 'R1', R1, 'R2', R2, 'VOH', Inf, 'VOL', -Inf); 
+    sizing_chart = struct('topology', "resistive adder", 'Ai1', Ai1, 'Ai2', Ai2, 'R1', R1, 'R2', R2, 'VOH', Inf, 'VOL', -Inf); 
     
 end

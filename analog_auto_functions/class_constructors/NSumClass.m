@@ -28,6 +28,7 @@ classdef NSumClass < SumClass
             expression = sprintf("%s_out = %s_in1", unique_name, unique_name);
             src_blocks = cell(1, N);
             src_blocks{1, 1} = struct('block', {[]}, 'port', [], 'net', {[]});
+            operation = cell(1, N); operation{1} = "+";
             opstring = "|++";
             for i = 2:1:N
                 % extend expression
@@ -38,6 +39,7 @@ classdef NSumClass < SumClass
 
                 % extend operation string
                 opstring = opstring + "+";
+                operation{i} = "+";
             end
             sum_tf = sumblk(expression);
             sum@SumClass(unique_name, sum_tf, "+", path);
@@ -49,6 +51,7 @@ classdef NSumClass < SumClass
             sum.armgain = ones(1, N);
             sum.src_blocks = src_blocks;
             sum.N = N;
+            sum.operation = operation;
         
             % create Simulink block
             block_name = path + "/" + unique_name;
@@ -64,7 +67,7 @@ classdef NSumClass < SumClass
             for i = 2:1:N
                 Avn = sprintf("gain%d", i);
                 Avn_block = sprintf("Gain %d", i);
-                add_block('Simulink/Math Operations/Gain', block_name + "/" + Avn_block);
+                add_block('simulink/Math Operations/Gain', block_name + "/" + Avn_block);
                 set_param(block_name + "/" + Avn_block, 'Gain', Avn); % Set initial gain to 1
                 add_block('simulink/Commonly Used Blocks/In1', sprintf("%s/in%d(t)", block_name, i));
                 add_line(block_name, sprintf("in%d(t)/1", i), Avn_block + "/1");

@@ -19,7 +19,7 @@ function tf_array = check_VICM_VOCM(cell_array)
         tf_array{i} = curr_cell.tf;
         
         % check to make sure common-mode levels are set
-        if isprop(curr_cell, "VICM")
+        if isprop(curr_cell, "VICM") && ~matches(curr_cell.input_type, "digital")
             VICM_count = length(curr_cell.VICM);
             for v = 1:1:VICM_count
                 % find source cell 
@@ -40,17 +40,20 @@ function tf_array = check_VICM_VOCM(cell_array)
             end
         end
 
-        if isprop(curr_cell, "VOCM")
+        if isprop(curr_cell, "VOCM") && ~matches(curr_cell.output_type, "digital")
             VOCM_count = length(curr_cell.VOCM);
             for w = 1:1:VOCM_count
                 if isnan(curr_cell.VOCM(w))
-                    % try and match curr_cell with 1st adjacent cell found
+                    % try and match curr_cell with any adjacent cell
                     dest = curr_cell.dst_blocks{w};
-                    dest_cell = dest.block{1};
-                    new_VOCM = dest_cell.VICM(dest.port(1));
-
-                    if ~isnan(new_VOCM)
-                        curr_cell.set_VOCM(new_VOCM, w);
+                    for j = 1:1:length(dest.block)
+                        dest_cell = dest.block{j};
+                        new_VOCM = dest_cell.VICM(dest.port(j));
+    
+                        if ~isnan(new_VOCM)
+                            curr_cell.set_VOCM(new_VOCM, w);
+                            break
+                        end
                     end
                 end
     

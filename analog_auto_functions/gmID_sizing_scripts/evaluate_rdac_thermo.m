@@ -55,7 +55,7 @@ function [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, PDK)
     % calculate R array based on Rout_total
     M = 2^(B - 1);
     R_unit = M*Rout_total;
-    if (R_unit > Rmin) && (R_unit < Rmax)
+    if (R_unit < Rmin) || (R_unit > Rmax)
         error("Unit R of %0.3e Ohms for the RDAC is out of range!", R_unit);
     else
         possible = 1;

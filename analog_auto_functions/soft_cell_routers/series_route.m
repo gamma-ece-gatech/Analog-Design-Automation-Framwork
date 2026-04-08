@@ -57,18 +57,20 @@ function series_route(in, in_num, out, out_num, path)
         end
     end
 
-    % match common-mode voltages
-    in_level = in.VOCM(in_num);
-    out_level = out.VICM(out_num);
-    if (in_level ~= out_level) && ~(isnan(in_level) && isnan(out_level))
-        if isnan(in_level)
-            % input VOCM undefined; set it to output VICM
-            in.set_VOCM(out_level, in_num);
-        elseif isnan(out_level)
-            % output VICM undefined; set it to input VOCM
-            out.set_VICM(in_level, out_num);
+    if ~matches(in.output_type, "digital") % skip for digital signals; always NaN
+        % match common-mode voltages
+        in_level = in.VOCM(in_num);
+        out_level = out.VICM(out_num);
+        if (in_level ~= out_level) && ~(isnan(in_level) && isnan(out_level))
+            if isnan(in_level)
+                % input VOCM undefined; set it to output VICM
+                in.set_VOCM(out_level, in_num);
+            elseif isnan(out_level)
+                % output VICM undefined; set it to input VOCM
+                out.set_VICM(in_level, out_num);
+            end
+            % if they are both unset, do nothing
         end
-        % if they are both unset, do nothing
     end
 
     % add out to the dst_blocks of in

@@ -426,6 +426,9 @@ classdef RCnetSumFBClass < SumFBClass
                     if (obj.Av(t) < 0)
                         new_Av = -new_Av;
                     end
+
+                    % scale each Av by 1/Rout
+                    new_Av = new_Av/new_Rout;
     
                     % update model
                     obj.set_Av(new_Av, t);
@@ -449,6 +452,11 @@ classdef RCnetSumFBClass < SumFBClass
                     % calculate new BW
                     new_BW = 1/new_Rout/obj.Cout/2/pi;
                     obj.set_BW(new_BW);
+                end
+
+                % scale Av by 1/Rout
+                for i = 1:1:length(obj.Av)
+                    obj.set_Av(obj.Av(i)*obj.Rout/new_Rout, i);
                 end
     
                 % calculate new Rin
