@@ -14,7 +14,7 @@ classdef ClkCompClass < SumFBClass
 
     properties
         tp {mustBeNumeric} = 0
-        Fs {mustBeNumeric} = 1
+        Fs {mustBeNumeric} = Inf
     end
 
     properties (Hidden = true)
@@ -23,7 +23,7 @@ classdef ClkCompClass < SumFBClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, path) 
+        function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, differential, path) 
             % user may choose minimum specifications
 
             % create sumblk expression
@@ -36,15 +36,13 @@ classdef ClkCompClass < SumFBClass
             comp@SumFBClass(unique_name, sum_tf, "-", path);
             comp.expression = sumblk_expression;
             
-            % SIZE BOTH, PICK THE ONE WITH BEST FoM
-            [possible, sizing_chart] = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
-            if ~possible
-                [possible, sizing_chart] = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
+            % sizing algorithms
+            try
+                sizing_chart = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
+            catch
+                sizing_chart = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
             end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No clkComp cell generated!");
-            end
-
+            
             % get transfer function parameters
             VOH = sizing_chart.VOH;
             VOL = sizing_chart.VOL;
@@ -70,10 +68,7 @@ classdef ClkCompClass < SumFBClass
             
             add_block('analog_soft_cells/Clocked Comparator', block_name);
             set_param(block_name, 'tp', sprintf("%0.2e", tp));
-            set_param(block_name, 'VDD', num2str(comp.VDD));
             set_param(block_name, 'Vreset', num2str(Vreset));
-            set_param(block_name, 'VOH', num2str(VOH));
-            set_param(block_name, 'VOL', num2str(VOL));
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name,'LinkStatus','none');
@@ -83,7 +78,7 @@ classdef ClkCompClass < SumFBClass
         
             % modify properties
             comp.input_type = "voltage";
-            comp.output_type = "voltage";
+            comp.output_type = "digital";
 
             comp.Rin = [rin, rin];
             comp.Rout = rout;
@@ -97,9 +92,9 @@ classdef ClkCompClass < SumFBClass
 
             comp.tp = tp;
             comp.Vreset = Vreset;
-            comp.VOCM = NaN; % no well-defined VOCM
             comp.VOH = VOH;
             comp.VOL = VOL;
+            comp.differential = differential;
         end
 
         %% BACK-ANNOTATION
@@ -246,13 +241,14 @@ classdef ClkCompClass < SumFBClass
         end
 
         %% modify set_VICM & set_VOCM
-        function set_VICM(obj, VICM, in_num)
-            % set the input common-mode level
-            obj.VICM(in_num) = VICM;
-
-            % the two VICMs of the differential inputs must match
-            other_num = (-1)*in_num + 3;
-            set_VICM@SumClass(obj, VICM, other_num);
-        end
+        % % Not always true for clocked comparators! Think of a flash ADC.
+        % function set_VICM(obj, VICM, in_num)
+        %     % set the input common-mode level
+        %     obj.VICM(in_num) = VICM;
+        % 
+        %     % the two VICMs of the differential inputs must match
+        %     other_num = (-1)*in_num + 3;
+        %     set_VICM@SumClass(obj, VICM, other_num);
+        % end
     end
 end

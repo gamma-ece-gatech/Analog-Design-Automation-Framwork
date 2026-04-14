@@ -43,19 +43,15 @@ classdef ActiveAvClass < AvClass
             Av@AvClass(unique_name, path);
 
             % first try a voltage buffer, then try a two-stage amplifier
-            possible = 0;
-            if ~possible
-                [possible, sizing_chart] = evaluate_Av_CD_buffer(abs(Av_min), GBW_min, expected_CL, NP, Av.PDK);
-            end
-            two_stage = ~possible;
-            if ~possible
+            try
+                sizing_chart = evaluate_Av_CD_buffer(abs(Av_min), GBW_min, expected_CL, NP, Av.PDK);
+                two_stage = 0;
+            catch
                 if ~differential
-                    error("For non-differential gain cells, the only option is a buffer or impedance divider. No Av cell generated!");
+                    error("For non-differential gain cells, the only option is a buffer, which failed to size.");
+                else
+                    sizing_chart = evaluate_Av_OTA_with_CD_buffer(abs(Av_min), GBW_min, Cs, expected_CL, NP, Av.PDK); 
                 end
-                [possible, sizing_chart] = evaluate_Av_OTA_with_CD_buffer(abs(Av_min), GBW_min, Cs, expected_CL, NP, Av.PDK);       
-            end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Av cell generated!")
             end
 
             % get transfer function parameters

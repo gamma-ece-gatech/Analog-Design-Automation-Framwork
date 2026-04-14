@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr, PDK)
+function sizing_chart = evaluate_integCo(BW, Rout, Resr, PDK)
     % This function takes the specifications for an output capacitor with
     % some finite ESR. The capacitive load value is calculated based on
     % Rout and BW. 
@@ -10,8 +10,6 @@ function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr, PDK)
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the output capacitor:
     %       topology [str]: topology name
     %       Co [num]: Vout/Vin1
@@ -30,18 +28,16 @@ function [possible, sizing_chart] = evaluate_integCo(BW, Rout, Resr, PDK)
     end
 
     %% sizing the output capacitor
-    possible = 0; sizing_chart = struct();
-
     % calculate Co
     Co = 1/2/pi/BW/Rout;
 
     % check Co value against limits
-    if (Co <= Cmax) && (Co >= Cmin)
-        possible = 1;
+    if (Co > Cmax) || (Co < Cmin)
+        error("Differentiating capacitor Co (%sF) is out of range! Please adjust BW and Rout specifications.", num2spectre(Co));
+    end
 
-        % calculate ESR zero
-        zco = 1/2/pi/Resr/Co;
+    % calculate ESR zero
+    zco = 1/2/pi/Resr/Co;
 
-        sizing_chart = struct('topology', "output capacitor", 'Co', Co, 'Resr', Resr, 'zco', zco, 'VOH', Inf, 'VOL', -Inf);      
-    end    
+    sizing_chart = struct('topology', "output capacitor", 'Co', Co, 'Resr', Resr, 'zco', zco, 'VOH', Inf, 'VOL', -Inf); 
 end

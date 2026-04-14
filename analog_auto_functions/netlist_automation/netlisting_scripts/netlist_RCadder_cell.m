@@ -16,6 +16,7 @@ function port_string = netlist_RCadder_cell(soft_cell, fid)
     % extract information from soft cell of interest
     chart = num2spectre_chart(soft_cell.chart);
     topology = chart.topology;
+    port_string = "";
         
     % instantiate subckt
     if matches(topology, "capacitive adder")

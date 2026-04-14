@@ -19,10 +19,16 @@ classdef IVSource < SourceClass
             obj@SourceClass(unique_name, signal_type, sys_path);
 
             % can add Rs as an input later to define Rout
+            % ideally, set Rout based on signal type
+            if matches(signal_type, "current")
+                Rout = 0;
+            elseif matches(signal_type, "voltage")
+                Rout = Inf;
+            end
 
             % modify properties
             obj.VOCM = VOCM;
-            obj.Rout = Inf;
+            obj.Rout = Rout;
         end
 
         %% SET VOCM

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, CL, PDK)   
+function sizing_chart = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, CL, PDK)   
     % This function takes the specifications for a fully differential
     % folded-cascode OTA and sizes it using the gm/ID methodology.
     % The goal is to meet the minimum specs while minimizing power.
@@ -14,8 +14,6 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for OTA
     %       topology [str]: name of hardware topology used to calculate param.
     %       Gm [num]: overall transconductance that can be sized for
@@ -55,6 +53,7 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -81,7 +80,6 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
     end
     
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
     possibleN = 0; possibleP = 0;
 
     if Av == 0 % sizing for frequency response
@@ -203,54 +201,8 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
             end
 
             if possibleP && possibleN
-                if ~N_type
-                    temp1 = L_nload;
-                    temp2 = W_nload;
-                    temp3 = ro_nload;
-                    temp4 = VGS_nL;
-
-                    L_nload = L_pload;
-                    W_nload = L_pload;
-                    ro_nload = ro_pload;
-                    VGS_nL = VGS_pL;
-
-                    L_pload = temp1;
-                    W_pload = temp2;
-                    ro_pload = temp3;
-                    VGS_pL = temp4;
-                end
-
-                possible = 1;
-                
-                % calculate output impedance
-                rout_nload = gm_load*ro_nload^2;
-                rout_pload = gm_load*ro_pload^2;
-                Rout = 1/(1/rout_nload + 1/rout_pload);
-
-                if N_type
-                    % calculate Cin & Cout
-                    [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                    [~, cgd_nload] = calculate_cgs_cgd(W_nload, L_nload, cgso, tox);
-                    [cgs_pload, cgd_pload] = calculate_cgs_cgd(W_pload, L_pload, cgso, tox);
-                    Cin = cgs_gm + cgd_gm*(1+gm/gm_load);
-                    Cout = cgd_nload + cgd_pload;
-
-                    % calculate VOH & VOL
-                    VOH = VDD - 2*(VGS_pL - VTH);
-                    VOL = VSS + 2*(VGS_nL - VTH);
-
-                    % calculate pm & zmx & VOCM for d2s cells
-                    pm = gm_load/2/pi/(2*cgs_pload + cgd_pload + cgd_nload);
-                    zmx = 2*pm;
-                    VOCM = VDD - VGS_pL;
-                end
-
-                sizing_chart = struct('topology', "folded cascode OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_nload', W_nload, 'L_nload', ...
-                    L_nload, 'W_pload', W_pload, 'L_pload', L_pload, 'ID', ID, 'ID_load', ID_load, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, ...
-                    'Cout', Cout, 'VOH', VOH, 'VOL', VOL, 'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
                 break
             end
-        % end
         end
 
     else % size for DC voltage gain
@@ -370,55 +322,62 @@ function [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(Gm, Av, BW, C
                     break;
                 end
             end
-    
+
             if possibleN && possibleP
-                if ~N_type
-                    temp1 = L_nload;
-                    temp2 = W_nload;
-                    temp3 = ro_nload;
-                    temp4 = VGS_nL;
-
-                    L_nload = L_pload;
-                    W_nload = L_pload;
-                    ro_nload = ro_pload;
-                    VGS_nL = VGS_pL;
-
-                    L_pload = temp1;
-                    W_pload = temp2;
-                    ro_pload = temp3;
-                    VGS_pL = temp4;
-                end
-    
-                possible = 1;
-
-                % calculate output impedance
-                rout_nload = gm_load*ro_nload^2;
-                rout_pload = gm_load*ro_pload^2;
-                Rout = 1/(1/rout_nload + 1/rout_pload);
-
-                if N_type
-                    % calculate Cin & Cout
-                    [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                    [~, cgd_nload] = calculate_cgs_cgd(W_nload, L_nload, cgso, tox);
-                    [cgs_pload, cgd_pload] = calculate_cgs_cgd(W_pload, L_pload, cgso, tox);
-                    Cin = cgs_gm + cgd_gm*(1+gm/gm_load);
-                    Cout = cgd_nload + cgd_pload;
-
-                    % calculate VOH & VOL
-                    VOH = VDD - 2*(VGS_pL - VTH);
-                    VOL = VSS + 2*(VGS_nL - VTH);
-
-                    % calculate pm & zmx & VOCM for d2s cells
-                    pm = gm_load/2/pi/(2*cgs_pload + cgd_pload + cgd_nload);
-                    zmx = 2*pm;
-                    VOCM = VDD - VGS_pL;
-                end
-
-                sizing_chart = struct('topology', "folded cascode OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_nload', W_nload, 'L_nload', ...
-                    L_nload, 'W_pload', W_pload, 'L_pload', L_pload, 'ID', ID, 'ID_load', ID_load, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, ...
-                    'Cout', Cout, 'VOH', VOH, 'VOL', VOL, 'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
                 break
             end
         end
     end
+    
+    if ~(possibleN && possibleP)
+        error("The OTA specifications were not able to be met. Sizing failed.")
+    end
+
+    if any([W_gm, W_nload, W_pload] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    if ~N_type
+        temp1 = L_nload;
+        temp2 = W_nload;
+        temp3 = ro_nload;
+        temp4 = VGS_nL;
+
+        L_nload = L_pload;
+        W_nload = L_pload;
+        ro_nload = ro_pload;
+        VGS_nL = VGS_pL;
+
+        L_pload = temp1;
+        W_pload = temp2;
+        ro_pload = temp3;
+        VGS_pL = temp4;
+    end
+
+    % calculate output impedance
+    rout_nload = gm_load*ro_nload^2;
+    rout_pload = gm_load*ro_pload^2;
+    Rout = 1/(1/rout_nload + 1/rout_pload);
+
+    if N_type
+        % calculate Cin & Cout
+        [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+        [~, cgd_nload] = calculate_cgs_cgd(W_nload, L_nload, cgso, tox);
+        [cgs_pload, cgd_pload] = calculate_cgs_cgd(W_pload, L_pload, cgso, tox);
+        Cin = cgs_gm + cgd_gm*(1+gm/gm_load);
+        Cout = cgd_nload + cgd_pload;
+
+        % calculate VOH & VOL
+        VOH = VDD - 2*(VGS_pL - VTH);
+        VOL = VSS + 2*(VGS_nL - VTH);
+
+        % calculate pm & zmx & VOCM for d2s cells
+        pm = gm_load/2/pi/(2*cgs_pload + cgd_pload + cgd_nload);
+        zmx = 2*pm;
+        VOCM = VDD - VGS_pL;
+    end
+
+    sizing_chart = struct('topology', "folded cascode OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_nload', W_nload, 'L_nload', ...
+        L_nload, 'W_pload', W_pload, 'L_pload', L_pload, 'ID', ID, 'ID_load', ID_load, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, ...
+        'Cout', Cout, 'VOH', VOH, 'VOL', VOL, 'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
 end

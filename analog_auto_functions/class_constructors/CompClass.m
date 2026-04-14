@@ -44,42 +44,41 @@ classdef CompClass < SumFBClass
             comp@SumFBClass(unique_name, sum_tf, "-", path);
             comp.expression = sumblk_expression;
 
-            % gain cannot be less than 1!
             % no point in inverting gain --> just flip input terminals
-            if (Av_min <= 1)
-                error("Comparator gain must be positive and greater than 1. No comp cell generated!");
+            if (Av_min <= 0)
+                error("Comparator gain must be positive. No comp cell generated!");
             end
             
-            % SIZE BOTH, PICK THE ONE WITH BEST FoM
-            [possible1, sizing_chart_2_stage] = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, max_offset, expected_CL, comp.PDK); 
-            [possible2, sizing_chart_clamped] = evaluate_comp_clamped(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
-            [possible3, sizing_chart_self_biased] = evaluate_comp_self_biased(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
-            if ~(possible1 || possible2 || possible3)
-                error("This combination of specifications is not possible to implement in hardware. No comp cell generated!");
+            % SIZE ALL, PICK THE ONE WITH BEST FoM
+            % FoM is currently evaluated by quiescent current draw
+            try
+                sizing_chart_2_stage = evaluate_comp_two_stage_5T_CS(tp_min, Av_min, max_offset, expected_CL, comp.PDK); 
+                IQ1 = 2*sizing_chart_2_stage.ID1 + 2*sizing_chart_2_stage.ID2;
+                % offset1 = sizing_chart_2_stage.offset;
+            catch
+                IQ1 = Inf;
+                % offset1 = Inf;
+            end
+            try
+                sizing_chart_clamped = evaluate_comp_clamped(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
+                IQ2 = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
+                % offset2 = sizing_chart_clamped.offset;
+            catch
+                IQ2 = Inf;
+                % offset2 = Inf;
+            end
+            try
+                sizing_chart_self_biased = evaluate_comp_self_biased(tp_min, Av_min, max_offset, expected_CL, comp.PDK);
+                IQ3 = 2*sizing_chart_self_biased.ID;
+                % offset3 = sizing_chart_self_biased.offset;
+            catch
+                IQ3 = Inf;
+                % offset3 = Inf;
+            end
+            
+            if all(isinf([IQ1, IQ2, IQ3]))
+                error("No architecture managed to size successfully!");
             else
-                % evaluate quiescent current draw of each topology
-                if possible1
-                    IQ1 = 2*sizing_chart_2_stage.ID1 + 2*sizing_chart_2_stage.ID2;
-                    % offset1 = sizing_chart_2_stage.offset;
-                else
-                    IQ1 = Inf;
-                    % offset1 = Inf;
-                end
-                if possible2
-                    IQ2 = (2 + 2*sizing_chart_clamped.B)*sizing_chart_clamped.ID;
-                    % offset2 = sizing_chart_clamped.offset;
-                else
-                    IQ2 = Inf;
-                    % offset2 = Inf;
-                end
-                if possible3
-                    IQ3 = 2*sizing_chart_self_biased.ID;
-                    % offset3 = sizing_chart_self_biased.offset;
-                else
-                    IQ3 = Inf;
-                    % offset3 = Inf;
-                end
-
                 % pick possible iteration with best FoM
                 % FoMs = [IQ1*offset1, IQ2*offset2, IQ3*offset3];
                 FoMs = [IQ1, IQ2, IQ3];
@@ -166,6 +165,7 @@ classdef CompClass < SumFBClass
             comp.fout = fout;
             comp.Rs = Rs;
             comp.Cs = Cs;
+            comp.differential = 0; % can only be single-ended
 
             % set headroom limits
             comp.VOH = VOH;

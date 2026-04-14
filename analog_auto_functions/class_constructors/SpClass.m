@@ -33,10 +33,7 @@ classdef SpClass < SumFBClass
             Sp.expression = sumblk_expression;
 
             % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, Sp.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Sp cell generated!");
-            end
+            sizing_chart = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, Sp.PDK);
 
             % get transfer function parameters
             rin1 = sizing_chart.Rin1;
@@ -82,6 +79,7 @@ classdef SpClass < SumFBClass
             % set headroom limits
             Sp.VOH = sizing_chart.VOH;
             Sp.VOL = sizing_chart.VOL;
+            Sp.differential = 0; % not used differentially
         end
 
         %% BACK-ANNOTATION

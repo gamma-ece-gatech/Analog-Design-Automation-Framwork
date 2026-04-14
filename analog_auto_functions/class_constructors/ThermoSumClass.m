@@ -11,8 +11,9 @@ classdef ThermoSumClass < NSumClass
                 error("ERROR: ThermoSumClass requires at least 1 bit! No soft cell generated.")
             end
             
-            N = 2^B; % calculate number of inputs
+            N = 2^(B - 1); % calculate number of inputs
             sum@NSumClass(unique_name, N, path);
+            sum.scale_armgain(1/N)
         end
     end
 end

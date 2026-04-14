@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)   
+function sizing_chart = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)   
     % This function takes the specifications for a resistive divider. 
     % The resistive (and thus gain) range used is fixed.
 
@@ -13,8 +13,6 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the resistive divider
     %       topology [str]: voltage gain cell hardware topology
     %       Av [num]: voltage gain
@@ -43,12 +41,9 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)
     Av_min = Rmin/(Rmin + Rmax);
     Av_max = Rmax/(Rmin + Rmax);
 
-    % sizing the resistive divider
-    possible = 0; sizing_chart = struct();
-
     % check against design limits
     if (Av > Av_max) || (Av < Av_min)
-        return;
+        error("Av is not within the achievable Av range for Rmin = %sOhms and Rmax = %sOhms. Please adjust gain.", num2spectre(Rmin), num2spectre(Rmax));
     end
     
     % Av = R2/(R1 + R2)
@@ -62,7 +57,7 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)
             R2 = Rmax;
             R2eff = RL*R2/(RL + R2);
             R1 = (1 - Av)*R2eff/Av;
-        elseif R2 < Cmin
+        elseif R2 < Rmin
             R1 = Rmax;
             R2eff = Av*R1/(1 - Av);
             R2 = R2eff*RL/(RL - Reff);
@@ -99,8 +94,6 @@ function [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL, PDK)
     VICM = (R1 + R2)*iQ;
     VOCM = R2*iQ;
 
-    possible = 1;
     sizing_chart = struct('topology', "resistive divider", 'Av', res_gain, 'R1', R1, 'R2', R2, 'iQ', iQ, ...
-        'Rin', Rin, 'Rout', Rout, 'Cin', 0, 'Cout', 0, 'VICM', VICM, 'VOCM', VOCM, 'VOH', Inf, 'VOL', -Inf); 
-    
+        'Rin', Rin, 'Rout', Rout, 'Cin', 0, 'Cout', 0, 'VICM', VICM, 'VOCM', VOCM, 'VOH', Inf, 'VOL', -Inf);     
 end

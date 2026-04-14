@@ -42,16 +42,13 @@ classdef integVVClass < SISOCellClass
             % the integrator stage. Since the integrator is implemented
             % with feedback, Av determines the gain error.
 
-            % polarity determined by K, so Av should be unsigned
-            if Av_min < 0
-                error("ERROR: Polarity of integrator defined by K. Leave Av unsigned!\n");
+            % note: K & Av must be of the same polarity!
+            if K*Av_min < 0
+                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!");
             end
 
             % try to implement an op-amp RC integrator
-            [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(abs(K), C_ideal, Av_min, GBW_min, Cs, expected_CL, integ.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!");
-            end
+            sizing_chart = evaluate_integVV_OTA_with_CD_buffer(abs(K), C_ideal, abs(Av_min), GBW_min, Cs, expected_CL, integ.PDK);
 
             % get tf parameters
             rin = sizing_chart.R;
@@ -93,7 +90,7 @@ classdef integVVClass < SISOCellClass
             objMask = Simulink.Mask.get(block_name);
             objMask.addParameter('Type', 'edit', 'Name', 'Rm', 'Value', num2str(Av), 'Prompt', 'Voltage Gain (V/V)', 'Container', 'ParameterGroupVar');
             objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Miller Pole (Hz)', 'Container', 'ParameterGroupVar');
-            objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+            objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Op-amp Pole (Hz)', 'Container', 'ParameterGroupVar');
 
             % delete original Integ response
             delete_line(block_name, "in1(t)/1", "Integ/1");
@@ -106,12 +103,12 @@ classdef integVVClass < SISOCellClass
             set_param(block_name + "/Integ", 'LinkStatus','none');
 
             % add pole block to Simulink model
-            add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-            set_param(block_name + "/Output Pole", 'p', 'fnd');
+            add_block('analog_soft_cells/Pole', block_name + "/Op-amp Pole");
+            set_param(block_name + "/Op-amp Pole", 'p', 'fnd');
             
             % route pole block
-            add_line(block_name, "Integ/1", "Output Pole/1");
-            add_line(block_name, "Output Pole/1", "out1(t)/1");
+            add_line(block_name, "Integ/1", "Op-amp Pole/1");
+            add_line(block_name, "Op-amp Pole/1", "out1(t)/1");
 
             Simulink.BlockDiagram.arrangeSystem(block_name);
            
@@ -325,6 +322,8 @@ classdef integVVClass < SISOCellClass
             % modify property
             obj.Cout = Cout;
         end
+
+        % TO DO: modify_Rs and miller effect? needed for back-annotation
 
         function modify_Cs(obj, Cs)
             % update non-dominant pole

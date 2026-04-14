@@ -17,6 +17,8 @@ classdef RCnetSumFBClass < SumFBClass
     %       (Hz)
     %   C [num array]: capacitance associated with each input arm (F)
     %   R [num array]: resistance associated with each input arm (Ohms)
+    %   CL [num]: intentional output node capacitance
+    %   RL [num]: intentional output node resistance
     %   Cin_par [num array]: externally loaded shunt capacitance at each
     %       input node (F)
     %   Cout_par [num]: externally loaded shunt capacitance at output node
@@ -25,13 +27,15 @@ classdef RCnetSumFBClass < SumFBClass
     %       input node (Ohms)
     %   Rout_par [num]: externally loaded shunt resistance at output node
     %       (Ohms)
-
+    
     properties
         Av {mustBeNumeric} = [0, 0]
         BW {mustBeNumeric} = Inf
         fz {mustBeNumeric} = [Inf, Inf]
         R {mustBeNumeric} = [Inf, Inf]
         C {mustBeNumeric} = [0, 0]
+        RL {mustBeNumeric} = Inf
+        CL {mustBeNumeric} = 0
     end
 
     properties (Hidden = true)
@@ -43,17 +47,48 @@ classdef RCnetSumFBClass < SumFBClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function arbsum = RCnetSumFBClass(unique_name, sum_tf, operation, sizing_chart, path)
-            % Will be instantiated by a higher-level call to
-            % UnloadedRCnetSumFBClass or LoadedRCnetSumFBClass, which
-            % produces the necessary sizing chart.
+        function arbsum = RCnetSumFBClass(unique_name, op_array, R_array, C_array, RL, CL, differential, path)
+            % check that op_array, R_array, and C_array are of the same length
+            arm_num = length(op_array);
+            if arm_num ~= length(R_array) || arm_num ~= length(C_array)
+                error('Input arrays must all be of the same length.');
+            end
+
+            % REMOVE LATER: only enable 2 inputs for now
+            % remember to replace op_array{1}'s
+            if arm_num > 2
+                error('More than two inputs is currently not supported!')
+            end
+            R1 = R_array(1); R2 = R_array(2); C1 = C_array(1); C2 = C_array(2);
+
+            % create sumblk expression
+            sumblk_expression = unique_name + "_out =";
+            for i = 1:1:arm_num
+                sumblk_expression = sprintf("%s %s %s_in%d", sumblk_expression, op_array{i}, unique_name, i);
+            end
+            sum_tf = sumblk(sumblk_expression);
+
+            % create soft cell object
+            arbsum@SumFBClass(unique_name, sum_tf, op_array{1}, path);
+
+            % size RC network
+            sizing_chart = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, op_array{1}, arbsum.PDK);
+
+            % update properties
+            arbsum.R = R_array;
+            arbsum.C = C_array;
+            arbsum.CL = CL;
+            arbsum.RL = RL;
+
+            % special case where VOCM is shunted to ground
+            if (R1 == Inf) && (R2 == Inf) && (RL ~= Inf)
+                arbsum.VOCM = 0;
+            end
 
             % extract sizing chart parameters
-            Av1 = sizing_chart.Av1;
-            Av2 = sizing_chart.Av2;
+            Av = [sizing_chart.Av1, sizing_chart.Av2];
             BW = sizing_chart.BW;
-            fz1 = sizing_chart.fz1;
-            fz2 = sizing_chart.fz2;
+            fz = [sizing_chart.fz1, sizing_chart.fz2];
 
             rin1 = sizing_chart.Rin1;
             rin2 = sizing_chart.Rin2;
@@ -65,112 +100,72 @@ classdef RCnetSumFBClass < SumFBClass
             % create Simulink block
             block_name = path + "/" + unique_name;
             add_block('analog_soft_cells/Adder', block_name);
-            set_param(block_name + "/Main Sum", 'Inputs', "|+" + operation);
+            set_param(block_name + "/Main Sum", 'Inputs', "|+" + op_array{1});
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-            set_param(block_name, 'gain1', num2str(Av1));
-            set_param(block_name, 'gain2', num2str(abs(Av2)));
+            set_param(block_name, 'gain1', num2str(Av(1)));
+            set_param(block_name, 'gain2', num2str(abs(Av(2))));
 
             % add zero & poles if necessary
             if (BW ~= Inf)
-                % add poles to Simulink model
-                block_name_1 = block_name + "/Av1";
-                block_name_2 = block_name + "/Av2";
-
                 % add BW as mask parameter
                 objMask = Simulink.Mask.get(block_name);
                 objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(BW), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
                 
-                % add blocks to Av1 model
-                add_block('analog_soft_cells/Pole', block_name_1 + "/Output Pole");
-                set_param(block_name_1 + "/Output Pole", 'p', 'BW');
+                % add blocks model
+                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                set_param(block_name + "/Output Pole", 'p', 'BW');
 
-                % route blocks in Av1
-                delete_line(block_name_1, "Gain 1/1", "Vout(t)/1");
-                add_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                add_line(block_name_1, "Output Pole/1", "Vout(t)/1");
+                % route blocks
+                delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                add_line(block_name, "Main Sum/1", "Output Pole/1");
+                add_line(block_name, "Output Pole/1", "out1(t)/1");
 
-                Simulink.BlockDiagram.arrangeSystem(block_name_1);
-
-                % add blocks to Av2 model
-                add_block('analog_soft_cells/Pole', block_name_2 + "/Output Pole");
-                set_param(block_name_2 + "/Output Pole", 'p', 'BW');
-                
-                % route blocks in Av2
-                delete_line(block_name_2, "Gain 2/1", "Vout(t)/1");
-                add_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                add_line(block_name_2, "Output Pole/1", "Vout(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name_2);
+                Simulink.BlockDiagram.arrangeSystem(block_name);
             end
 
-            if (fz1 == 0) % always already has a BW
-                % add DC zero to Simulink model
-
-                % add block to Av1 model
-                add_block('simulink/Continuous/Derivative', block_name_1 + "/Feedforward Zero");
-                
-                % route blocks in Av1
-                delete_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                add_line(block_name_1, "Gain 1/1", "Feedforward Zero/1");
-                add_line(block_name_1, "Feedforward Zero/1", "Output Pole/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name_1);
-
-            elseif (fz1 ~= Inf) % also has BW
-                % add finite zero to Simulink model
-
-                % add fz1 as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'fz1', 'Value', num2str(fz1), 'Prompt', 'Feedforward Zero (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add blocks to Av2 model
-                add_block('analog_soft_cells/Zero', block_name_1 + "/Feedforward Zero");
-                set_param(block_name_1 + "/Feedforward Zero", 'z', 'fz1');
-                
-                % route blocks in Av1
-                delete_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                add_line(block_name_1, "Gain 1/1", "Feedforward Zero/1");
-                add_line(block_name_1, "Feedforward Zero/1", "Output Pole/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name_1);
-            end
-        
-            if (fz2 == 0) % always already has a BW
-                % add DC zero to Simulink model
-
-                % add block to Av2 model
-                add_block('simulink/Continuous/Derivative', block_name_2 + "/Feedback Zero");
-                
-                % route blocks in Av2
-                delete_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                add_line(block_name_2, "Gain 2/1", "Feedback Zero/1");
-                add_line(block_name_2, "Feedback Zero/1", "Output Pole/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name_2);
-
-            elseif (fz2 ~= Inf) % also has BW
-                % add finite zero to Simulink model
-
-                % add fz2 as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'fz2', 'Value', num2str(fz2), 'Prompt', 'Feedback Zero (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add blocks to Av2 model
-                add_block('analog_soft_cells/Zero', block_name_2 + "/Feedback Zero");
-                set_param(block_name_2 + "/Feedback Zero", 'z', 'fz2');
-                
-                % route blocks in Av2
-                delete_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                add_line(block_name_2, "Gain 2/1", "Feedback Zero/1");
-                add_line(block_name_2, "Feedback Zero/1", "Output Pole/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name_2);
+            for i = 1:1:length(fz)
+                if (fz(i) == 0) % always already has a BW
+                    % add DC zero to Simulink model
+    
+                    % add DC zero block
+                    add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
+                    
+                    % route DC zero block
+                    in_block = sprintf("in%d(t)/1", i);
+                    gain_block = sprintf("Gain %d/1", i);
+                    FF_block = sprintf("Feedforward Zero %d/1", i);
+                    delete_line(block_name, in_block, gain_block);
+                    add_line(block_name, in_block, FF_block);
+                    add_line(block_name, FF_block, gain_block);
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                elseif (fz(i) ~= Inf) % also has BW
+                    % add finite zero to Simulink model
+    
+                    % add fz as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', sprintf('fz%d', i), 'Value', num2str(fz(i)), 'Prompt', sprintf('Feedforward Zero %d (Hz)', i), 'Container', 'ParameterGroupVar');
+    
+                    % add finite zero block
+                    add_block('analog_soft_cells/Zero', sprintf("%s/Feedforward Zero %d", block_name, i));
+                    set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
+                    
+                    % route finite zero block
+                    in_block = sprintf("in%d(t)/1", i);
+                    gain_block = sprintf("Gain %d/1", i);
+                    FF_block = sprintf("Feedforward Zero %d/1", i);
+                    delete_line(block_name, in_block, gain_block);
+                    add_line(block_name, in_block, FF_block);
+                    add_line(block_name, FF_block, gain_block);
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+                end
             end
             
             % create class object
-            arbsum@SumFBClass(unique_name, sum_tf, operation, path);
             arbsum.chart = sizing_chart;
 
             % update tf function of sumblk
@@ -178,26 +173,20 @@ classdef RCnetSumFBClass < SumFBClass
                 arbsum.tf.Denominator{1} = [1/(2*pi*BW) 1];
                 arbsum.tf.Denominator{2} = [1/(2*pi*BW) 1];
             end
-            if (fz1 == 0)
-                arbsum.tf.Numerator{1} = [Av1 0];
-            elseif (fz1 == Inf)
-                arbsum.tf.Numerator{1} = Av1;
-            else
-                arbsum.tf.Numerator{1} = Av1.*[1/(2*pi*fz1) 1];
-            end
-            if (fz2 == 0)
-                arbsum.tf.Numerator{2} = [Av2 0];
-            elseif (fz2 == Inf)
-                arbsum.tf.Numerator{2} = Av2;
-            else
-                arbsum.tf.Numerator{2} = Av2.*[1/(2*pi*fz2) 1];
+            for i = 1:1:length(fz)
+                if (fz(i) == 0)
+                    arbsum.tf.Numerator{i} = [Av(i) 0];
+                elseif (fz(i) == Inf)
+                    arbsum.tf.Numerator{i} = Av(i);
+                else
+                    arbsum.tf.Numerator{i} = Av(i).*[1/(2*pi*fz(i)) 1];
+                end
             end
 
             % set properties
-            arbsum.Av(1) = Av1;
-            arbsum.Av(2) = Av2;
+            arbsum.Av = Av;
             arbsum.BW = BW;
-            arbsum.fz = [fz1, fz2];
+            arbsum.fz = fz;
 
             arbsum.Rin(1) = rin1;
             arbsum.Rin(2) = rin2;
@@ -217,16 +206,9 @@ classdef RCnetSumFBClass < SumFBClass
             % voltsum.VOL = sizing_chart.VOL;
 
             arbsum.input_type = "voltage";
-            arbsum.output_type = "voltage";
+            arbsum.output_type = "current";
+            arbsum.differential = differential;
         end      
-
-        function add_arm(obj, operation, R3, C3, in, in_num, loop_cells)
-            % wrapper for feedback_route_RC_add_arm
-            % using this sumblk as the summation object to modify
-
-            % add additional input to summation operation
-            feedback_route_RC_add_arm(obj, operation, R3, C3, in, in_num, loop_cells);
-        end
 
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
@@ -238,34 +220,21 @@ classdef RCnetSumFBClass < SumFBClass
                 if (obj.BW == Inf) && (~obj.unload_flag) && (obj.Cout ~= 0)
                     % add poles to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
-                    block_name_1 = block_name + "/Av1";
-                    block_name_2 = block_name + "/Av2";
     
                     % add BW as mask parameter
                     objMask = Simulink.Mask.get(block_name);
-                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(1), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', '1', 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
                     
-                    % add blocks to Av1 model
-                    add_block('analog_soft_cells/Pole', block_name_1 + "/Output Pole");
-                    set_param(block_name_1 + "/Output Pole", 'p', 'BW');
+                    % add blocks model
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'BW');
     
-                    % route blocks in Av1
-                    delete_line(block_name_1, "Gain 1/1", "Vout(t)/1");
-                    add_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                    add_line(block_name_1, "Output Pole/1", "Vout(t)/1");
+                    % route blocks
+                    delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                    add_line(block_name, "Main Sum/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
     
-                    Simulink.BlockDiagram.arrangeSystem(block_name_1);
-    
-                    % add blocks to Av2 model
-                    add_block('analog_soft_cells/Pole', block_name_2 + "/Output Pole");
-                    set_param(block_name_2 + "/Output Pole", 'p', 'BW');
-                    
-                    % route blocks in Av2
-                    delete_line(block_name_2, "Gain 2/1", "Vout(t)/1");
-                    add_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                    add_line(block_name_2, "Output Pole/1", "Vout(t)/1");
-    
-                    Simulink.BlockDiagram.arrangeSystem(block_name_2);
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
                 
                     % by setting obj.BW ~= Inf, we let modify_Rout_par
                     % automatically calculate the new BW value
@@ -276,38 +245,46 @@ classdef RCnetSumFBClass < SumFBClass
                 if (obj.R(1) == Inf) && (obj.R(2) == Inf) && (obj.fz(1) == Inf)
                     % add DC zeros to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
-                    block_name_1 = block_name + "/Av1";
-                    block_name_2 = block_name + "/Av2";
-    
-                    % add blocks to Av1 model
-                    add_block('simulink/Continuous/Derivative', block_name_1 + "/Feedforward Zero");
-    
-                    % route blocks in Av1
-                    if obj.BW == Inf
-                        delete_line(block_name_1, "Gain 1/1", "Vout(t)/1");
-                        add_line(block_name_1, "Gain 1/1", "Feedforward Zero/1");
-                        add_line(block_name_1, "Feedforward Zero/1", "Vout(t)/1");
-                    else
-                        delete_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                        add_line(block_name_1, "Gain 1/1", "Feedforward Zero/1");
-                        add_line(block_name_1, "Feedforward Zero/1", "Output Pole/1");
+                    
+                    for i = 1:1:length(obj.fz)
+                        if (obj.fz(i) == 0) % always already has a BW
+                            % add DC zero to Simulink model
+            
+                            % add DC zero block
+                            add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
+                            
+                            % route DC zero block
+                            in_block = sprintf("in%d(t)/1", i);
+                            gain_block = sprintf("Gain %d/1", i);
+                            FF_block = sprintf("Feedforward Zero %d/1", i);
+                            delete_line(block_name, in_block, gain_block);
+                            add_line(block_name, in_block, FF_block);
+                            add_line(block_name, FF_block, gain_block);
+            
+                            Simulink.BlockDiagram.arrangeSystem(block_name);
+            
+                        elseif (obj.fz(i) ~= Inf) % also has BW
+                            % add finite zero to Simulink model
+            
+                            % add fz as mask parameter
+                            objMask = Simulink.Mask.get(block_name);
+                            objMask.addParameter('Type', 'edit', 'Name', sprintf('fz%d', i), 'Value', '1', 'Prompt', sprintf('Feedforward Zero %d (Hz)', i), 'Container', 'ParameterGroupVar');
+            
+                            % add finite zero block
+                            add_block('analog_soft_cells/Zero', sprintf("%s/Feedforward Zero %d", block_name, i));
+                            set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
+                            
+                            % route finite zero block
+                            in_block = sprintf("in%d(t)/1", i);
+                            gain_block = sprintf("Gain %d/1", i);
+                            FF_block = sprintf("Feedforward Zero %d/1", i);
+                            delete_line(block_name, in_block, gain_block);
+                            add_line(block_name, in_block, FF_block);
+                            add_line(block_name, FF_block, gain_block);
+            
+                            Simulink.BlockDiagram.arrangeSystem(block_name);
+                        end
                     end
-                    Simulink.BlockDiagram.arrangeSystem(block_name_1);
-    
-                    % add blocks to Av2 model
-                    add_block('simulink/Continuous/Derivative', block_name_2 + "/Feedback Zero");
-    
-                    % route blocks in Av2
-                    if obj.BW == Inf
-                        delete_line(block_name_2, "Gain 2/1", "Vout(t)/1");
-                        add_line(block_name_2, "Gain 2/1", "Feedback Zero/1");
-                        add_line(block_name_2, "Feedback Zero/1", "Vout(t)/1");
-                    else
-                        delete_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                        add_line(block_name_2, "Gain 2/1", "Feedback Zero/1");
-                        add_line(block_name_2, "Feedback Zero/1", "Output Pole/1");
-                    end
-                    Simulink.BlockDiagram.arrangeSystem(block_name_2);
                 
                     % by setting obj.fz == [0, 0], we let modify_Rout_par
                     % automatically calculate the new gain values
@@ -321,7 +298,7 @@ classdef RCnetSumFBClass < SumFBClass
 
         function load_Rin(obj, Rp, in_num)
             % load parasitic Rp to input node
-            if (obj.R(1) == 0) && (in_num == 1)
+            if obj.R(in_num) == 0
                 obj.load_Rout(Rp);
             else
                 new_Rin_par = eval_parallel([obj.Rin_par(in_num), Rp]);
@@ -331,7 +308,7 @@ classdef RCnetSumFBClass < SumFBClass
 
         function load_Cin(obj, Cp, in_num)
             % load parasitic Cp to input node
-            if (obj.R(1) == 0) && (in_num == 1)
+            if obj.R(in_num) == 0
                 obj.load_Cout(Cp);
             else
                 new_Cin_par = obj.Cin_par(in_num) + Cp;
@@ -348,34 +325,21 @@ classdef RCnetSumFBClass < SumFBClass
                 if (obj.BW == Inf) && (~obj.unload_flag) && (obj.Rout ~= Inf)
                     % add poles to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
-                    block_name_1 = block_name + "/Av1";
-                    block_name_2 = block_name + "/Av2";
     
                     % add BW as mask parameter
                     objMask = Simulink.Mask.get(block_name);
-                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(1), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', '1', 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
                     
-                    % add blocks to Av1 model
-                    add_block('analog_soft_cells/Pole', block_name_1 + "/Output Pole");
-                    set_param(block_name_1 + "/Output Pole", 'p', 'BW');
+                    % add blocks model
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'BW');
     
-                    % route blocks in Av1
-                    delete_line(block_name_1, "Gain 1/1", "Vout(t)/1");
-                    add_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                    add_line(block_name_1, "Output Pole/1", "Vout(t)/1");
+                    % route blocks
+                    delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                    add_line(block_name, "Main Sum/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
     
-                    Simulink.BlockDiagram.arrangeSystem(block_name_1);
-    
-                    % add blocks to Av2 model
-                    add_block('analog_soft_cells/Pole', block_name_2 + "/Output Pole");
-                    set_param(block_name_2 + "/Output Pole", 'p', 'BW');
-                    
-                    % route blocks in Av2
-                    delete_line(block_name_2, "Gain 2/1", "Vout(t)/1");
-                    add_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                    add_line(block_name_2, "Output Pole/1", "Vout(t)/1");
-    
-                    Simulink.BlockDiagram.arrangeSystem(block_name_2);
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
                 
                     % by setting obj.BW ~= Inf, we let modify_Cout_par calculate
                     % the new BW value!
@@ -399,40 +363,20 @@ classdef RCnetSumFBClass < SumFBClass
 
                 % remove loading poles from Simulink model
                 block_name = obj.path + "/" + obj.unique_name;
-                block_name_1 = block_name + "/Av1";
-                block_name_2 = block_name + "/Av2";
     
                 % remove BW from mask parameters
                 objMask = Simulink.Mask.get(block_name);
                 objMask.removeParameter('BW');
+                
+                % reroute blocks
+                delete_line(block_name, "Main Sum/1", "Output Pole/1");
+                delete_line(block_name, "Output Pole/1", "out1(t)/1");
+                add_line(block_name, "Main Sum/1", "out1(t)/1");
 
-                % remove pole block from Av1
-                if obj.fz(1) == Inf
-                    delete_line(block_name_1, "Gain 1/1", "Output Pole/1");
-                    delete_line(block_name_1, "Output Pole/1", "Vout(t)/1");
-                    delete_block(block_name_1 + "/Output Pole");
-                    add_line(block_name_1, "Gain 1/1", "Vout(t)/1");
-                else
-                    delete_line(block_name_1, "Feedforward Zero/1", "Output Pole/1");
-                    delete_line(block_name_1, "Output Pole/1", "Vout(t)/1");
-                    delete_block(block_name_1 + "/Output Pole");
-                    add_line(block_name_1, "Feedforward Zero/1", "Vout(t)/1");
-                end
-                Simulink.BlockDiagram.arrangeSystem(block_name_1);
+                % add blocks model
+                delete_block(block_name + "/Output Pole");
 
-                % remove pole block from Av2
-                if obj.fz(2) == Inf
-                    delete_line(block_name_2, "Gain 2/1", "Output Pole/1");
-                    delete_line(block_name_2, "Output Pole/1", "Vout(t)/1");
-                    delete_block(block_name_2 + "/Output Pole");
-                    add_line(block_name_2, "Gain 2/1", "Vout(t)/1");
-                else
-                    delete_line(block_name_2, "Feedback Zero/1", "Output Pole/1");
-                    delete_line(block_name_2, "Output Pole/1", "Vout(t)/1");
-                    delete_block(block_name_2 + "/Output Pole");
-                    add_line(block_name_2, "Feedback Zero/1", "Vout(t)/1");
-                end
-                Simulink.BlockDiagram.arrangeSystem(block_name_2);
+                Simulink.BlockDiagram.arrangeSystem(block_name);
 
                 % reset property
                 obj.BW = Inf;
@@ -449,7 +393,7 @@ classdef RCnetSumFBClass < SumFBClass
             if (obj.Rout_par ~= Rout_par) && (Rout_par ~= Inf)
     
                 % calculate new Rout
-                new_Rout = eval_parallel([Rout_par, obj.inherent_Rout]);
+                new_Rout = eval_parallel([Rout_par, obj.R(1) + obj.Rin_par(1), obj.R(2) + obj.Rin_par(2)]);
     
                 % if BW exists, update its value
                 if (obj.BW ~= Inf)
@@ -471,6 +415,9 @@ classdef RCnetSumFBClass < SumFBClass
                     if (obj.Av(t) < 0)
                         new_Av = -new_Av;
                     end
+
+                    % scale each Av by 1/Rout
+                    new_Av = new_Av/new_Rout;
     
                     % update model
                     obj.set_Av(new_Av, t);
@@ -484,10 +431,30 @@ classdef RCnetSumFBClass < SumFBClass
 
         function modify_Rin_par(obj, Rin_par, in_num)
             if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par(in_num))
+                % find the other input number
+                other_num = in_num*(-1) + 3;
+
+                % update Rout (but not Rout_par)
+                new_Rout = eval_parallel([obj.Rout_par, obj.R(in_num) + Rin_par, obj.R(other_num) + obj.Rin_par(other_num)]);
+
+                if (obj.BW ~= Inf)
+                    % calculate new BW
+                    new_BW = 1/new_Rout/obj.Cout/2/pi;
+                    obj.set_BW(new_BW);
+                end
+
+                % scale Av by 1/Rout
+                for i = 1:1:length(obj.Av)
+                    obj.set_Av(obj.Av(i)*obj.Rout/new_Rout, i);
+                end
+    
                 % calculate new Rin
-                new_Rin = eval_parallel([Rin_par, obj.inherent_Rin(in_num)]);
+                % NOTE: theoretically correct, but makes node impedance
+                % Rin/Rout mismatch
+                new_Rin = obj.R(in_num) + Rin_par;
 
                 % modify properties
+                obj.Rout = new_Rout;
                 obj.Rin_par(in_num) = Rin_par;
                 obj.Rin(in_num) = new_Rin;
             end
@@ -520,10 +487,7 @@ classdef RCnetSumFBClass < SumFBClass
                 end
     
                 % update Av's for all sumblk arms if we have capacitive divider
-                test_array = isinf(obj.R);
-                if isa(obj, 'LoadedRCnetSumFBClass')
-                    test_array = [test_array, isinf(obj.RL)];
-                end
+                test_array = [isinf(obj.R), isinf(obj.RL)];
                 if prod(test_array, 'all')
                     for t = 1:1:length(obj.Av)
                         % calculate new Av
@@ -558,265 +522,265 @@ classdef RCnetSumFBClass < SumFBClass
             % set the input common-mode level
             obj.VICM(in_num) = VICM;
 
-            % if this input is only joined to the other ports by a
-            % capacitor, no other common-mode levels will be set
-            if ~isfinite(obj.R(in_num))
-                return
-            end
-
-            arm_count = length(obj.R);
-            switch arm_count
-                case 2
-                    % check common-mode levels at other ports
-                    other_num = in_num*(-1) + 3;
-                    other_VICM = obj.VICM(other_num);
-                    VOCM = obj.VOCM;
-        
-                    if obj.R(in_num) == Inf
-                        % if the other branch has no R, then this VICM = VOCM
-                        obj.set_VOCM(VICM);
-                        if isnan(obj.VOCM)
-                            obj.set_VOCM(VICM);
-                        elseif (obj.VOCM ~= VOCM)
-                            error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
-                                in_num, obj.unique_name);
-                        end
-                    else
-                        % if (2/3) ports are set, set the last port
-                        if ~isnan(VOCM)
-                            if isnan(other_VICM)
-                                other_VICM = obj.R(other_num)*(VOCM/obj.Rout - VICM/obj.R(in_num));
-                                set_VICM@SumClass(obj, other_VICM, other_num);
-                            else
-                                % both other_VICM and VOCM set. check that all
-                                % common-mode levels are consistent with gains
-            
-                                % calculate expected this_VICM
-                                this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
-            
-                                if (this_VICM ~= VICM)
-                                    error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
-                                        in_num, other_num, obj.unique_name);
-                                end
-                            end
-                        elseif ~isnan(other_VICM)
-                            VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(other_num));
-                            obj.set_VOCM(VOCM);
-                        end
-                    end
-                case 3
-                    other_num1 = mod(in_num + 3, 3) + 1;
-                    other_num2 = mod(in_num + 1, 3) + 1;
-                    VOCM = obj.VOCM;
-    
-                    % count how many other input branches have finite R
-                    % and tabulate which branch in particular if only one of
-                    % the other two branches has finite R
-                    fin_count = 0;
-                    finite_num1 = 0;
-                    if ~isinf(obj.R(other_num1))
-                        fin_count = fin_count + 1;
-                        finite_num1 = other_num1;
-                    end
-                    if ~isinf(obj.R(other_num2))
-                        fin_count = fin_count + 1;
-                        if ~finite_num1
-                            finite_num1 = other_num2;
-                        end
-                    end
-    
-                    switch fin_count
-                        case 0
-                            % case where only input branch has finite R
-                            if isnan(VOCM)
-                                obj.set_VOCM(VICM);
-                            elseif (VOCM ~= VICM)
-                                error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
-                                    in_num, obj.unique_name);
-                            end
-                        case 1
-                            % case where one other input branch has finite R
-                            % if (2/3) ports are set, set the last port
-                            other_VICM = obj.VICM(finite_num1);
-    
-                            % find which port has finite R
-                            if ~isnan(VOCM)
-                                if isnan(other_VICM)
-                                    other_VICM = obj.R(finite_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num));
-                                    set_VICM@SumClass(obj, other_VICM, finite_num1);
-                                else
-                                    % both other_VICM and VOCM set. check that all
-                                    % common-mode levels are consistent with gains
-                
-                                    % calculate expected this_VICM
-                                    this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(finite_num1));
-                
-                                    if (this_VICM ~= VICM)
-                                        error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
-                                            in_num, finite_num1, obj.unique_name);
-                                    end
-                                end
-                            elseif ~isnan(other_VICM)
-                                VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(finite_num1));
-                                obj.set_VOCM(VOCM);
-                            end
-                        case 2
-                            % case where all input branches have finite R
-                            % all three branches' VICM affect VOCM
-                            other_VICM1 = obj.VICM(other_num1);
-                            other_VICM2 = obj.VICM(other_num2);
-    
-                            if ~isnan(VOCM)
-                                if ~isnan(other_VICM1)
-                                    if isnan(other_VICM2) 
-                                        other_VICM2 = obj.R(other_num2)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM1/obj.R(other_num1));
-                                        set_VICM@SumClass(obj, other_VICM2, other_num2);
-                                    else
-                                        % all ports' common-mode levels set
-                                        
-                                        % calculate expected this_VICM
-                                        this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM1/obj.R(other_num1) - other_VICM2/obj.R(other_num2));
-                    
-                                        if (this_VICM ~= VICM)
-                                            error("ERROR: Setting VICM at port %d conflicts with existing VICM at ports 1 and 2 and VOCM in %s RCnetSumFBClass cell!\n", ...
-                                                in_num, obj.unique_name);
-                                        end
-                                    end
-                                else
-                                    % case where only other_VICM1 is not set
-                                    if ~isnan(other_VICM2)
-                                        other_VICM1 = obj.R(other_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM2/obj.R(other_num2));
-                                        set_VICM@SumClass(obj, other_VICM1, other_num1);
-                                    end
-                                end
-                            else
-                                % case where only VOCM is not set
-                                if ~isnan(other_VICM1) && ~isnan(other_VICM2)
-                                    VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM1/obj.R(other_num1) + other_VICM2/obj.R(other_num2));
-                                    obj.set_VOCM(VOCM);
-                                end
-                            end
-                        % end of switch case
-                    end
-                otherwise
-                    error("ERROR: set_VICM not supported for more than three input branches!\n");
-
-                % end switch case
-            end
+            % % if this input is only joined to the other ports by a
+            % % capacitor, no other common-mode levels will be set
+            % if ~isfinite(obj.R(in_num))
+            %     return
+            % end
+            % 
+            % arm_count = length(obj.R);
+            % switch arm_count
+            %     case 2
+            %         % check common-mode levels at other ports
+            %         other_num = in_num*(-1) + 3;
+            %         other_VICM = obj.VICM(other_num);
+            %         VOCM = obj.VOCM;
+            % 
+            %         if obj.R(in_num) == Inf
+            %             % if the other branch has no R, then this VICM = VOCM
+            %             obj.set_VOCM(VICM);
+            %             if isnan(obj.VOCM)
+            %                 obj.set_VOCM(VICM);
+            %             elseif (obj.VOCM ~= VOCM)
+            %                 error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
+            %                     in_num, obj.unique_name);
+            %             end
+            %         else
+            %             % if (2/3) ports are set, set the last port
+            %             if ~isnan(VOCM)
+            %                 if isnan(other_VICM)
+            %                     other_VICM = obj.R(other_num)*(VOCM/obj.Rout - VICM/obj.R(in_num));
+            %                     set_VICM@SumClass(obj, other_VICM, other_num);
+            %                 else
+            %                     % both other_VICM and VOCM set. check that all
+            %                     % common-mode levels are consistent with gains
+            % 
+            %                     % calculate expected this_VICM
+            %                     this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
+            % 
+            %                     if (this_VICM ~= VICM)
+            %                         error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
+            %                             in_num, other_num, obj.unique_name);
+            %                     end
+            %                 end
+            %             elseif ~isnan(other_VICM)
+            %                 VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(other_num));
+            %                 obj.set_VOCM(VOCM);
+            %             end
+            %         end
+            %     case 3
+            %         other_num1 = mod(in_num + 3, 3) + 1;
+            %         other_num2 = mod(in_num + 1, 3) + 1;
+            %         VOCM = obj.VOCM;
+            % 
+            %         % count how many other input branches have finite R
+            %         % and tabulate which branch in particular if only one of
+            %         % the other two branches has finite R
+            %         fin_count = 0;
+            %         finite_num1 = 0;
+            %         if ~isinf(obj.R(other_num1))
+            %             fin_count = fin_count + 1;
+            %             finite_num1 = other_num1;
+            %         end
+            %         if ~isinf(obj.R(other_num2))
+            %             fin_count = fin_count + 1;
+            %             if ~finite_num1
+            %                 finite_num1 = other_num2;
+            %             end
+            %         end
+            % 
+            %         switch fin_count
+            %             case 0
+            %                 % case where only input branch has finite R
+            %                 if isnan(VOCM)
+            %                     obj.set_VOCM(VICM);
+            %                 elseif (VOCM ~= VICM)
+            %                     error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
+            %                         in_num, obj.unique_name);
+            %                 end
+            %             case 1
+            %                 % case where one other input branch has finite R
+            %                 % if (2/3) ports are set, set the last port
+            %                 other_VICM = obj.VICM(finite_num1);
+            % 
+            %                 % find which port has finite R
+            %                 if ~isnan(VOCM)
+            %                     if isnan(other_VICM)
+            %                         other_VICM = obj.R(finite_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num));
+            %                         set_VICM@SumClass(obj, other_VICM, finite_num1);
+            %                     else
+            %                         % both other_VICM and VOCM set. check that all
+            %                         % common-mode levels are consistent with gains
+            % 
+            %                         % calculate expected this_VICM
+            %                         this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(finite_num1));
+            % 
+            %                         if (this_VICM ~= VICM)
+            %                             error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
+            %                                 in_num, finite_num1, obj.unique_name);
+            %                         end
+            %                     end
+            %                 elseif ~isnan(other_VICM)
+            %                     VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(finite_num1));
+            %                     obj.set_VOCM(VOCM);
+            %                 end
+            %             case 2
+            %                 % case where all input branches have finite R
+            %                 % all three branches' VICM affect VOCM
+            %                 other_VICM1 = obj.VICM(other_num1);
+            %                 other_VICM2 = obj.VICM(other_num2);
+            % 
+            %                 if ~isnan(VOCM)
+            %                     if ~isnan(other_VICM1)
+            %                         if isnan(other_VICM2) 
+            %                             other_VICM2 = obj.R(other_num2)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM1/obj.R(other_num1));
+            %                             set_VICM@SumClass(obj, other_VICM2, other_num2);
+            %                         else
+            %                             % all ports' common-mode levels set
+            % 
+            %                             % calculate expected this_VICM
+            %                             this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM1/obj.R(other_num1) - other_VICM2/obj.R(other_num2));
+            % 
+            %                             if (this_VICM ~= VICM)
+            %                                 error("ERROR: Setting VICM at port %d conflicts with existing VICM at ports 1 and 2 and VOCM in %s RCnetSumFBClass cell!\n", ...
+            %                                     in_num, obj.unique_name);
+            %                             end
+            %                         end
+            %                     else
+            %                         % case where only other_VICM1 is not set
+            %                         if ~isnan(other_VICM2)
+            %                             other_VICM1 = obj.R(other_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM2/obj.R(other_num2));
+            %                             set_VICM@SumClass(obj, other_VICM1, other_num1);
+            %                         end
+            %                     end
+            %                 else
+            %                     % case where only VOCM is not set
+            %                     if ~isnan(other_VICM1) && ~isnan(other_VICM2)
+            %                         VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM1/obj.R(other_num1) + other_VICM2/obj.R(other_num2));
+            %                         obj.set_VOCM(VOCM);
+            %                     end
+            %                 end
+            %             % end of switch case
+            %         end
+            %     otherwise
+            %         error("ERROR: set_VICM not supported for more than three input branches!\n");
+            % 
+            %     % end switch case
+            % end
         end
 
         function set_VOCM(obj, VOCM, ~)
             % set the output common-mode level
             obj.VOCM = VOCM;
 
-            arm_count = length(obj.R);
-
-            % count how many other input branches have finite R
-            % and tabulate which branch in particular if only one of
-            % the two branches has finite R
-            fin_count = 0; 
-            finite_num1 = 0; finite_num2 = 0;
-            if ~isinf(obj.R(1))
-                fin_count = 1;
-                finite_num1 = 1;
-            end
-            if ~isinf(obj.R(2))
-                fin_count = fin_count + 1;
-                if finite_num1
-                    finite_num2 = 2;
-                else
-                    finite_num1 = 2;
-                end
-            end
-            if (arm_count == 3)
-                if ~isinf(obj.R(3))
-                    if finite_num1
-                        if ~finite_num2
-                            finite_num2 = 3;
-                        end
-                    else
-                        finite_num1 = 3;
-                    end
-                end
-            end
-
-            switch fin_count
-                case 1
-                    % case where only one input port is DC-connected to
-                    % output port
-                    VICM = obj.VICM(finite_num1);
-                    if isnan(VICM)
-                        obj.set_VICM(VOCM);
-                    elseif (VOCM ~= VICM)
-                        error("ERROR: Setting VOCM conflicts with existing VICM at port %d in %s RCnetSumFBClass cell!\n", ...
-                            finite_num1, obj.unique_name);
-                    end
-                case 2
-                    % case where both input ports are DC-connected to
-                    % the output port
-                    VICM1 = obj.VICM(finite_num1);
-                    VICM2 = obj.VICM(finite_num2);
-        
-                    % we can only set one VICM if the other one is already set
-                    if ~isnan(VICM1)
-                        if isnan(VICM2)
-                            % VICM1 is set and VICM2 is not set
-                            VICM2 = obj.R(finite_num2)*(VOCM/obj.Rout - VICM1/obj.R(finite_num1));
-                            obj.set_VICM(VICM2, finite_num2);
-                        else
-                            % VICM at both ports are set. check that all
-                            % common-mode levels are consistent with gains
-        
-                            % calculate expected VOCM
-                            expected_VOCM = obj.Rout*(VICM1/obj.R(finite_num1) + VICM2/obj.R(finite_num2));
-        
-                            if (expected_VOCM ~= VOCM)
-                                error("ERROR: Setting VOCM conflicts with existing VICM's at input ports %d and %d in %s RCnetSumFBClass cell!\n", ...
-                                    finite_num1, finite_num2, obj.unique_name);
-                            end
-                        end
-                    elseif ~isnan(VICM2)
-                        % VICM1 is unset and VICM2 is set
-                        VICM1 = obj.R(finite_num1)*(VOCM/obj.Rout - VICM2/obj.R(finite_num2));
-                        obj.set_VICM(VICM1, finite_num1);
-                    end
-                case 3
-                    % all three branches' VICM affect VOCM
-                    VICM1 = obj.VICM(1);
-                    VICM2 = obj.VICM(2);
-                    VICM3 = obj.VICM(3);
-
-                    if ~isnan(VICM1)
-                        if ~isnan(VICM2) 
-                            if isnan(VICM3)
-                                % only VICM3 unset
-                                VICM3 = obj.R(3)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(2));
-                                obj.set_VICM(VICM3, 3);
-                            else
-                                % case where all ports' common modes set
-
-                                % calculate expected VOCM
-                                expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2) + VICM3/obj.R(3));
-            
-                                if (expected_VOCM ~= VOCM)
-                                    error("ERROR: Setting VOCM conflicts with existing VICM's input ports 1, 2, and 3 in %s RCnetSumFBClass cell!\n", ...
-                                        obj.unique_name);
-                                end
-                            end
-                        elseif ~isnan(VICM3)
-                            % only VICM2 is unset
-                            VICM2 = obj.R(2)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(3));
-                            obj.set_VICM(VICM2, 2);
-                        end
-                    else
-                        if ~isnan(VICM2) && ~isnan(VICM3)
-                            % only VICM1 is unset
-                            VICM1 = obj.R(1)*(VOCM/obj.Rout - VICM2/obj.R(2) - VICM3/obj.R(3));
-                            obj.set_VICM(VICM1, 1);
-                        end
-                    end
-                % end switch case
-            end
+            % arm_count = length(obj.R);
+            % 
+            % % count how many other input branches have finite R
+            % % and tabulate which branch in particular if only one of
+            % % the two branches has finite R
+            % fin_count = 0; 
+            % finite_num1 = 0; finite_num2 = 0;
+            % if ~isinf(obj.R(1))
+            %     fin_count = 1;
+            %     finite_num1 = 1;
+            % end
+            % if ~isinf(obj.R(2))
+            %     fin_count = fin_count + 1;
+            %     if finite_num1
+            %         finite_num2 = 2;
+            %     else
+            %         finite_num1 = 2;
+            %     end
+            % end
+            % if (arm_count == 3)
+            %     if ~isinf(obj.R(3))
+            %         if finite_num1
+            %             if ~finite_num2
+            %                 finite_num2 = 3;
+            %             end
+            %         else
+            %             finite_num1 = 3;
+            %         end
+            %     end
+            % end
+            % 
+            % switch fin_count
+            %     case 1
+            %         % case where only one input port is DC-connected to
+            %         % output port
+            %         VICM = obj.VICM(finite_num1);
+            %         if isnan(VICM)
+            %             obj.set_VICM(VOCM);
+            %         elseif (VOCM ~= VICM)
+            %             error("ERROR: Setting VOCM conflicts with existing VICM at port %d in %s RCnetSumFBClass cell!\n", ...
+            %                 finite_num1, obj.unique_name);
+            %         end
+            %     case 2
+            %         % case where both input ports are DC-connected to
+            %         % the output port
+            %         VICM1 = obj.VICM(finite_num1);
+            %         VICM2 = obj.VICM(finite_num2);
+            % 
+            %         % we can only set one VICM if the other one is already set
+            %         if ~isnan(VICM1)
+            %             if isnan(VICM2)
+            %                 % VICM1 is set and VICM2 is not set
+            %                 VICM2 = obj.R(finite_num2)*(VOCM/obj.Rout - VICM1/obj.R(finite_num1));
+            %                 obj.set_VICM(VICM2, finite_num2);
+            %             else
+            %                 % VICM at both ports are set. check that all
+            %                 % common-mode levels are consistent with gains
+            % 
+            %                 % calculate expected VOCM
+            %                 expected_VOCM = obj.Rout*(VICM1/obj.R(finite_num1) + VICM2/obj.R(finite_num2));
+            % 
+            %                 if (expected_VOCM ~= VOCM)
+            %                     error("ERROR: Setting VOCM conflicts with existing VICM's at input ports %d and %d in %s RCnetSumFBClass cell!\n", ...
+            %                         finite_num1, finite_num2, obj.unique_name);
+            %                 end
+            %             end
+            %         elseif ~isnan(VICM2)
+            %             % VICM1 is unset and VICM2 is set
+            %             VICM1 = obj.R(finite_num1)*(VOCM/obj.Rout - VICM2/obj.R(finite_num2));
+            %             obj.set_VICM(VICM1, finite_num1);
+            %         end
+            %     case 3
+            %         % all three branches' VICM affect VOCM
+            %         VICM1 = obj.VICM(1);
+            %         VICM2 = obj.VICM(2);
+            %         VICM3 = obj.VICM(3);
+            % 
+            %         if ~isnan(VICM1)
+            %             if ~isnan(VICM2) 
+            %                 if isnan(VICM3)
+            %                     % only VICM3 unset
+            %                     VICM3 = obj.R(3)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(2));
+            %                     obj.set_VICM(VICM3, 3);
+            %                 else
+            %                     % case where all ports' common modes set
+            % 
+            %                     % calculate expected VOCM
+            %                     expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2) + VICM3/obj.R(3));
+            % 
+            %                     if (expected_VOCM ~= VOCM)
+            %                         error("ERROR: Setting VOCM conflicts with existing VICM's input ports 1, 2, and 3 in %s RCnetSumFBClass cell!\n", ...
+            %                             obj.unique_name);
+            %                     end
+            %                 end
+            %             elseif ~isnan(VICM3)
+            %                 % only VICM2 is unset
+            %                 VICM2 = obj.R(2)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(3));
+            %                 obj.set_VICM(VICM2, 2);
+            %             end
+            %         else
+            %             if ~isnan(VICM2) && ~isnan(VICM3)
+            %                 % only VICM1 is unset
+            %                 VICM1 = obj.R(1)*(VOCM/obj.Rout - VICM2/obj.R(2) - VICM3/obj.R(3));
+            %                 obj.set_VICM(VICM1, 1);
+            %             end
+            %         end
+            %     % end switch case
+            % end
         end
 
         %% GET IMPEDANCES --> only input port 2 is part of the loop!
@@ -833,8 +797,8 @@ classdef RCnetSumFBClass < SumFBClass
                 % Rin1 is not part of this sumblk's loop, but Rin2 is
                 if ~isempty(obj.loopgain)               
                     % consider this sumblk's FB impedance transformation
-                    for i = 1:1:length(obj.loopgain)
-                        loading_Rin = loading_Rin/(1 - obj.loopgain(i));
+                    for loop_gain = obj.loopgain
+                        loading_Rin = loading_Rin/(1 - loop_gain);
                     end
                 end
             end
@@ -853,8 +817,8 @@ classdef RCnetSumFBClass < SumFBClass
                 % Cin1 is not part of this sumblk's loop, but Cin2 is
                 if ~isempty(obj.loopgain)               
                     % consider this sumblk's FB impedance transformation
-                    for i = 1:1:length(obj.loopgain)
-                        loading_Cin = loading_Cin*(1 - obj.loopgain(i));
+                    for loop_gain = obj.loopgain
+                        loading_Cin = loading_Cin*(1 - loop_gain);
                     end
                 end
             end
@@ -883,6 +847,7 @@ classdef RCnetSumFBClass < SumFBClass
             end
             
             % modify simulink model
+            block_name = obj.path + "/" + obj.unique_name;
             set_param(block_name, 'BW', num2str(BW));
 
             % modify properties

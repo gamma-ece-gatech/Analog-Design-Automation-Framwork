@@ -78,6 +78,29 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         % add net to soft cell
         soft_cell.dst_blocks{1}.net = soft_cell.tf.OutputName{1};
 
+    elseif isa(soft_cell, "ConstSource")
+        % set rails
+        VSS = soft_cell.VSS_net;
+
+        % directly add source to top-level netlist
+        fid_toplvl = fopen(top_level_netlist, 'at+');
+        fprintf(fid_toplvl, '// const source\n');      
+        if soft_cell.differential
+            fprintf(fid_toplvl, 'VP_%s (%sp %s) vsource dc=%s\n', soft_cell.unique_name, soft_cell.tf.OutputName{1}, ...
+                VSS, num2spectre(soft_cell.VOCM));
+            fprintf(fid_toplvl, 'VM_%s (%sm %s) vsource dc=%s\n', soft_cell.unique_name, soft_cell.tf.OutputName{1}, ...
+                VSS, num2spectre(soft_cell.VOCM));
+        else
+            fprintf(fid_toplvl, 'V_%s (%s %s) vsource dc=%s\n', soft_cell.unique_name, soft_cell.tf.OutputName{1}, ...
+                VSS, num2spectre(soft_cell.VOCM));
+        end
+        fprintf(fid_toplvl, '\n');
+        fclose(fid_toplvl);
+        netlist = top_level_netlist;
+
+        % add net to soft cell
+        soft_cell.dst_blocks{1}.net = soft_cell.tf.OutputName{1};
+
     elseif isa(soft_cell, "IVSink")
         % set rails
         VSS = soft_cell.VSS_net;
@@ -125,9 +148,9 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
             % call netlisting function for GmClass objects
             port_string = netlist_Gm_cell(soft_cell, fid);
 
-        elseif isa(soft_cell, "integIVClass")
+        elseif isa(soft_cell, "integIVzClass")
             % call netlisting function for integIVClass objects
-            port_string = netlist_integIV_cell(soft_cell, fid);
+            port_string = netlist_integIVz_cell(soft_cell, fid);
     
         elseif isa(soft_cell, "PassiveAvClass")
             % call netlisting function for PassiveAvClass objects
@@ -156,6 +179,10 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         elseif isa(soft_cell, "ClkCompClass")
             % call netlisting function for ClkCompClass objects
             port_string = netlist_clkComp_cell(soft_cell, fid);
+
+        elseif isa(soft_cell, "RdacClass")
+            % call netlisting function for ClkCompClass objects
+            port_string = netlist_rdac_cell(soft_cell, fid);
 
         elseif matches(topology, "output capacitor")
             % add parameters

@@ -1,6 +1,6 @@
-function port_string = netlist_integIV_cell(soft_cell, fid)
+function port_string = netlist_integIVz_cell(soft_cell, fid)
     % This function generates the spectre netlist for different topologies
-    % of a integIVClass object and prints that netlist into the file specified
+    % of a integIVzClass object and prints that netlist into the file specified
     % by fid. The soft cell instance is converted into a subckt.
 
     % Inputs:

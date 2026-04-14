@@ -100,8 +100,6 @@ function num = spectre2num(spectre)
         else
             % number cannot be converted!
             fprintf(2, 'ERROR: Input cannot be converted to number; either invalid format or out of input range (femto- to tera-).\n');
-
         end
     end
-
 end

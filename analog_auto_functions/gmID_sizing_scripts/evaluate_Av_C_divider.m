@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)   
+function sizing_chart = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)   
     % This function takes the specifications for a capacitive divider. 
     % The capacitance (and thus gain) range used is fixed.
 
@@ -12,8 +12,6 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of capacitive divider
     %       topology [str]: voltage gain cell hardware topology
     %       Av [num]: voltage gain
@@ -39,12 +37,9 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)
     Av_min = Cmin/(Cmin + Cmax);
     Av_max = Cmax/(Cmin + Cmax);
 
-    % sizing the capacitor divider
-    possible = 0; sizing_chart = struct();
-
     % check against design limits
     if (Av > Av_max) || (Av < Av_min)
-        return;
+        error("Av is not within the achievable Av range for Cmin = %sF and Cmax = %sF. Please adjust gain.", num2spectre(Cmin), num2spectre(Cmax));
     end
     
     % Av = C1/(C1 + C2)
@@ -64,8 +59,6 @@ function [possible, sizing_chart] = evaluate_Av_C_divider(Av, Coptimal, CL, PDK)
     % calculate Cin & Cout
     Cin = 1/(1/C1 + 1/C2);
     Cout = C1 + C2;
-
-    possible = 1;
     sizing_chart = struct('topology', "capacitive divider", 'Av', cap_gain, 'C1', C1, 'C2', C2, 'Rin', Inf, 'Rout', Inf, 'Cin', Cin, 'Cout', Cout, 'VOH', Inf, 'VOL', -Inf); 
     
 end

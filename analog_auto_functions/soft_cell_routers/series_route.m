@@ -7,9 +7,9 @@ function series_route(in, in_num, out, out_num, path)
     % We also load both sides of the connection with the port impedances.
 
     % Inputs:
-    %   in: SoftCellClass obj feeding 1st input
-    %   in_num [int]: relevant output number/port number of the first input
-    %   out: SoftCellClass obj receiving sum output
+    %   in: SoftCellClass obj feeding the input
+    %   in_num [int]: relevant output number/port number of the input
+    %   out: SoftCellClass obj receiving the output
     %   out_num [int]: relevant input number/port number of the output
     %   path [str]: Simulink destination path
 
@@ -38,7 +38,7 @@ function series_route(in, in_num, out, out_num, path)
     in.load_Cout(out_Cin, in_num);
     out.load_Cin(in_Cout, out_num);
 
-    if matches(class(out), 'integIVClass') || contains(class(out), 'integCo')
+    if contains(class(out), 'integIV') || contains(class(out), 'integCo')
         % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
         % integrator cell already models Cout loading
 
@@ -57,18 +57,20 @@ function series_route(in, in_num, out, out_num, path)
         end
     end
 
-    % match common-mode voltages
-    in_level = in.VOCM(in_num);
-    out_level = out.VICM(out_num);
-    if (in_level ~= out_level) && ~(isnan(in_level) && isnan(out_level))
-        if isnan(in_level)
-            % input VOCM undefined; set it to output VICM
-            in.set_VOCM(out_level, in_num);
-        elseif isnan(out_level)
-            % output VICM undefined; set it to input VOCM
-            out.set_VICM(in_level, out_num);
+    if ~matches(in.output_type, "digital") % skip for digital signals; always NaN
+        % match common-mode voltages
+        in_level = in.VOCM(in_num);
+        out_level = out.VICM(out_num);
+        if (in_level ~= out_level) && ~(isnan(in_level) && isnan(out_level))
+            if isnan(in_level)
+                % input VOCM undefined; set it to output VICM
+                in.set_VOCM(out_level, in_num);
+            elseif isnan(out_level)
+                % output VICM undefined; set it to input VOCM
+                out.set_VICM(in_level, out_num);
+            end
+            % if they are both unset, do nothing
         end
-        % if they are both unset, do nothing
     end
 
     % add out to the dst_blocks of in

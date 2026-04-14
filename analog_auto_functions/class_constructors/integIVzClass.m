@@ -1,10 +1,11 @@
-classdef integIVClass < SISOCellClass
+classdef integIVzClass < SISOCellClass
     % This is a subclass of SISOCellClass for a integrator cell.
     % Actual K, fnd, etc. are determined by possible hardware topologies 
     % that may be used to implement the system. Of all possible
     % topologies, the simplest one that may satisfy requirements is chosen.
 
-    % This topology has current-type input and voltage-type output.
+    % This topology has current-type input and voltage-type output. Unlike
+    % integIVoClass, this IV integrator has high output impedance.
 
     % Properties:
     %   K [num]: scaling coefficient
@@ -30,7 +31,7 @@ classdef integIVClass < SISOCellClass
 
     methods    
         %% CLASS CONSTRUCTOR
-        function integ = integIVClass(unique_name, K, Av_min, fnd_min, expected_CL, differential, path)
+        function integ = integIVzClass(unique_name, K, Av_min, fnd_min, expected_CL, differential, path)
             % user may choose minimum (magnitude) specifications
             
             % NOTE: Av represents the DC voltage gain and is needed to size
@@ -42,16 +43,14 @@ classdef integIVClass < SISOCellClass
 
             % note: K & Av must be of the same polarity!
             if K*Av_min < 0
-                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!\n");
+                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!");
             end
 
-            % try  CS stage with miller cap, then cascode stage with miller cap
-            [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
-            if ~possible
-                [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
-            end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!\n");
+            % try CS stage with miller cap, then cascode stage with miller cap
+            try
+                sizing_chart = evaluate_integIV_CS_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
+            catch
+                sizing_chart = evaluate_integIV_cascode_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
             end
 
             % get tf parameters

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_offset, CL, PDK)   
+function sizing_chart = evaluate_comp_self_biased(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a self-biased comparator 
     % and sizes it using the gm/ID methodology.
 
@@ -12,9 +12,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
-    %   sizing_chart [struct]: sizing chart for OTA
+    %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
     %       Gm1 [num]: total transconductance
@@ -78,8 +76,6 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
     % gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
-
     % write gm/ID parameter equations
     % size for slewing response
     SR_min = (VDD - VSS)/tp;
@@ -88,6 +84,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
     self_gain_min = Av_min;
     
     % size inverter pairs
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
 
@@ -106,7 +103,7 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
             id_W_N = abs(id_W_N_chart(closest_index, 2*i).(1));
             Wn = ID/id_W_N; 
 
-            % if W is too small, increase ID & gm until it's sufficient
+            % if W is too small, modify ID & gm until it's sufficient
             if Wn < Wmin
                 Wn = Wmin;
                 ID = Wn*id_W_N;
@@ -132,11 +129,12 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
                 id_W_P = abs(id_W_P_chart(closest_index, 2*j).(1));
                 Wp = ID/id_W_P;
 
-                % if W is too small, set to min size
+                % if W is too small, modify ID & gm until it's sufficient
                 if Wp < Wmin
                     Wp = Wmin;
                     gmn = gmn*Wp*id_W_P/ID;
                     ID = Wp*id_W_P;
+                    Wn = max(Wmin, ID/id_W_N); % resize Wn to maintain NP balance
                 end
                 gmp = (gmID_array(closest_index))*ID;
 
@@ -155,6 +153,10 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
                     Wp = ID/id_W_P;
                     offset_sq = AVTn^2/Wn/Ln + AVTp^2/Wp/Lp;
                     offset = sqrt(offset_sq);
+
+                    if any([Wn, Wp] > Wmax)
+                        error("Transistor width exceeded Wmax (%sm)! Please reduce offset requirements.", num2spectre(Wmax));
+                    end
                 end
 
                 possible = 1;
@@ -167,52 +169,58 @@ function [possible, sizing_chart] = evaluate_comp_self_biased(tp, Av_min, max_of
         end
     end
 
-    if possible
-        % size bias transistors
-        % use same lengths as inverter pairs
-        Lb = Ln; Lt = Lp;
-        Wb = Wn*inv_bias_W_ratio; 
-        Wt = Wp*inv_bias_W_ratio;
-        % if W is too small, set to min size
-        if Wb < Wmin
-            Wb = Wmin;
-        end
-        if Wt < Wmin
-            Wt = Wmin;
-        end
-
-        % calculate slewing current
-        Iout = ID*2*DC_max_curr_ratio;
-
-        % calculate Gm
-        Gm = gmn + gmp;
-    
-        % calculate impedances
-        rop = self_gain_P/gmp;
-        ron = self_gain_N/gmn;
-        Rs = 1/(1/ron + 1/rop);
-        Rout = 1/(1/ron + 1/rop);
-
-        % calculate gain
-        Av = Gm*Rout;
-
-        % calculate capacitances
-        [cgs_N, cgd_N] = calculate_cgs_cgd(Wn, Ln, cgso, tox);
-        [cgs_P, cgd_P] = calculate_cgs_cgd(Wp, Lp, cgso, tox);
-        % [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
-        % [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
-
-        Cin = cgs_N + cgd_N + cgs_P + cgd_P;
-        Cs = Rs*(gmn*cgd_N + gmp*cgd_P); % + cgs_B + cgd_B + cgs_T + cgd_T 
-        Cout = cgd_N + cgd_P;
-
-        % calculate total area & IQ for performance comparison
-        total_area = 2*Wn*Ln + 2*Wp*Lp + Wt*Lt + Wb*Lb;
-        IQ = ID;
-
-        sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm1', Gm, 'Wn', Wn, 'Ln', Ln, ...
-            'Wp', Wp, 'Lp', Lp, 'Wt', Wt, 'Lt', Lt, 'Wb', Wb, 'Lb', Lb, 'ID', ID, 'Iout', Iout, ...
-            'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, ...
-            'VOL', VSS, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
+    if ~possible
+        error("The inverter pair specifications were not able to be met. Sizing failed.")
     end
+
+    if any([Wn, Wp] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % size bias transistors
+    % use same lengths as inverter pairs
+    Lb = Ln; Lt = Lp;
+    Wb = Wn*inv_bias_W_ratio; 
+    Wt = Wp*inv_bias_W_ratio;
+    % if W is too small, set to min size (ratio is less than 1)
+    if Wb < Wmin
+        Wb = Wmin;
+    end
+    if Wt < Wmin
+        Wt = Wmin;
+    end
+
+    % calculate slewing current
+    Iout = ID*2*DC_max_curr_ratio;
+
+    % calculate Gm
+    Gm = gmn + gmp;
+
+    % calculate impedances
+    rop = self_gain_P/gmp;
+    ron = self_gain_N/gmn;
+    Rs = 1/(1/ron + 1/rop);
+    Rout = 1/(1/ron + 1/rop);
+
+    % calculate gain
+    Av = Gm*Rout;
+
+    % calculate capacitances
+    [cgs_N, cgd_N] = calculate_cgs_cgd(Wn, Ln, cgso, tox);
+    [cgs_P, cgd_P] = calculate_cgs_cgd(Wp, Lp, cgso, tox);
+    % [cgs_T, cgd_T] = calculate_cgs_cgd(Wt, Lt, cgso, tox);
+    % [cgs_B, cgd_B] = calculate_cgs_cgd(Wb, Lb, cgso, tox);
+
+    Cin = cgs_N + cgd_N + cgs_P + cgd_P;
+    Cs = Rs*(gmn*cgd_N + gmp*cgd_P); % + cgs_B + cgd_B + cgs_T + cgd_T 
+    Cout = cgd_N + cgd_P;
+
+    % calculate total area & IQ for performance comparison
+    total_area = 2*Wn*Ln + 2*Wp*Lp + Wt*Lt + Wb*Lb;
+    IQ = ID;
+
+    sizing_chart = struct('topology', "self-biased", 'Av', Av, 'Gm1', Gm, 'Wn', Wn, 'Ln', Ln, ...
+        'Wp', Wp, 'Lp', Lp, 'Wt', Wt, 'Lt', Lt, 'Wb', Wb, 'Lb', Lb, 'ID', ID, 'Iout', Iout, ...
+        'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, 'VOH', VDD, ...
+        'VOL', VSS, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
 end
