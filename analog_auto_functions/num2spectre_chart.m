@@ -11,7 +11,6 @@ function new_chart = num2spectre_chart(sizing_chart)
     %       converted to strings of the spectre numerical notation
 
     fields = fieldnames(sizing_chart);
-    field_num = length(fields);
     new_chart = sizing_chart;
 
     for i = 1:1:field_num

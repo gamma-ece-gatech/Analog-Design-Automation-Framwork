@@ -39,17 +39,14 @@ classdef diffVVClass < SISOCellClass
             % user may choose minimum (magnitude) specifications
             diff@SISOCellClass(unique_name, tf(1), path);
 
-            % sign is determined by K, so Av should be unsigned
-            if Av_min < 0
-                error("ERROR: Polarity of differentiator defined by K. Leave Av unsigned!\n");
+            % note: K & Av must be of the same polarity!
+            if K*Av_min < 0
+                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!");
             end
 
             % try to implement an op-amp RC diffrator
-            [possible, sizing_chart] = evaluate_diffVV_OTA_with_CD_buffer(abs(K), C_ideal, Av_min, GBW_min, Cs, CL, diff.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No diff cell generated!\n");
-            end
-
+            sizing_chart = evaluate_diffVV_OTA_with_CD_buffer(abs(K), C_ideal, Av_min, GBW_min, Cs, CL, diff.PDK);
+            
             % get tf parameters
             rin = sizing_chart.Rin;
             rout = sizing_chart.Rout;

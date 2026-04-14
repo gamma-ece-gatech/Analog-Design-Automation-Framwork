@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(Av, vocm, iQ, RL, fs)   
+function sizing_chart = evaluate_Av_R_divider_with_Cs(Av, vocm, iQ, RL, fs)   
     % This function takes the specifications for a resistive divider. 
     % The resistive (and thus gain) range used is fixed.
     % This topology also includes a feedforward capacitor Cs that is used
@@ -16,8 +16,6 @@ function [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(Av, vocm, iQ, 
     %   fs [num]: desired frequency for the zero-pole pair
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the resistive divider
     %       topology [str]: voltage gain cell hardware topology
     %       Av [num]: voltage gain
@@ -35,24 +33,36 @@ function [possible, sizing_chart] = evaluate_Av_R_divider_with_Cs(Av, vocm, iQ, 
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
  
+    
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Cmin = PDK_info.Cmin;
+        Cmax = PDK_info.Cmax;
+    else
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
+    end
 
     % sizing the resistive divider
-    [possible, sizing_chart] = evaluate_Av_R_divider(Av, vocm, iQ, RL);
+    try
+        sizing_chart = evaluate_Av_R_divider(Av, vocm, iQ, RL);
+    catch
+        error("R divider unable to be generated in Av cell!")
+    end
 
     % calculate Cs s.t. zero-pole pair is centered around frequency fs
     % make fs = 0.5*(zs + psx):
     R1 = sizing_chart.R1; R2 = sizing_chart.R2; Rout = sizing_chart.Rout;
     
     Cs = (R1 + 2*R2)/(4*pi*fs*R1*R2);
-    zs = 1/(2*pi*Cs*R1);
-    psx = 1/(2*pi*Cs*Rout);
-    if isinf(Cs) || (Cs == 0)
-        possible = 0;
+    % check that Cs is permittable
+    if (Cs > Cmax) || (Cs < Cmin)
+        error("Compensation capacitor Cs (%s) is out of range! Please adjust the desired frequency response.", num2spectre(Cs));
     end
-    
+   
     % add new fields to Av_R_divider struct
     sizing_chart.topology = sizing_chart.topology + " with Cs";
     sizing_chart.Cs = Cs;
-    sizing_chart.zs = zs;
-    sizing_chart.psx = psx; 
+    sizing_chart.zs = 1/(2*pi*Cs*R1);
+    sizing_chart.psx = 1/(2*pi*Cs*Rout); 
 end

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, PDK)   
+function sizing_chart = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, PDK)   
     % This function takes the specifications for a fully differential
     % telescopic OTA and sizes it using the gm/ID methodology.
     % The goal is to meet the minimum specs while minimizing power.
@@ -14,8 +14,6 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Gm [num]: overall transconductance that can be sized for
@@ -48,9 +46,10 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
         L = PDK_info.L;
         path = PDK_info.path;
         VDD = PDK_info.VDD; 
-        % VSS = PDK_info.VSS;
+        VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -77,7 +76,7 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
     end
     
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
+    possible = 0; 
 
     if Av == 0 % sizing for frequency specifications
         % write gm/ID parameter equations for telescopic OTA:
@@ -155,7 +154,7 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
                     id_W_load = id_W_L_chart(closest_index, 2*j).(1);
                     W_load = abs(ID/id_W_load); % load successfully sized
 
-                    % if W_gm is too small, set to minimum size
+                    % if W_load is too small, set to minimum size
                     if W_load < Wmin
                         W_load = Wmin;
                     end
@@ -172,35 +171,8 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
             end
 
             if possible
-                % calculate output impedance
-                rout_gm = gm*ro_gm^2;
-                rout_load = gm_load*ro_load^2;
-                Rout = 1/(1/rout_gm + 1/rout_load);
-
-                if N_type
-                    % calculate capacitances
-                   [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                   [cgs_load, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-
-                    Cin = cgs_gm + 2*cgd_gm;
-                    Cout = cgd_gm + cgd_load;
-
-                    % calculate VOH & VOL_minus_VICM
-                    VOH = VDD - 2*(VGS_L - VTH);
-                    VOL_minus_VICM = -VTH + (VGS_Gm - VTH); % VOL = VICM - VTH + VDSAT(Gm)
-
-                    % calculate pm & zmx & VOCM for d2s cells
-                    pm = gm_load/2/pi/(2*cgs_load + cgd_load + cgd_gm);
-                    zmx = 2*pm;
-                    VOCM = VDD - VGS_L;
-                end                
-
-                sizing_chart = struct('topology', "telescopic OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, 'L_load', ...
-                    L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VOH, 'VOL_minus_VICM', VOL_minus_VICM, ...
-                    'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
                 break
             end
-        % end
         end
 
     else % size for DC voltage gain
@@ -279,7 +251,7 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
                     id_W_load = id_W_L_chart(closest_index, 2*j).(1);
                     W_load = abs(ID/id_W_load); % load successfully sized
 
-                    % if W_gm is too small, set to minimum size
+                    % if W_load is too small, set to minimum size
                     if W_load < Wmin
                         W_load = Wmin;
                     end
@@ -296,34 +268,43 @@ function [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(Gm, Av, BW, CL, P
             end
     
             if possible
-                % calculate output impedance
-                rout_gm = gm*ro_gm^2;
-                rout_load = gm_load*ro_load^2;
-                Rout = 1/(1/rout_gm + 1/rout_load);
-
-                if N_type
-                    % calculate capacitances
-                   [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                   [cgs_load, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-
-                    Cin = cgs_gm + 2*cgd_gm;
-                    Cout = cgd_gm + cgd_load;
-
-                    % calculate VOH & VOL_minus_VICM
-                    VOH = VDD - 2*(VGS_L - VTH);
-                    VOL_minus_VICM = -VTH + (VGS_Gm - VTH); % VOL = VICM - VTH + VDSAT(Gm)
-
-                    % calculate pm & zmx & VOCM for d2s cells
-                    pm = gm_load/2/pi/(2*cgs_load + cgd_load + cgd_gm);
-                    zmx = 2*pm;
-                    VOCM = VDD - VGS_L;
-                end                
-
-                sizing_chart = struct('topology', "telescopic OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, 'L_load', ...
-                    L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VOH, 'VOL_minus_VICM', VOL_minus_VICM, ...
-                    'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
                 break
             end
         end    
     end
+
+    if ~possible
+        error("The OTA specifications were not able to be met. Sizing failed.")
+    end
+
+    if any([W_gm, W_load] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate output impedance
+    rout_gm = gm*ro_gm^2;
+    rout_load = gm_load*ro_load^2;
+    Rout = 1/(1/rout_gm + 1/rout_load);
+
+    if N_type
+        % calculate capacitances
+       [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+       [cgs_load, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+
+        Cin = cgs_gm + 2*cgd_gm;
+        Cout = cgd_gm + cgd_load;
+
+        % calculate VOH & VOL_minus_VICM
+        VOH = VDD - 2*(VGS_L - VTH);
+        VOL_minus_VICM = -VTH + (VGS_Gm - VTH); % VOL = VICM - VTH + VDSAT(Gm)
+
+        % calculate pm & zmx & VOCM for d2s cells
+        pm = gm_load/2/pi/(2*cgs_load + cgd_load + cgd_gm);
+        zmx = 2*pm;
+        VOCM = VDD - VGS_L;
+    end                
+
+    sizing_chart = struct('topology', "telescopic OTA", 'Gm', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, 'L_load', ...
+        L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VOH, 'VOL_minus_VICM', VOL_minus_VICM, ...
+        'pm', pm, 'zmx', zmx, 'VOCM', VOCM);
 end

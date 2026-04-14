@@ -22,16 +22,12 @@ classdef SumClass < SoftCellClass
     %       2. port [int]: output port number of 'block' that feeds this
     %           connection
     %       3. net [str]: name of net connecting this cell and 'block'
-    %       *This cell array only has one entry, because we only have one
-    %       input port.AAAAAAAAAA
     %   dst_blocks [cell array]: cell array of structs that contain
     %       references to all blocks that this soft cell block feeds into
     %       1. block: SoftCellClass obj receiving signal from this cell 
     %       2. port [int]: input port number of 'block' that receives this
     %           connection
     %       3. net [str]: name of net connecting this cell and 'block'
-    %       *This cell array only has one entry, because we only have one
-    %       output port.AAAAAAAAAA
     %
     %   chart [struct]: a struct that stores the sizing charts produced by
     %       the gmID methodology scripts

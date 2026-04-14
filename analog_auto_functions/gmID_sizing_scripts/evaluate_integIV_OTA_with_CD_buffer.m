@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, GBW, Cs, CL, PDK)  
+function sizing_chart = evaluate_integIV_OTA_with_CD_buffer(K, Av, GBW, Cs, CL, PDK)  
     % This function takes the specifications for an inverting op-amp
     % integrator. The integrator uses an op-amp circuit that consists of an
     % appropriate OTA + a common drain buffer sized with gm/ID methodology. 
@@ -15,8 +15,6 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the OTA with added/modified fields:
     %       topology [str]: integrator cell hardware topology
     %       Av [num]: voltage gain
@@ -56,6 +54,7 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
         Cmin = PDK_info.Cmin;
         Cmax = PDK_info.Cmax;
     else
@@ -84,8 +83,17 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
     end
 
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
     C = 1/K/Av; % guess
+
+    % check that Cs is permittable
+    if (Cs > Cmax) || (Cs < Cmin)
+        error("Compensation capacitor Cs is out of range! Pick a value between %sF and %sF.", num2spectre(Cmin), num2spectre(Cmax));
+    end
+
+    % check that C is permittable
+    if (C > Cmax) || (C < Cmin)
+        error("Feedback capacitor C (%sF) is out of range! Please change K/Av specifications.", num2spectre(C));
+    end
 
     % write gm/ID parameter equations
     gm_OTA = GBW*2*pi*Cs;
@@ -97,19 +105,23 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
 
     % size OTA
     % try 5T OTA, then telescopic OTA, then folded-cascode OTA
-    [possible_OTA, sizing_chart_OTA] = evaluate_Gm_5T_OTA(gm_OTA, Av, -1, 0, PDK);
-    if ~possible_OTA
-        [possible_OTA, sizing_chart_OTA] = evaluate_Gm_telescopic_OTA(gm_OTA, Av, -1, 0, PDK);
-    end
-    if ~possible_OTA
-        [possible_OTA, sizing_chart_OTA] = evaluate_Gm_folded_cascode_OTA(gm_OTA, Av, -1, 0, PDK);
-    end
-    if ~possible_OTA
-        error('OTA unable to be generated in integVV cell!');
+    try
+        sizing_chart_OTA = evaluate_Gm_5T_OTA(gm_OTA, Av, -1, 0, PDK);
+    catch
+        try 
+            sizing_chart_OTA = evaluate_Gm_telescopic_OTA(gm_OTA, Av, -1, 0, PDK);
+        catch
+            try
+                sizing_chart_OTA = evaluate_Gm_folded_cascode_OTA(gm_OTA, Av, -1, 0, PDK);
+            catch
+                error('OTA unable to be generated in integIV cell!');
+            end
+        end
     end
 
     % then size the buffer
     % first, size the transconductor
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
 
@@ -140,7 +152,7 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
             id_W_gm = id_W_Gm_chart(closest_index, 2*i).(1);
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
-            % if W_gm is too small, increase ID & gm until it's sufficient
+            % if W_gm is too small, modify ID & gm until it's within bounds
             if W_gm < Wmin
                 W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
@@ -177,11 +189,11 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
                 id_W_load = id_W_L_chart(closest_index, 2*j).(1);
                 W_load = abs(ID/id_W_load); % load successfully sized
 
-                % if W_gm is too small, set to minimum size
+                % if W_load is too small, set to minimum size
                 if W_load < Wmin
                     W_load = Wmin;
                 end
-
+                
                 % exit transconductor gm/ID search
                 possible = 1;
 
@@ -193,39 +205,47 @@ function [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(K, Av, G
         end
 
         if possible
-            % calculate output impedance
-            Rout = 1/(1/ro_load + gm);
-            C = 1/K/(gm*Rout + 1);
-
-            % calculate gains
-            buffer_gain = gm*Rout;
-            OTA_gain = sizing_chart_OTA.Gm*sizing_chart_OTA.Rout;
-            total_Av = OTA_gain*buffer_gain;
-
-            if N_type
-                % calculate Cs & Cout
-                % [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-                % loaded_Cs = Cs + Cin + sizing_chart.Cout;
-                Cin = C*abs(total_Av);
-                Cout = cgd_load + C;
-
-                % calculate VOH & VOL
-                VOH = VDD - (VGS_Gm - VTH);
-                VOL = VSS + (VGS_L - VTH);
-
-                % calculate VOCM (for single-ended operation)
-                VOCM = sizing_chart_OTA.VOCM - VGS_Gm;
-            end
-
-            sizing_chart = struct('topology', sizing_chart_OTA.topology + "-based C integrator", 'C', C, ...
-                'Gm', sizing_chart_OTA.Gm, 'gm_buffer', gm, 'buffer_gain', buffer_gain, 'OTA_gain', OTA_gain, 'Av', total_Av, ...
-                'W_gm', sizing_chart_OTA.W_gm, 'L_gm', sizing_chart_OTA.L_gm, 'W_load', sizing_chart_OTA.W_load, 'L_load', ...
-                sizing_chart_OTA.L_load, 'buffer_W_gm', W_gm, 'buffer_L_gm', L_gm, 'buffer_W_load', W_load, ...
-                'buffer_L_load', L_load, 'ID', sizing_chart_OTA.ID, 'ID2', ID, 'Rs', sizing_chart_OTA.Rout, 'Cs', Cs, ...
-                'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VOH, 'VOL', VOL, 'VOCM', VOCM);
-            
             break
         end
     end
+
+    if ~possible
+        error("The buffer specifications were not able to be met. Sizing failed.")
+    end
+
+    if any([W_gm, W_load] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate output impedance
+    Rout = 1/(1/ro_load + gm);
+    C = 1/K/(gm*Rout + 1);
+
+    % calculate gains
+    buffer_gain = gm*Rout;
+    OTA_gain = sizing_chart_OTA.Gm*sizing_chart_OTA.Rout;
+    total_Av = OTA_gain*buffer_gain;
+
+    if N_type
+        % calculate Cs & Cout
+        % [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+        [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+        % loaded_Cs = Cs + Cin + sizing_chart.Cout;
+        Cin = C*abs(total_Av);
+        Cout = cgd_load + C;
+
+        % calculate VOH & VOL
+        VOH = VDD - (VGS_Gm - VTH);
+        VOL = VSS + (VGS_L - VTH);
+
+        % calculate VOCM (for single-ended operation)
+        VOCM = sizing_chart_OTA.VOCM - VGS_Gm;
+    end
+
+    sizing_chart = struct('topology', sizing_chart_OTA.topology + "-based C integrator", 'C', C, ...
+        'Gm', sizing_chart_OTA.Gm, 'gm_buffer', gm, 'buffer_gain', buffer_gain, 'OTA_gain', OTA_gain, 'Av', total_Av, ...
+        'W_gm', sizing_chart_OTA.W_gm, 'L_gm', sizing_chart_OTA.L_gm, 'W_load', sizing_chart_OTA.W_load, 'L_load', ...
+        sizing_chart_OTA.L_load, 'buffer_W_gm', W_gm, 'buffer_L_gm', L_gm, 'buffer_W_load', W_load, ...
+        'buffer_L_load', L_load, 'ID', sizing_chart_OTA.ID, 'ID2', ID, 'Rs', sizing_chart_OTA.Rout, 'Cs', Cs, ...
+        'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VOH, 'VOL', VOL, 'VOCM', VOCM);
 end

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_sum_I_R_adder(R1, R2, PDK)   
+function sizing_chart = evaluate_sum_I_R_adder(R1, R2, PDK)   
     % This function takes the specifications for a resistive adder for
     % currents Iin1 and Iin2.
 
@@ -8,8 +8,6 @@ function [possible, sizing_chart] = evaluate_sum_I_R_adder(R1, R2, PDK)
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the current summer
     %       topology [str]: sum cell hardware topology
     %       Ai1 [num]: current gain Iout/Iin1
@@ -42,7 +40,5 @@ function [possible, sizing_chart] = evaluate_sum_I_R_adder(R1, R2, PDK)
     % calculate Av1 & Av2
     Ai1 = 1; Ai2 = 1;
 
-    possible = 1;
-    sizing_chart = struct('topology', "resistive adder", 'Ai1', Ai1, 'Ai2', Ai2, 'R1', R1, 'R2', R2, 'VOH', Inf, 'VOL', -Inf); 
-    
+    sizing_chart = struct('topology', "resistive adder", 'Ai1', Ai1, 'Ai2', Ai2, 'R1', R1, 'R2', R2, 'VOH', Inf, 'VOL', -Inf);    
 end

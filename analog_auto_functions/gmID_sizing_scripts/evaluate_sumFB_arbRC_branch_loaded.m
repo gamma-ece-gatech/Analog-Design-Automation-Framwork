@@ -1,12 +1,10 @@
-function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, operation) 
+function sizing_chart = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, operation, PDK) 
     % This function takes the specifications for a voltage adder with an
     % arbitrary RC network at each port (to be used in filter synthesis).
     % This circuit takes the RC network specified and calculates the
     % associated DC gain(s), poles, and zero(s) of the response. 
 
-    % NOTE: For R that is open, set R = Inf. For C that is open, set C = 0.
-    % To represent a short, let R = 0. Only the 1st input
-    % is allowed to be a short branch!
+    % NOTE: Currently does not support either branch being a short-circuit!
 
     % Inputs:
     %   R1 [num]: series resistance between input port 1 and output port
@@ -18,10 +16,9 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
     %   operation [str]: a string that tells us whether we are adding or
     %       subtracting voltages at this junction. if operation = "+", we
     %       are 
+    %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the voltage summer
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av1 [num]: voltage gain from input 1 to output
@@ -38,24 +35,39 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
     %       VOH [num]: maximum output voltage before we exit saturation
     %       VOL [num]: minimum output voltage before we exit saturation
 
-    possible = 0;
-    if (C1 == Inf) || (C2 == Inf)
-        % invalid C1 & C2 values
-        error('ERROR: Series capacitances cannot be infinite! No sizing possible.');
-    elseif (R2 == 0) || (R1 == 0)
-        % invalid R2 value
-        error('ERROR: R1 & R2 cannot be zero! No sizing possible.');
-    elseif (R1 == Inf) && (C1 == 0)
+    % GET PDK INFO:
+    [valid_PDK, PDK_info] = get_PDK_info(PDK);
+    if valid_PDK
+        Cmin = PDK_info.Cmin;
+        Cmax = PDK_info.Cmax;
+        Rmin = PDK_info.Rmin;
+        Rmax = PDK_info.Rmax;
+    else
+        error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
+    end
+
+    if (R1 == Inf) && (C1 == 0)
         % port 1 is an open circuit
         error('ERROR: Input port 1 sees an open circuit! No sizing possible.');
     elseif (R2 == Inf) && (C2 == 0)
         % port 2 is an open circuit
         error('ERROR: Input port 2 sees an open circuit! No sizing possible.');
-    elseif (RL == 0) || (CL == Inf)
-        error('ERROR: Invalid load! Output will be shorted to ground. No sizing possible.');
     else
-        topology = "loaded RC adder";
+        if (RL == Inf) && (CL == 0)
+            topology = "RC adder";
+        else
+            topology = "loaded RC adder";
+        end
 
+        % check that all R's are within bound (allow Inf values)
+        if any(~isinf([R1, R2, RL]) & ([R1, R2, RL] > Rmax)) || any([R1, R2, RL] < Rmin)
+            error("Resistor is out of range! Pick a value between %sOhm and %sOhm.", num2spectre(Rmin), num2spectre(Rmax));
+        end
+        % check that all C's are within bound (allow 0 values)
+        if any(~([C1, C2, CL] == 0) & ([C1, C2, CL] < Cmin)) || any([C1, C2, CL] > Cmax)
+            error("Capacitor is out of range! Pick a value between %sF and %sF.", num2spectre(Cmin), num2spectre(Cmax));
+        end
+        
         % calculate input impedance at port 1
         Req = 1/((1/R2) + (1/RL));
         if (Req == Inf)
@@ -125,7 +137,6 @@ function [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R
     end
 
     % fill out sizing chart
-    possible = 1;
     sizing_chart = struct('topology', topology, 'Av1', Av1, 'Av2', Av2, 'BW', BW, 'fz1', fz1, 'fz2', fz2, ...
         'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, 'VOH', Inf, 'VOL', -Inf);
 end

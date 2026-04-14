@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, PDK)   
+function sizing_chart = evaluate_rdac_thermo(B, Rout_total, PDK)   
     % This function takes the specifications for a resistor DAC (RDAC) with
     % thermometer encoding and sizes it methodologically.
 
@@ -12,8 +12,6 @@ function [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, PDK)
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Ru [num array]: RDAC unit resistance
@@ -43,7 +41,7 @@ function [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, PDK)
         VDD = PDK_info.VDD; 
         VSS = PDK_info.VSS;
         % VTH = PDK_info.VTH;
-        % Wmin = PDK_info.Wmin;
+        Wmin = PDK_info.Wmin;
         % Wmax = PDK_info.Wmax;
         Rmin = PDK_info.Rmin;
         Rmax = PDK_info.Rmax;
@@ -57,14 +55,12 @@ function [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, PDK)
     R_unit = M*Rout_total;
     if (R_unit < Rmin) || (R_unit > Rmax)
         error("Unit R of %0.3e Ohms for the RDAC is out of range!", R_unit);
-    else
-        possible = 1;
     end
     In = (VDD - VSS)/R_unit;
     
     % switches have minimum length and fixed width 
     Ls = L(1);
-    Ws = Ls*switch_W_L_ratio;
+    Ws = Wmin*switch_W_L_ratio;
     
     % NO RON PREDICTION CURRENTLY
     Rop = NaN; Rom = NaN;

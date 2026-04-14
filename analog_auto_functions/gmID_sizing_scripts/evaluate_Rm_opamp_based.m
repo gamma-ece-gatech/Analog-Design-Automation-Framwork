@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Rm_opamp_based(Rm, Av, BW, Cs, CL, PDK)   
+function sizing_chart = evaluate_Rm_opamp_based(Rm, Av, BW, Cs, CL, PDK)   
     % This function takes the specifications for a transimpedance amplifier
     % consisting of an appropriate op-amp + feedback resistor and
     % sizes it using the gm/ID methodology.
@@ -14,8 +14,6 @@ function [possible, sizing_chart] = evaluate_Rm_opamp_based(Rm, Av, BW, Cs, CL, 
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the op-amp with added/modified fields:
     %       topology [str]: voltage gain cell hardware topology
     %       Rm [num]: transimpedance gain
@@ -44,29 +42,26 @@ function [possible, sizing_chart] = evaluate_Rm_opamp_based(Rm, Av, BW, Cs, CL, 
     %% GM/ID METHODOLOGY
     % size feedback resistor
     if (Rm > Rmax) || (Rm < Rmin)
-        error('Requested feedback resistance %0.3e out of %0.3e to %0.3e resistance range!', Rm, Rmin, Rmax);
-    else
-        Rf = Rm;
+        error("Feedback resistor Rm is out of range! Pick a value between %sOhms and %sOhms.", num2spectre(Rmin), num2spectre(Rmax));
     end
 
     % size op-amp 
-    [possible, sizing_chart_opamp] = evaluate_Av_OTA_with_CD_buffer(Av, BW, Cs, CL, "N", PDK);
-    if ~possible
+    try
+        sizing_chart_opamp = evaluate_Av_OTA_with_CD_buffer(Av, BW, Cs, CL, "N", PDK);
+    catch
         error('Op-amp unable to be generated in Rm cell!');
     end
 
-    if possible
-        % calculate parameters
-        Av_opamp = sizing_chart_opamp.Av;
-        real_Rm = -Rf*Av_opamp/(Av_opamp + 1);
-        Rin = Rf/(1 + Av_opamp);
-        Cin = sizing_chart_opamp.Cin; % *(1 + Av_opamp); because the input pole is only reduced by (1 + Av), which is handled by Rin
-        Rout = eval_parallel([Rf, sizing_chart_opamp.Rout])/(1 + Av_opamp);
-        Cout = sizing_chart_opamp.Cout; % *(1 + Av_opamp); because the output pole is only reduced by (1 + Av), which is handled by Rout
+    % calculate parameters
+    Av_opamp = sizing_chart_opamp.Av;
+    real_Rm = -Rf*Av_opamp/(Av_opamp + 1);
+    Rin = Rf/(1 + Av_opamp);
+    Cin = sizing_chart_opamp.Cin; % *(1 + Av_opamp); because the input pole is only reduced by (1 + Av), which is handled by Rin
+    Rout = eval_parallel([Rf, sizing_chart_opamp.Rout])/(1 + Av_opamp);
+    Cout = sizing_chart_opamp.Cout; % *(1 + Av_opamp); because the output pole is only reduced by (1 + Av), which is handled by Rout
 
-        sizing_chart = struct('topology', "TIA with " + sizing_chart_opamp.topology, "Rm", real_Rm, "Rf", Rf, ...
-            "Av_opamp", Av_opamp, "Rs", sizing_chart_opamp.Rs, "Cs", sizing_chart_opamp.Cs, ...
-            "Rout_opamp", sizing_chart_opamp.Rout, "Rin", Rin, "Cin", Cin, "Rout", Rout, "Cout", Cout, ...
-            "VOH", sizing_chart_opamp.VOH, "VOL", sizing_chart_opamp.VOL);
-    end
+    sizing_chart = struct('topology', "TIA with " + sizing_chart_opamp.topology, "Rm", real_Rm, "Rf", Rf, ...
+        "Av_opamp", Av_opamp, "Rs", sizing_chart_opamp.Rs, "Cs", sizing_chart_opamp.Cs, ...
+        "Rout_opamp", sizing_chart_opamp.Rout, "Rin", Rin, "Cin", Cin, "Rout", Rout, "Cout", Cout, ...
+        "VOH", sizing_chart_opamp.VOH, "VOL", sizing_chart_opamp.VOL);
 end

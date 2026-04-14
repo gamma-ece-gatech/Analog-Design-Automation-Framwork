@@ -47,12 +47,10 @@ classdef integIVzClass < SISOCellClass
             end
 
             % try CS stage with miller cap, then cascode stage with miller cap
-            [possible, sizing_chart] = evaluate_integIV_CS_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
-            if ~possible
-                [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
-            end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!");
+            try
+                sizing_chart = evaluate_integIV_CS_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
+            catch
+                sizing_chart = evaluate_integIV_cascode_active_integrator(abs(K), abs(Av_min), fnd_min, expected_CL, integ.PDK);
             end
 
             % get tf parameters

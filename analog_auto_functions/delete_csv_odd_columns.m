@@ -18,9 +18,9 @@ files = {
 };
 
 % loop through all .csv files
-for i = 1:1:length(files)
+for file = files
     % read old .csv file
-    old_csv = fullfile(path, files{i});
+    old_csv = fullfile(path, file);
     old_matrix = readmatrix(old_csv);
     
     % remove every odd column
@@ -28,7 +28,7 @@ for i = 1:1:length(files)
     new_matrix(:, 1:2:end) = [];
 
     % write to new .csv file
-    new_csv = fullfile(path, "compressed_" + files{i});
+    new_csv = fullfile(path, "compressed_" + file);
     writematrix(new_matrix, new_csv);
 end
 

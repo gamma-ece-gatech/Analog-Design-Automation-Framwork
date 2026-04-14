@@ -51,18 +51,9 @@ classdef MvClass < SumFBClass
 
             Mv@SumFBClass(unique_name, sum_tf, "-", path);
             Mv.expression = sumblk_expression;
-
-            % gain cannot be less than 1!
-            % no point in inverting gain --> just flip input terminals
-            if (Av_min <= 1)
-                error("Gain of a gained voltage subtractor must be positive and greater than 1. No Mv cell generated!");
-            end
             
             % size like a two-stage op-amp
-            [possible, sizing_chart] = evaluate_Mv_OTA_with_CD_buffer(Av_min, GBW_min, fnd_min, expected_CL, Mv.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Mv cell generated!");
-            end
+            sizing_chart = evaluate_Mv_OTA_with_CD_buffer(Av_min, GBW_min, fnd_min, expected_CL, Mv.PDK);
 
             % get transfer function parameters
             rin = sizing_chart.Rin;

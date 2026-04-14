@@ -17,6 +17,7 @@ function [H, L, soft_cell_array] = generate_LDO(vin, vo, vr, ALNR_max, Rout_max,
     %   ifb: expected iQ loss through resistive divider network
     %   ESR: expected ESR value for Co output capacitor
     %   RL: expected resistive load
+    %   mymodel: simulink path to add soft cells to
     
     % specify: CL, io_nom, io_max, vin, vr, vo, ESR, ALNR_max,
     % Rout_max, tr_LG, ifb

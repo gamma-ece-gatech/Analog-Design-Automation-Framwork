@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)   
+function sizing_chart = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)   
     % This function takes the specifications for a voltage amplifier
     % consisting of a common-drain output buffer sizes it using the gm/ID 
     % methodology. 
@@ -13,8 +13,6 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
     %   PDK [str]: name of PDK used to size this system
 
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart of the buffer
     %       topology [str]: voltage gain cell hardware topology
     %       Av [num]: buffer voltage gain
@@ -56,6 +54,7 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH;
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -90,13 +89,12 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
     fT_min = 10*GBW;
     
     % sizing the buffer stage
-    possible = 0; sizing_chart = struct();
-
     if (Av ~= 1)
-        return;
+        error("Buffers target gain of 1. Please adjust Av or pick another soft cell!");
     end
 
     % first, size the transconductor
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
 
@@ -121,7 +119,7 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
             id_W_gm = id_W_Gm_chart(closest_index, 2*i).(1);
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
-            % if W_gm is too small, increase ID & gm until it's sufficient
+            % if W_gm is too small, modify ID & gm until it's within bounds
             if W_gm < Wmin
                 W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
@@ -158,7 +156,7 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
                 id_W_load = id_W_L_chart(closest_index, 2*j).(1);
                 W_load = abs(ID/id_W_load); % load successfully sized
 
-                % if W_gm is too small, set to minimum size
+                % if W_load is too small, set to minimum size
                 if W_load < Wmin
                     W_load = Wmin;
                 end
@@ -174,40 +172,50 @@ function [possible, sizing_chart] = evaluate_Av_CD_buffer(Av, GBW, CL, NP, PDK)
         end
 
         if possible
-            % calculate output impedance
-            Rout = 1/(1/ro_load + gm);
-
-            % calculate buffer gain
-            buffer_gain = gm*Rout;
-
-            if N_type
-                % calculate Cin & Cout
-                [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-                Cin = cgd_gm;
-                Cout = cgd_load;
-
-                % calculate VOH & VOL_minus_VICM
-                VOH = VDD - (VGS_Gm - VTH);
-                VOL = VSS + (VGS_L - VTH);
-                VICM_minus_VOCM = VGS_Gm;
-            else
-                % calculate Cin & Cout
-                [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-                Cin = cgd_gm;
-                Cout = cgd_load;
-
-                % calculate VOH & VOL_minus_VICM
-                VOH = VDD - (VGS_L - VTH);
-                VOL = VSS + (VGS_Gm - VTH);
-                VICM_minus_VOCM = -VGS_Gm;
-            end
-
-            sizing_chart = struct('topology', "common drain buffer", 'Av', buffer_gain, 'gm_buffer', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, ...
-                'L_load', L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VICM_minus_VOCM', VICM_minus_VOCM, ...
-                'VOH', VOH, 'VOL', VOL, 'Ntype', N_type);
             break
         end
     end
+
+    if ~possible
+        error("The buffer specifications were not able to be met. Sizing failed.")
+    end
+
+    % ensure max transistor width is not exceeded
+    if any([W_gm, W_load] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate output impedance
+    Rout = 1/(1/ro_load + gm);
+
+    % calculate buffer gain
+    buffer_gain = gm*Rout;
+
+    if N_type
+        % calculate Cin & Cout
+        [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+        [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+        Cin = cgd_gm;
+        Cout = cgd_load;
+
+        % calculate VOH & VOL_minus_VICM
+        VOH = VDD - (VGS_Gm - VTH);
+        VOL = VSS + (VGS_L - VTH);
+        VICM_minus_VOCM = VGS_Gm;
+    else
+        % calculate Cin & Cout
+        [~, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+        [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+        Cin = cgd_gm;
+        Cout = cgd_load;
+
+        % calculate VOH & VOL_minus_VICM
+        VOH = VDD - (VGS_L - VTH);
+        VOL = VSS + (VGS_Gm - VTH);
+        VICM_minus_VOCM = -VGS_Gm;
+    end
+
+    sizing_chart = struct('topology', "common drain buffer", 'Av', buffer_gain, 'gm_buffer', gm, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', W_load, ...
+        'L_load', L_load, 'ID', ID, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VICM_minus_VOCM', VICM_minus_VOCM, ...
+        'VOH', VOH, 'VOL', VOL, 'Ntype', N_type);
 end

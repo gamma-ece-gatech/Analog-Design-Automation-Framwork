@@ -29,13 +29,13 @@ end
 % testbench parameters
 Fs = 100e6;
 amplitude = 0.9;
-QTZ_b = 1;
+QTZ_b = 4;
 netlist_only = 0;
 
 N = 2^12; % number of samples
-M = 17;
+Mn = 17;
 Tstop = N/Fs;
-Fin = Fs*M/N;
+Fin = Fs*Mn/N;
 OSR = 32; % for the output LPF
 near_bins = 5;
 t = 0:1/Fs:Tstop;
@@ -43,9 +43,10 @@ t = 0:1/Fs:Tstop;
 % soft cell model parameters
 VCM = 0.9; 
 FSR = 1.8;
+M = 2^(QTZ_b - 1);
 
 % integrators
-k_factor = 1; % reduce integrator K's by this factor to avoid huge caps
+k_factor = 1000; % reduce integrator K's by this factor to avoid huge caps
 Av_integ = 100;
 fnd_integ = 3*Fs;
 guess_Cin = 30e-15;
@@ -77,20 +78,18 @@ series_route(integ1, 1, yt_sink, 1, mymodel);
 rdac = RdacClass("rdac", QTZ_b, FSR, Rsum, 1, mymodel);
 series_route(rdac, 1, sum1, 2, mymodel);
 series_route(rdac, 1, vt_sink, 1, mymodel);
+[vref, comp, vn_sink] = generate_nbit_flash(QTZ_b, VCM, Fs, comp_tp, comp_offset, output_CL + rdac.Cout, mymodel);
+for i = 1:1:M
+    series_route(integ1, 1, comp{i}, 1, mymodel);
+    series_route(comp{i}, 1, rdac, i, mymodel);
+end
 
-vr1 = ConstSource("vr1", VCM, "voltage", 1, mymodel);
-comp1 = ClkCompClass("comp1", comp_tp, comp_offset, output_CL, 1, mymodel);
-comp1.set_Fs(Fs)
-vn1_sink = IVSink("vn1_sink", "digital", Inf, output_CL, 1, mymodel);
-series_route(integ1, 1, comp1, 1, mymodel);
-series_route(vr1, 1, comp1, 2, mymodel);
-series_route(comp1, 1, vn1_sink, 1, mymodel);
-series_route(comp1, 1, rdac, 1, mymodel);
+% complete tf routing
+connect_route([{sum1, integ1, rdac}, comp], sum1, 1, comp{1}, 1);
+return
 
 %% evaluate frequency response
 % % SIMULATE AC RESPONSE
-% % complete tf routing
-% connect_route({sum1, integ1, rdac, comp1}, sum1, 1, comp1, 1);
 % 
 % % GET NTF/STF
 % f = linspace(0, 2*Fs, 5000);
@@ -191,7 +190,7 @@ ylabel("Voltage(V)");
 hold off
 
 %% simulate transient response and FFT
-SQNR_max = 10*log10(9*(2^(QTZ_b - 1))^2*OSR^3/2/pi^2);
+SQNR_max = 10*log10(9*M^2*OSR^3/2/pi^2);
 
 % SIMULATE TRANSIENT
 % set_param(mymodel, ZeroCrossAlgorithm = "Adaptive");

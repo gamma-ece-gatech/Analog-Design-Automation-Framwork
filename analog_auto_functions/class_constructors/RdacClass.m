@@ -35,10 +35,7 @@ classdef RdacClass < ThermoSumClass
             rdac@ThermoSumClass(unique_name, B, path);
             
             % size RDAC with methodology
-            [possible, sizing_chart] = evaluate_rdac_thermo(B, Rout_total, rdac.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No RDAC cell generated!");
-            end
+            sizing_chart = evaluate_rdac_thermo(B, Rout_total, rdac.PDK);
 
             % get transfer function parameters
             Ru = sizing_chart.Ru;

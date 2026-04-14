@@ -7,9 +7,9 @@ function series_route(in, in_num, out, out_num, path)
     % We also load both sides of the connection with the port impedances.
 
     % Inputs:
-    %   in: SoftCellClass obj feeding 1st input
-    %   in_num [int]: relevant output number/port number of the first input
-    %   out: SoftCellClass obj receiving sum output
+    %   in: SoftCellClass obj feeding the input
+    %   in_num [int]: relevant output number/port number of the input
+    %   out: SoftCellClass obj receiving the output
     %   out_num [int]: relevant input number/port number of the output
     %   path [str]: Simulink destination path
 

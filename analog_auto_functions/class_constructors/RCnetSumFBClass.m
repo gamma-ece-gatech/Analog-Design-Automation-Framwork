@@ -71,19 +71,8 @@ classdef RCnetSumFBClass < SumFBClass
             % create soft cell object
             arbsum@SumFBClass(unique_name, sum_tf, op_array{1}, path);
 
-            % NOTE: If doesn't exist, set R1 = 0. If R2 is open, set R2 =
-            % Inf. If C1 or C2 is open, set C = 0.
-            if isinf(RL) && (CL == 0)
-                [possible, sizing_chart] = evaluate_sumFB_arbRC_branch(R1, C1, R2, C2, op_array{1});
-                if ~possible
-                    error("This combination of RC values is not supported! No RC network adder cell generated!");
-                end
-            else
-                [possible, sizing_chart] = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, op_array{1});
-                if ~possible
-                    error("This combination of RC values is not supported! No RC network adder cell generated!");
-                end
-            end
+            % size RC network
+            sizing_chart = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, op_array{1}, arbsum.PDK);
 
             % update properties
             arbsum.R = R_array;
@@ -808,8 +797,8 @@ classdef RCnetSumFBClass < SumFBClass
                 % Rin1 is not part of this sumblk's loop, but Rin2 is
                 if ~isempty(obj.loopgain)               
                     % consider this sumblk's FB impedance transformation
-                    for i = 1:1:length(obj.loopgain)
-                        loading_Rin = loading_Rin/(1 - obj.loopgain(i));
+                    for loop_gain = obj.loopgain
+                        loading_Rin = loading_Rin/(1 - loop_gain);
                     end
                 end
             end
@@ -828,8 +817,8 @@ classdef RCnetSumFBClass < SumFBClass
                 % Cin1 is not part of this sumblk's loop, but Cin2 is
                 if ~isempty(obj.loopgain)               
                     % consider this sumblk's FB impedance transformation
-                    for i = 1:1:length(obj.loopgain)
-                        loading_Cin = loading_Cin*(1 - obj.loopgain(i));
+                    for loop_gain = obj.loopgain
+                        loading_Cin = loading_Cin*(1 - loop_gain);
                     end
                 end
             end

@@ -35,16 +35,15 @@ classdef GmClass < SISOCellClass
         
             % try 5T OTA, then telescopic OTA, then folded-cascode OTA
             vol_depends_on_vicm = 1;
-            [possible, sizing_chart] = evaluate_Gm_5T_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
-            if ~possible
-                [possible, sizing_chart] = evaluate_Gm_telescopic_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
-            end
-            if ~possible
-                [possible, sizing_chart] = evaluate_Gm_folded_cascode_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
-                vol_depends_on_vicm = 0;
-            end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Gm cell generated!");
+            try
+                sizing_chart = evaluate_Gm_5T_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
+            catch
+                try
+                    sizing_chart = evaluate_Gm_telescopic_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
+                catch
+                    sizing_chart = evaluate_Gm_folded_cascode_OTA(abs(Gm_min), abs(Av_min), BW_min, expected_CL, Gm.PDK);
+                    vol_depends_on_vicm = 0;
+                end
             end
 
             % get tf parameters

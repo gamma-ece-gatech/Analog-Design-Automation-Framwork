@@ -304,9 +304,7 @@ classdef SISOCellClass < SoftCellClass
 
             % if this cell is in a feedback loop(s), divide the impedance
             % by the feedback loop's (1 - loop_gain)
-            loop_num = length(obj.feedback_sumblks.sumblk);
-            for j = 1:1:loop_num
-                loop_gain = obj.feedback_sumblks.loopgain(j);
+            for loop_gain = obj.feedback_sumblks.loopgain
                 loading_Rout = loading_Rout/(1 - loop_gain);
                 if (loading_Rout < 0)
                     error('ERROR: Negative resistance! %s''s closed-loop Rout is calculated to be %0.3e ohms!\n', obj.unique_name, loading_Rout);
@@ -343,9 +341,7 @@ classdef SISOCellClass < SoftCellClass
 
             % if this cell is in a feedback loop(s), divide the impedance
             % by the feedback loop's (1 - loop_gain)
-            loop_num = length(obj.feedback_sumblks.sumblk);
-            for j = 1:1:loop_num
-                loop_gain = obj.feedback_sumblks.loopgain(j);
+            for loop_gain = obj.feedback_sumblks.loopgain
                 loading_Cout = loading_Cout*(1 - loop_gain);
                 if (loading_Cout < 0)
                     error('ERROR: Negative capacitance! %s''s closed-loop Cout is calculated to be %0.3e F!\n', obj.unique_name, loading_Cout);

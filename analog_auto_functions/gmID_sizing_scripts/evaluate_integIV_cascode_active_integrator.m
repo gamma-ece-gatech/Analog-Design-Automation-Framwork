@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K, Av, p_out, CL, PDK)   
+function sizing_chart = evaluate_integIV_cascode_active_integrator(K, Av, p_out, CL, PDK)   
     % This function takes the specifications for a common-source output
     % stage with Miller compensation and sizes it using the gm/ID
     % methodology. 
@@ -11,8 +11,6 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the active integrator
     %       topology [str]: name of hardware topology used to calculate param.
     %       Cc [num]: Miller capacitance
@@ -47,6 +45,9 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
         VSS = PDK_info.VSS;
         VTH = PDK_info.VTH; 
         Wmin = PDK_info.Wmin;
+        Wmax = PDK_info.Wmax;
+        Cmax = PDK_info.Cmax;
+        Cmin = PDK_info.Cmin;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -73,8 +74,6 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
     end
    
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
-
     % write gm/ID parameter equations
     gm_min = p_out*2*pi*CL; % BW (non-dom pole) = gm/(2pi*CL)
     Rz = 1/gm_min;
@@ -82,6 +81,7 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
     GBW = gm_min/2/pi/CL;
     fT_min = 10*GBW;
 
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
     
@@ -107,7 +107,7 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
             id_W_gm = id_W_Gm_chart(closest_index, 2*i).(1);
             W_gm = abs(ID/id_W_gm); % transconductor successfully sized
 
-            % if W_gm is too small, increase ID & gm until it's sufficient
+            % if W_gm is too small, modify ID & gm until it's within bounds
             if W_gm < Wmin
                 W_gm = Wmin;
                 ID = W_gm*abs(id_W_gm);
@@ -158,34 +158,47 @@ function [possible, sizing_chart] = evaluate_integIV_cascode_active_integrator(K
             end
         end
         if possible
-            % calculate output impedance
-            rout_gm = gm*ro_gm^2;
-            rout_load = gm_load*ro_load^2;
-            Rout = 1/(1/rout_gm + 1/rout_load);
-
-            Cc = 1/K/(gm*Rout + 1);
-            
-            if ~N_type
-                % calculate Cin & Cout
-                [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
-                [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
-
-                % since we know the input pole will be dominant...
-                Cin = (Cc + cgd_gm)*gm*Rout;
-                Cout = cgd_load + 1/(1/Cc + 1/cgs_gm);
-
-                % calculate VICM
-                VICM = VDD - VGS_Gm;
-    
-                % calculate VOH & VOL
-                VOH = VDD - 2*(VGS_Gm - VTH);
-                VOL = VSS + 2*(VGS_L - VTH);
-            end
-
-            sizing_chart = struct('topology', "cascode active integrator", 'Cc', Cc, 'Rz', Rz, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', ...
-                W_load, 'L_load', L_load, 'ID', ID, 'Gm', gm, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VICM', VICM, 'VOH', VOH, ...
-                'VOL', VOL);
             break
         end
     end
+
+    if ~possible
+        error("The integrator specifications were not able to be met. Sizing failed.")
+    end
+
+    if any([W_gm, W_load] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate output impedance
+    rout_gm = gm*ro_gm^2;
+    rout_load = gm_load*ro_load^2;
+    Rout = 1/(1/rout_gm + 1/rout_load);
+
+    % calculate miller capacitance
+    Cc = 1/K/(gm*Rout + 1);
+    if (Cc > Cmax) || (Cc < Cmin)
+        error("Miller capacitance Cc (%sF) is out of range! Please adjust K and gain specifications.", num2spectre(Cc));
+    end
+    
+    if ~N_type
+        % calculate Cin & Cout
+        [cgs_gm, cgd_gm] = calculate_cgs_cgd(W_gm, L_gm, cgso, tox);
+        [~, cgd_load] = calculate_cgs_cgd(W_load, L_load, cgso, tox);
+
+        % since we know the input pole will be dominant...
+        Cin = (Cc + cgd_gm)*gm*Rout;
+        Cout = cgd_load + 1/(1/Cc + 1/cgs_gm);
+
+        % calculate VICM
+        VICM = VDD - VGS_Gm;
+
+        % calculate VOH & VOL
+        VOH = VDD - 2*(VGS_Gm - VTH);
+        VOL = VSS + 2*(VGS_L - VTH);
+    end
+
+    sizing_chart = struct('topology', "cascode active integrator", 'Cc', Cc, 'Rz', Rz, 'W_gm', W_gm, 'L_gm', L_gm, 'W_load', ...
+        W_load, 'L_load', L_load, 'ID', ID, 'Gm', gm, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VICM', VICM, 'VOH', VOH, ...
+        'VOL', VOL);
 end

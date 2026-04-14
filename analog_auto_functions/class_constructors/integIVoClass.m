@@ -51,11 +51,8 @@ classdef integIVoClass < SISOCellClass
             end
 
             % try to implement an op-amp C integrator
-            [possible, sizing_chart] = evaluate_integIV_OTA_with_CD_buffer(abs(K), abs(Av_min), GBW_min, Cs, expected_CL, integ.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!");
-            end
-
+            sizing_chart = evaluate_integIV_OTA_with_CD_buffer(abs(K), abs(Av_min), GBW_min, Cs, expected_CL, integ.PDK);
+            
             % get tf parameters
             rin = sizing_chart.Rin;
             rout = sizing_chart.Rout;

@@ -36,15 +36,13 @@ classdef ClkCompClass < SumFBClass
             comp@SumFBClass(unique_name, sum_tf, "-", path);
             comp.expression = sumblk_expression;
             
-            % SIZE BOTH, PICK THE ONE WITH BEST FoM
-            [possible, sizing_chart] = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
-            if ~possible
-                [possible, sizing_chart] = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
+            % sizing algorithms
+            try
+                sizing_chart = evaluate_clkComp_strongarm(tp_min, max_offset, expected_CL, comp.PDK); 
+            catch
+                sizing_chart = evaluate_clkComp_miyahara(tp_min, max_offset, expected_CL, comp.PDK); 
             end
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No clkComp cell generated!");
-            end
-
+            
             % get transfer function parameters
             VOH = sizing_chart.VOH;
             VOL = sizing_chart.VOL;

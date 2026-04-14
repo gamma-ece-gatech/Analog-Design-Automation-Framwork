@@ -2,7 +2,7 @@ function Zp = extract_parallel(Zother, Ztotal)
     % If Ztotal = Zother || Zp, this function extracts Zp.
 
     % NOTE: Ignores corner case of Zother = 0 or Ztotal = 0 because
-    % the model will not make such eavluations.
+    % the model will not make such evaluations.
     
     if isinf(Zother)
         % special case of Zother = Inf

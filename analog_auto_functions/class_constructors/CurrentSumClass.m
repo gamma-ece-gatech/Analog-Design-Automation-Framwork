@@ -41,10 +41,7 @@ classdef CurrentSumClass < SumClass
             currsum@SumClass(unique_name, sum_tf, "+", path);
 
             % size current adder
-            [possible, sizing_chart] = evaluate_sum_I_R_adder(R1, R2, currsum.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No current sum cell generated!\n");
-            end
+            sizing_chart = evaluate_sum_I_R_adder(R1, R2, currsum.PDK);
             currsum.chart = sizing_chart;
 
             % extract parameters from sizing chart

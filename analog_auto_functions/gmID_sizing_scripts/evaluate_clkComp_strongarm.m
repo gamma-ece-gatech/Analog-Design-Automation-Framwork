@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, CL, PDK)   
+function sizing_chart = evaluate_clkComp_strongarm(tp, max_offset, CL, PDK)   
     % This function takes the specifications for a clocked strongarm
     % comparator and sizes it methodologically.
 
@@ -11,8 +11,6 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
@@ -56,7 +54,7 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
         Wmin = PDK_info.Wmin;
         Wmax = PDK_info.Wmax;
         AVTn = PDK_info.AVTn;
-        % AVTp = PDK_info.AVTp;
+        AVTp = PDK_info.AVTp;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -72,8 +70,6 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
     % gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     
     %% SIZING METHODOLOGY
-    possible = 0; sizing_chart = struct();
-
     % choose minimum length devices for faster speed
     Ln12 = L(1); Ln34 = L(1); Lp56 = L(1); Ln7 = L(1); Ls = L(1);
     Ws = Wmin;
@@ -94,45 +90,45 @@ function [possible, sizing_chart] = evaluate_clkComp_strongarm(tp, max_offset, C
         Wn7 = (Iout - b7)/m7 + Wmin;
     end
     
-    if all([Wn12, Wn34, Wp56, Wn7] < Wmax)
-        possible = 1;
-
-        % find gm/ID of devices
-        id_W12 = Iout/2/Wn12; 
-        id_W34 = Iout/2/Wn34;
-        id_Wn_array = abs(id_W_N_chart.(2));
-        [~, closest12] = min(abs(id_Wn_array - id_W12));
-        gmid12 = id_W_N_chart(closest12, 1).(1);
-        [~, closest34] = min(abs(id_Wn_array - id_W34));
-        gmid34 = id_W_N_chart(closest34, 1).(1);
-
-        gm12 = gmid12*Iout/2;
-        gm34 = gmid34*Iout/2;
-
-        % calculate rout
-        gmro12 = self_gain_N_chart(closest12, 2).(1);
-        ro12 = gmro12/gm12;
-        Rout = ro12; % in amplification mode, only M12 are on
-
-        % back-calculate Av
-        Av = gm12*VTH/Iout;
-
-        % calculate Cin & Cout
-        [cgs12, cgd12] = calculate_cgs_cgd(Wn12, Ln12, cgso, tox);
-        [cgs34, cgd34] = calculate_cgs_cgd(Wn34, Ln34, cgso, tox);
-        [cgs56, cgd56] = calculate_cgs_cgd(Wp56, Lp56, cgso, tox);
-        Cin = cgd12 + cgs12;
-        Cout = cgs34 + cgd34 + cgs56 + cgd56;
-
-        % back-calculate tp
-        t1 = CL*VTH/Iout;
-        t2 = gm34*CL/(1 - Cin/CL)*log(VTH);
-        t3 = CL*VDD/Iout;
-        tp = t1 + t2 + t3;
-
-        sizing_chart = struct('topology', "strong-arm latch", 'Av', Av, 'tp', tp, 'Wn12', Wn12, 'Ln12', Ln12, ...
-            'Wn34', Wn34, 'Ln34', Ln34, 'Wp56', Wp56, 'Lp56', Lp56, 'Wn7', Wn7, 'Ln7', Ln7, 'Ws', Ws, 'Ls', Ls, ...
-            'Iout', Iout, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS, ...
-            'Vreset', VSS, 'offset', max_offset); 
+    if any([Wn12, Wn34, Wp56, Wn7] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
     end
+
+    % find gm/ID of devices
+    id_W12 = Iout/2/Wn12; 
+    id_W34 = Iout/2/Wn34;
+    id_Wn_array = abs(id_W_N_chart.(2));
+    [~, closest12] = min(abs(id_Wn_array - id_W12));
+    gmid12 = id_W_N_chart(closest12, 1).(1);
+    [~, closest34] = min(abs(id_Wn_array - id_W34));
+    gmid34 = id_W_N_chart(closest34, 1).(1);
+
+    gm12 = gmid12*Iout/2;
+    gm34 = gmid34*Iout/2;
+
+    % calculate rout
+    gmro12 = self_gain_N_chart(closest12, 2).(1);
+    ro12 = gmro12/gm12;
+    Rout = ro12; % in amplification mode, only M12 are on
+
+    % back-calculate Av
+    Av = gm12*VTH/Iout;
+
+    % calculate Cin & Cout
+    [cgs12, cgd12] = calculate_cgs_cgd(Wn12, Ln12, cgso, tox);
+    [cgs34, cgd34] = calculate_cgs_cgd(Wn34, Ln34, cgso, tox);
+    [cgs56, cgd56] = calculate_cgs_cgd(Wp56, Lp56, cgso, tox);
+    Cin = cgd12 + cgs12;
+    Cout = cgs34 + cgd34 + cgs56 + cgd56;
+
+    % back-calculate tp
+    t1 = CL*VTH/Iout;
+    t2 = gm34*CL/(1 - Cin/CL)*log(VTH);
+    t3 = CL*VDD/Iout;
+    tp = t1 + t2 + t3;
+
+    sizing_chart = struct('topology', "strong-arm latch", 'Av', Av, 'tp', tp, 'Wn12', Wn12, 'Ln12', Ln12, ...
+        'Wn34', Wn34, 'Ln34', Ln34, 'Wp56', Wp56, 'Lp56', Lp56, 'Wn7', Wn7, 'Ln7', Ln7, 'Ws', Ws, 'Ls', Ls, ...
+        'Iout', Iout, 'Rin', Inf, 'Rout', Rout, 'Cin', Cin, 'Cout', Cout, 'VOH', VDD, 'VOL', VSS, ...
+        'Vreset', VSS, 'offset', max_offset);
 end

@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
+function sizing_chart = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, PDK)
     % This function takes the specifications for a tunable impedance
     % divider cell and sizes it using Cadence design charts.
     % The goal is to meet the minimum specs over all specified output
@@ -17,8 +17,6 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for the soft cell
     %       topology [str]: name of hardware topology used to calculate param.
     %       Gpo [num]: device transconductance
@@ -63,8 +61,6 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
     VGS_W_chart = readmatrix(fullfile(path, 'compressed_pmos_VGS_vs_W.csv'));
 
     %% search for minimum width that meets all specifications
-    possible = 0; sizing_chart = struct();
-
     % find indices that correspond to io_nom and io_max
     [~, closest_index_nom] = min(abs(io_array - io_nom));
     [~, closest_index_max] = min(abs(io_array - io_max));
@@ -75,6 +71,7 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
     %   3. Gpo > Gm_min
     %   4. Rpo < Rpo_max
     % exit loop after all conditions are satisfied
+    possible = 0;
     for i = 1:1:length(W_array)
         % check that VDSAT <= vdo
         VDSAT_inom = VDSAT_W_chart(i, closest_index_nom);
@@ -112,27 +109,33 @@ function [possible, sizing_chart] = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_ma
         end
     end
 
-    if possible
-        % calculate port impedances
-        Rin1 = Inf;
-        Rin2 = eval_parallel([1/Gpo_inom, Rpo_inom]);
-        Rout = Rpo_inom;
-    
-        % set input and output capacitances
-        Cin2 = cgs;
-        Cin1 = cgs + cgd; % cgg = cgs + cgd
-        Cout = cgd;
-    
-        % calculate VOH & VOL as a function of VICM
-        VOH = VDD - VGS_inom + VTH; % limited by drop-out (?)
-        VOL = VSS; % no limit to how low drain voltage can go 
-    
-        % calculate zby (RHP)
-        zby = -Gpo_inom/2/pi/cgd;
-
-        % construct sizing chart
-        sizing_chart = struct('topology', "PMOS pass transistor", 'Gpo', Gpo_inom, 'Rpo', Rpo_inom, ...
-            'W', W, 'L', Lmin, 'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, ...
-            'VOH', VOH, 'VOL', VOL, 'zby', zby, 'VDSAT', VDSAT_inom, 'VGS', VGS_inom, 'io', io_nom);
+    if ~possible
+        error("The power transistor specifications were not able to be met. Sizing failed.")
     end
+
+    if (W > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate port impedances
+    Rin1 = Inf;
+    Rin2 = eval_parallel([1/Gpo_inom, Rpo_inom]);
+    Rout = Rpo_inom;
+
+    % set input and output capacitances
+    Cin2 = cgs;
+    Cin1 = cgs + cgd; % cgg = cgs + cgd
+    Cout = cgd;
+
+    % calculate VOH & VOL as a function of VICM
+    VOH = VDD - VGS_inom + VTH; % limited by drop-out (?)
+    VOL = VSS; % no limit to how low drain voltage can go 
+
+    % calculate zby (RHP)
+    zby = -Gpo_inom/2/pi/cgd;
+
+    % construct sizing chart
+    sizing_chart = struct('topology', "PMOS pass transistor", 'Gpo', Gpo_inom, 'Rpo', Rpo_inom, ...
+        'W', W, 'L', L(1), 'Rin1', Rin1, 'Rin2', Rin2, 'Rout', Rout, 'Cin1', Cin1, 'Cin2', Cin2, 'Cout', Cout, ...
+        'VOH', VOH, 'VOL', VOL, 'zby', zby, 'VDSAT', VDSAT_inom, 'VGS', VGS_inom, 'io', io_nom);
 end

@@ -38,10 +38,7 @@ classdef RmClass < SISOCellClass
             end
         
             % size using gm/ID
-            [possible, sizing_chart] = evaluate_Rm_opamp_based(abs(Rm_min), abs(Av_min), BW_min, Cs, expected_CL, Rm.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No Rm cell generated!");
-            end
+            sizing_chart = evaluate_Rm_opamp_based(abs(Rm_min), abs(Av_min), BW_min, Cs, expected_CL, Rm.PDK);
 
             % get tf parameters
             rm_gain = sizing_chart.Rm; % already negative

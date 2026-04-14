@@ -1,4 +1,4 @@
-function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, max_offset, CL, PDK)   
+function sizing_chart = evaluate_comp_two_stage_5T_CS(tp, Av_min, max_offset, CL, PDK)   
     % This function takes the specifications for a two-stage comparator 
     % and sizes it using the gm/ID methodology. The two stages are a 5T
     % stage and a common source stage, respectively.
@@ -12,8 +12,6 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
     %   PDK [str]: name of PDK used to size this system
     
     % Outputs:
-    %   possible [bool]: flag that indicates whether input specs are
-    %       achievable for this topology
     %   sizing_chart [struct]: sizing chart for OTA
     %       topology [str]: name of hardware topology used to calculate param.
     %       Av [num]: total DC voltage gain 
@@ -79,11 +77,9 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
     gmID_P_chart = readtable(fullfile(path, 'gmID_vs_Vsg_P.csv'), 'ReadVariableNames', false);
     
     %% GM/ID METHODOLOGY
-    possible = 0; sizing_chart = struct();
-
     % write gm/ID parameter equations
     overdesign = 2; % overdesign factor for tp
-    Cs = 10e-15; % guess
+    Cs = 10e-15*L(1)/(65e-6); % guess (and scale based on 65nm guess)
     BW_min = 1/(2*pi*tp); % assume m = 1; k = 1
     fT_min = 10*BW_min;
     % Av_min = (VOH - VOL)/vin_min;
@@ -93,6 +89,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
     % vdsp_max = VDD - VOH; vdsm_max = VOL - VSS;
     
     % size 1st stage
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
 
@@ -119,7 +116,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
             id_W_N1 = abs(id_W_N_chart(closest_index, 2*i).(1));
             Wn1 = ID1/id_W_N1; % transconductor successfully sized
 
-            % if W_gm is too small, increase ID & gm until it's sufficient
+            % if W_gm is too small, adjust ID & gm until it's sufficient
             if Wn1 < Wmin
                 Wn1 = Wmin;
                 ID1 = Wn1*id_W_N1;
@@ -155,6 +152,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
                     Gm1 = Gm1*Wp1*id_W_P1/ID1;
                     ID1 = Wp1*id_W_P1;
                     ron1 = self_gain_N1/Gm1;
+                    Wn1 = max(Wmin, ID1/id_W_N1);
                 end
 
                 % exit transconductor gm/ID search
@@ -169,7 +167,12 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
         end
     end
 
+    if ~possible
+        error("The first-stage specifications were not able to be met. Sizing failed.")
+    end
+
     % size 2nd stage
+    possible = 0;
     for i = 1:1:length(L)
         % loop through lengths from smallest --> largest
 
@@ -196,7 +199,7 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
             id_W_P2 = abs(id_W_P_chart(closest_index, 2*i).(1));
             Wp2 = ID2/id_W_P2; % transconductor successfully sized
 
-            % if W_gm is too small, increase ID & gm until it's sufficient
+            % if W_gm is too small, adjust ID & gm until it's sufficient
             if Wp2 < Wmin
                 Wp2 = Wmin;
                 ID2 = Wp2*id_W_P2;
@@ -229,12 +232,13 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
                 id_W_N2 = abs(id_W_N_chart(closest_index, 2*j).(1));
                 Wn2 = ID2/id_W_N2; % load successfully sized
 
-                % if W_load is too small, increase current
+                % if W_load is too small, adjust current
                 if Wn2 < Wmin
                     Wn2 = Wmin;
                     Gm2 = Gm2*Wn2*id_W_N2/ID2;
                     ID2 = Wn2*id_W_N2;
                     rop2 = self_gain_P2/Gm2;
+                    Wp2 = max(Wmin, ID2/id_W_P2);
                 end
 
                 % ensure sizing meets offset requirements
@@ -252,6 +256,10 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
                     Wp1 = ID1/id_W_P1;
                     offset_sq = AVTn^2/Wn1/Ln1 + ((gmID_load_const/gmID_gm_const)^2)*AVTp^2/Wp1/Lp1;
                     offset = sqrt(offset_sq);
+
+                    if any([Wp1, Wn1] > Wmax)
+                        error("Transistor width exceeded Wmax (%sm)! Please reduce offset requirements.", num2spectre(Wmax));
+                    end
                 end
 
                 % exit transconductor gm/ID search
@@ -267,36 +275,42 @@ function [possible, sizing_chart] = evaluate_comp_two_stage_5T_CS(tp, Av_min, ma
         end
     end
 
-    if possible
-        % calculate output impedance
-        Rs = 1/(1/ron1 + 1/rop1);
-        Rout = 1/(1/ron2 + 1/rop2);
-
-        % calculate gains
-        Av1 = Gm1*Rs; Av2 = Gm2*Rout;
-        Av = Av1*Av2;
-
-        % calculate capacitances
-        [~, cgd_N1] = calculate_cgs_cgd(Wn1, Ln1, cgso, tox);
-        [cgs_N2, cgd_N2] = calculate_cgs_cgd(Wn2, Ln2, cgso, tox);
-        [~, cgd_P2] = calculate_cgs_cgd(Wp2, Lp2, cgso, tox);
-
-        % assuming Gm*Rout >> 1
-        Cin = cgd_N1*Av1;
-        Cs = cgd_P2*Av2;
-        Cout = cgd_P2 + cgd_N2 + cgs_N2;
-
-        % calculate VOH & VOL
-        VOH = VDD - (VGS_P2 - VTH);
-        VOL = VSS;
-
-        % calculate total area & IQ for performance comparison
-        total_area = 2*Wn1*Ln1 + 2*Wp1*Lp1 + Wp2*Lp2 + 2*Wn2*Ln2;
-        IQ = ID1 + ID2;
-
-        sizing_chart = struct('topology', "two-stage 5T OTA-CS", 'Av', Av, 'Av1', Av1, 'Av2', Av2, 'Gm1', Gm1, 'Gm2', Gm2, ...
-            'W_gm1', Wn1, 'L_gm1', Ln1, 'W_ld1', Wp1, 'L_ld1', Lp1, 'W_gm2', Wp2, 'L_gm2', Lp2, 'W_ld2', Wn2, 'L_ld2', ...
-            Ln2, 'ID1', ID1, 'ID2', ID2, 'Iout', ID2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, ...
-            'VOH', VOH, 'VOL', VOL, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
+    if ~possible
+        error("The second-stage specifications were not able to be met. Sizing failed.")
     end
+
+    if any([Wp1, Wn1] > Wmax)
+        error("Transistor width exceeded Wmax (%sm)! Please adjust specifications.", num2spectre(Wmax));
+    end
+
+    % calculate output impedance
+    Rs = 1/(1/ron1 + 1/rop1);
+    Rout = 1/(1/ron2 + 1/rop2);
+
+    % calculate gains
+    Av1 = Gm1*Rs; Av2 = Gm2*Rout;
+    Av = Av1*Av2;
+
+    % calculate capacitances
+    [~, cgd_N1] = calculate_cgs_cgd(Wn1, Ln1, cgso, tox);
+    [cgs_N2, cgd_N2] = calculate_cgs_cgd(Wn2, Ln2, cgso, tox);
+    [~, cgd_P2] = calculate_cgs_cgd(Wp2, Lp2, cgso, tox);
+
+    % assuming Gm*Rout >> 1
+    Cin = cgd_N1*Av1;
+    Cs = cgd_P2*Av2;
+    Cout = cgd_P2 + cgd_N2 + cgs_N2;
+
+    % calculate VOH & VOL
+    VOH = VDD - (VGS_P2 - VTH);
+    VOL = VSS;
+
+    % calculate total area & IQ for performance comparison
+    total_area = 2*Wn1*Ln1 + 2*Wp1*Lp1 + Wp2*Lp2 + 2*Wn2*Ln2;
+    IQ = ID1 + ID2;
+
+    sizing_chart = struct('topology', "two-stage 5T OTA-CS", 'Av', Av, 'Av1', Av1, 'Av2', Av2, 'Gm1', Gm1, 'Gm2', Gm2, ...
+        'W_gm1', Wn1, 'L_gm1', Ln1, 'W_ld1', Wp1, 'L_ld1', Lp1, 'W_gm2', Wp2, 'L_gm2', Lp2, 'W_ld2', Wn2, 'L_ld2', ...
+        Ln2, 'ID1', ID1, 'ID2', ID2, 'Iout', ID2, 'Rin', Inf, 'Rs', Rs, 'Rout', Rout, 'Cin', Cin, 'Cs', Cs, 'Cout', Cout, ...
+        'VOH', VOH, 'VOL', VOL, 'offset', offset, 'total_area', total_area, 'IQ', IQ); 
 end

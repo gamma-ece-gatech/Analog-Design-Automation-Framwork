@@ -42,16 +42,13 @@ classdef integVVClass < SISOCellClass
             % the integrator stage. Since the integrator is implemented
             % with feedback, Av determines the gain error.
 
-            % polarity determined by K, so Av should be unsigned
-            if Av_min < 0
-                error("ERROR: Polarity of integrator defined by K. Leave Av unsigned!\n");
+            % note: K & Av must be of the same polarity!
+            if K*Av_min < 0
+                error("Expected K and Av must be of the same sign so gain polarity is consistent. No integ cell generated!");
             end
 
             % try to implement an op-amp RC integrator
-            [possible, sizing_chart] = evaluate_integVV_OTA_with_CD_buffer(abs(K), C_ideal, Av_min, GBW_min, Cs, expected_CL, integ.PDK);
-            if ~possible
-                error("This combination of specifications is not possible to implement in hardware. No integ cell generated!");
-            end
+            sizing_chart = evaluate_integVV_OTA_with_CD_buffer(abs(K), C_ideal, abs(Av_min), GBW_min, Cs, expected_CL, integ.PDK);
 
             % get tf parameters
             rin = sizing_chart.R;
