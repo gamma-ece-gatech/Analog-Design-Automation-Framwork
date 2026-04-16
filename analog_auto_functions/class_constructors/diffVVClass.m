@@ -237,74 +237,7 @@ classdef diffVVClass < SISOCellClass
             obj.inherent_Cout = new_inherent_Cout;
         end
 
-        %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
-        function load_Rin(obj, Rp, ~)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin, Rp]);
-
-            obj.modify_Rin(new_Rin);
-        end
-
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
-
-            obj.modify_Cin(new_Cin);
-        end
-
-        function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node
-            % for our op-amp, we are ignoring its own non-dominant pole
-            new_Cout = obj.Cout + Cp;
-
-            obj.modify_Cout(new_Cout);
-        end
-
-        function unload_Cout(obj, ~)
-            % remove output pole if we are following this stage with
-            % diffrator cell
-
-            % our op-amp model does not have an output pole, as we assume
-            % its frequency response is extended by the RC FB loop
-
-            % set unload_flag = 1
-            obj.unload_flag = 1;
-        end
-
         %% MODIFY NODE IMPEDANCES
-        function modify_Rout(obj, Rout, ~)
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                % since we don't include the output pole of the op-amp,
-                % Rout does not affect our frequency response
-                obj.Rout = Rout;
-            end
-        end
-
-        function modify_Rin(obj, Rin, ~)
-            % modify property
-            obj.Rin = Rin;
-        end
-
-        function modify_Cin(obj, Cin, ~)
-            % modify property
-            obj.Cin = Cin;
-        end
-
-        function modify_Cout(obj, Cout, ~)
-            % since we don't include the output pole of the op-amp,
-            % Cout does not affect our frequency response
-
-            % modify property
-            obj.Cout = Cout;
-        end
-
         function modify_Cs(obj, Cs)
             % update non-dominant pole
             % calculate new fnd
@@ -313,6 +246,33 @@ classdef diffVVClass < SISOCellClass
 
             % modify property
             obj.Cs_intentional = Cs;
+        end
+
+        %% modify set_VICM & set_VOCM to be dependent on each other
+        function set_VICM(obj, VICM, ~)
+            % set the input common-mode level
+            obj.VICM = VICM;
+
+            % set VOCM given VICM
+            VOCM = VICM;
+            if isnan(obj.VOCM)
+                obj.set_VOCM(VOCM);
+            elseif (obj.VOCM ~= VOCM)
+                error("ERROR: Setting VICM conflicts with existing VOCM in %s %s!", obj.unique_name, obj.chart.topology);
+            end 
+        end
+
+        function set_VOCM(obj, VOCM, ~)
+            % set the output common-mode level
+            obj.VOCM = VOCM;
+
+            % set VICM given VOCM
+            VICM = VOCM;
+            if isnan(obj.VICM)
+                obj.set_VICM(VICM);
+            elseif (obj.VICM ~= VICM)
+                error("ERROR: Setting VOCM conflicts with existing VICM in %s %s!", obj.unique_name, obj.chart.topology);
+            end 
         end
 
         %% SET FUNCTIONS

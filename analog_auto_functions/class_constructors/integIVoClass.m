@@ -137,13 +137,6 @@ classdef integIVoClass < SISOCellClass
         end
 
         %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
         function load_Rin(obj, Rp, ~)
             % load parasitic Rp to input node
             % create input pole if one does not already exist
@@ -190,28 +183,6 @@ classdef integIVoClass < SISOCellClass
             else
                 obj.modify_Rin(new_Rin);
             end
-        end
-
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
-
-            obj.modify_Cin(new_Cin);
-        end
-
-        function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node
-            % add output pole if one doesn't exist already
-            new_Cout = obj.Cout + Cp;
-            
-            obj.modify_Cout(new_Cout);
-        end
-
-        function unload_Cout(obj, ~)
-            % NOTE: this class has no output pole!
-
-            % set unload_flag = 1
-            obj.unload_flag = 1;
         end
 
         %% MODIFY NODE IMPEDANCES
@@ -281,15 +252,7 @@ classdef integIVoClass < SISOCellClass
             end
         end
 
-        function modify_Cout(obj, Cout, ~)
-            % Cout = Cload + obj.Cout;
-
-            % modify property
-            obj.Cout = Cout;
-        end
-
         % TO DO: modify_Rs and miller effect? needed for back-annotation
-
         function modify_Cs(obj, Cs)
             % update non-dominant pole
             % calculate new fnd

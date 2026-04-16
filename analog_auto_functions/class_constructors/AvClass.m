@@ -26,34 +26,6 @@ classdef AvClass < SISOCellClass
             Av@SISOCellClass(unique_name, tf(1), path);
         end
 
-        %% LOAD NODE IMPEDANCES
-        % load_Rout & load_Cout are defined in/depend on subclass type
-
-        function load_Rin(obj, Rp, ~)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin, Rp]);
-            obj.modify_Rin(new_Rin);
-        end
-
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node            
-            new_Cin = obj.Cin + Cp;
-            obj.modify_Cin(new_Cin);
-        end
-    
-        %% MODIFY NODE IMPEDANCES
-        % modify_Rout & modify_Cout are defined in/depend on subclass type
-
-        function modify_Rin(obj, Rin, ~)
-            % dummy function; does nothing for Av cells
-            obj.Rin = Rin;
-        end
-
-        function modify_Cin(obj, Cin, ~)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-            obj.Cin = Cin;
-        end
-
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Av(obj, Av)

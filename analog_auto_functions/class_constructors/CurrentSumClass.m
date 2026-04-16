@@ -110,13 +110,6 @@ classdef CurrentSumClass < SumClass
             obj.modify_Rin_par(new_Rin_par, in_num);
         end
 
-        function load_Cin(obj, Cp, in_num)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin(in_num) + Cp;
-
-            obj.modify_Cin(new_Cin, in_num);
-        end
-
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             new_Cout = obj.Cout + Cp;
@@ -199,9 +192,11 @@ classdef CurrentSumClass < SumClass
                     obj.set_BW(new_BW);
                 end
 
-                % scale Ai by 1/Rout
+                % NOTE: assume output node is virtual gnd node!
+                % scale Ai by Rin/Rout
+                % current --> voltage (x Ri) --> current (1/Rout)
                 for i = 1:1:length(obj.Ai)
-                    obj.set_Ai(1/new_Rout, i);
+                    obj.set_Ai(obj.Rin(i)/new_Rout, i);
                 end
 
                 % modify properties
@@ -227,10 +222,8 @@ classdef CurrentSumClass < SumClass
                     obj.set_BW(new_BW);
                 end
 
-                % scale Ai by 1/Rout
-                for i = 1:1:length(obj.Ai)
-                    obj.set_Ai(1/new_Rout, i);
-                end
+                % refresh Rout node
+                obj.reload_Rout(new_Rout);
     
                 % calculate new Rin
                 % NOTE: theoretically correct, but makes node impedance
@@ -241,13 +234,12 @@ classdef CurrentSumClass < SumClass
                 obj.Rout = new_Rout;
                 obj.Rin(in_num) = new_Rin_this;
                 obj.Rin_par(in_num) = Rin_par;
+
+                % scale Ai by Rin/Rout
+                for i = 1:1:length(obj.Ai)
+                    obj.set_Ai(obj.Rin(i)/new_Rout, i);
+                end
             end
-        end
-
-        function modify_Cin(obj, Cin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin(in_num) = Cin;
         end
 
         function modify_Cout(obj, Cout, ~)
@@ -264,85 +256,43 @@ classdef CurrentSumClass < SumClass
             end
         end
 
-        %% modify VICM & VOCM if the other one is set
-        % NOTE: Loading more Rout_par after setting VICM will change the
-        % voltage levels. However, this is difficult to model, as when we
-        % update VICM/VOCM etc. we have no way of knowing which port is the
-        % anchor point. We would have to add some flag to VICM/VOCM for
-        % each port that is truly fixed (i.e. active integrator VICM).
-        % Therefore, this model is currently only true for a cell with one
-        % destination. 
-
+        %% modify VICM & VOCM
         function set_VICM(obj, VICM, in_num)
             % set the input common-mode level
-
-            % if VOCM is unset, use VICM to calculate VOCM
             obj.VICM(in_num) = VICM;
 
-            % % if 2 out of 3 port common modes are set, set the last one
-            % other_num = in_num*(-1) + 3;
-            % other_VICM = obj.VICM(other_num);
-            % VOCM = obj.VOCM;
-            % 
-            % % we can only set another VICM/VOCM if exactly (2/3) ports are
-            % % already set
-            % if ~isnan(VOCM)
-            %     if isnan(other_VICM)
-            %         % other_VICM unset, VOCM set
-            %         other_VICM = obj.R(other_num)*(VOCM/obj.Rout - VICM/obj.R(in_num));
-            %         set_VICM@SumClass(obj, other_VICM, other_num);
-            %     else
-            %         % both other_VICM and VOCM set. check that all
-            %         % common-mode levels are consistent with gains
-            % 
-            %         % calculate expected this_VICM
-            %         this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
-            % 
-            %         if (this_VICM ~= VICM)
-            %             warning('SoftCells:general', "WARNING: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s CurrentSumClass cell!", ...
-            %                 in_num, other_num, obj.unique_name);
-            %         end
-            %     end
-            % elseif ~isnan(other_VICM)
-            %     % VOCM unset and other_VICM set
-            %     VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(other_num));
-            %     obj.set_VOCM(VOCM);
-            % end
+            % if other ports are all set, make sure VICM is consistent
+            other_num = in_num*(-1) + 3;
+            VICM2 = obj.VICM(other_num);
+            VOCM = obj.VOCM;
+            if all(~isnan([VICM2, VOCM]))
+                % Vo = V1*(R2||RL)/(R1 + R2||RL) + V2*(R1||RL)/(R2 + R1||RL)
+                % V1 = (Vo - V2*(R1||RL)/(R2 + R1||RL))*(R1 + R2||RL)/(R2||RL)
+                R1 = obj.R(in_num); R2 = obj.R(other_num);
+                RL = obj.Rout_par;
+                VICM1 = (VOCM - VICM2*eval_parallel([R1, RL])/(R2 + eval_parallel([R1, RL]))*(R1 + eval_parallel([R2, RL]))/eval_parallel([R2, RL]));
+                if (VICM1 ~= VICM)
+                    error("ERROR: Setting VICM at port %d conflicts with pre-existing VICM%d and VOCM in %s current adder!", in_num, other_num, obj.unique_name);
+                end
+            end
         end
 
         function set_VOCM(obj, VOCM, ~)
             % set the output common-mode level
-
-            % if one of the VICMs is unset, set the other one using VOCM
             obj.VOCM = VOCM;
 
-            % % if 2 out of 3 port common modes are set, set the last one
-            % VICM1 = obj.VICM(1);
-            % VICM2 = obj.VICM(2);
-            % 
-            % % we can only set one VICM if the other one is already set
-            % if ~isnan(VICM1)
-            %     if isnan(VICM2)
-            %         % VICM1 is set and VICM2 is not set
-            %         VICM2 = obj.R(2)*(VOCM/obj.Rout - VICM1/obj.R(1));
-            %         obj.set_VICM(VICM2, 2);
-            %     else
-            %         % VICM at both ports are set. check that all
-            %         % common-mode levels are consistent with gains
-            % 
-            %         % calculate expected VOCM
-            %         expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2));
-            % 
-            %         if (expected_VOCM ~= VOCM)
-            %             warning('SoftCells:general', "WARNING: Setting VOCM conflicts with existing VICM's at input ports 1 and 2 in %s CurrentSumClass cell!\n", ...
-            %                 obj.unique_name);
-            %         end
-            %     end
-            % elseif ~isnan(VICM2)
-            %     % VICM1 is unset and VICM2 is set
-            %     VICM1 = obj.R(1)*(VOCM/obj.Rout - VICM2/obj.R(2));
-            %     obj.set_VICM(VICM1, 1);
-            % end
+            % if other ports are all set, make sure VOCM is consistent
+            if all(~isnan(obj.VICM))
+                % Vo = V1*(R2||RL)/(R1 + R2||RL) + V2*(R1||RL)/(R2 + R1||RL)
+                VICM1 = obj.VICM(1);
+                VICM2 = obj.VICM(2);
+                R1 = obj.R(1); R2 = obj.R(2);
+                RL = obj.Rout_par;
+                ideal_VOCM = VICM1*eval_parallel([R2, RL])/(R1 + eval_parallel([R2, RL])) + VICM2*eval_parallel([R1, RL])/(R2 + eval_parallel([R1, RL]));
+                if (ideal_VOCM ~= VOCM)
+                    error("ERROR: Setting VOCM at conflicts with pre-existing VICM1 and VICM2 in %s current adder!", obj.unique_name);
+                end
+            end
         end
 
         function loading_Rin = get_Rin(obj, in_num)

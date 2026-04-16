@@ -100,6 +100,69 @@ classdef SumClass < SoftCellClass
             obj.VOCM = VOCM;
         end
 
+        %% impedance loading functions
+        function load_Rout(obj, Rp, ~)
+            % load parasitic Rp to output node
+            new_Rout = eval_parallel([obj.Rout, Rp]);
+
+            obj.modify_Rout(new_Rout);
+        end
+
+        function load_Rin(obj, Rp, in_num)
+            % load parasitic Rp to input node
+            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
+
+            obj.modify_Rin(new_Rin, in_num);
+        end
+
+        function load_Cin(obj, Cp, in_num)
+            % load parasitic Cp to input node            
+            new_Cin = obj.Cin(in_num) + Cp;
+
+            obj.modify_Cin(new_Cin, in_num);
+        end
+
+        function load_Cout(obj, Cp, ~)
+            % load parasitic Cp to output node
+            new_Cout = obj.Cout + Cp;
+
+            obj.modify_Cout(new_Cout);
+        end
+
+        function unload_Cout(obj, ~)
+            % do nothing
+            
+            % set unload_flag = 1
+            obj.unload_flag = 1;
+        end
+
+        %% modify impedance functions
+        function modify_Rout(obj, Rout, ~)
+            % Rout = 1/(1/obj.Rout + 1/Rload);
+        
+            % modify property
+            obj.Rout = Rout;
+        end
+
+        function modify_Rin(obj, Rin, in_num)
+            % Cin*Rin is modeled in the output pole of the preceeding stage already
+
+            obj.Rin(in_num) = Rin;
+        end
+
+        function modify_Cin(obj, Cin, in_num)
+            % Cin*Rin is modeled in the output pole of the preceeding stage already
+
+            obj.Cin(in_num) = Cin;
+        end
+
+        function modify_Cout(obj, Cout, ~)
+            % Cout = obj.Cout + Cload;
+
+            % modify properties
+            obj.Cout = Cout;
+        end
+
         %% GET IMPEDANCES --> to be used in routing functions
         % NOTE: SumClass objects that are not of subclass SumFBClass cannot
         % be used in feedback --> no special loading
@@ -125,6 +188,39 @@ classdef SumClass < SoftCellClass
         end
 
         %% reload the impedances of adjacent cells
+        function reload_Rin(obj, new_Rin, in_num)
+            % after updating the soft cell's input impedance
+            % now, reload output of all cells that this cell feeds to keep
+            % node impedances consistent
+            src = obj.src_blocks{in_num};
+            if ~isempty(src.block)
+                src_cell = src.block{1};
+                try
+                    src_cell.modify_Rout(new_Rin, src.port);
+                catch
+                    % calculate new Rout_par from new_Rin
+                    new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), new_Rin);
+                    src_cell.modify_Rout_par(new_Rout_par, src.port);
+                end
+            end
+        end
+
+        function reload_Cin(obj, new_Cin, in_num)
+            % after updating the soft cell's input impedance
+            % now, reload output of all cells that this cell feeds to keep
+            % node impedances consistent
+            src = obj.src_blocks{in_num};
+            if ~isempty(src.block)
+                src_cell = src.block{1};
+                try
+                    src_cell.modify_Cout(new_Cin, src.port);
+                catch
+                    new_Cout_par = new_Cin - obj.inherent_Cin(src.port);
+                    src_cell.modify_Cout_par(new_Cout_par, src.port);
+                end
+            end
+        end
+
         function reload_Rout(obj, new_Rout)
             % after updating the soft cell's output impedance
             % now, reload input of all cells that this cell feeds to keep
@@ -144,6 +240,26 @@ classdef SumClass < SoftCellClass
                 end
             end
         end
+
+        function reload_Cout(obj, new_Cout)
+            % after updating the soft cell's output impedance
+            % now, reload input of all cells that this cell feeds to keep
+            % node impedances consistent
+            dest = obj.dst_blocks{1};
+            if ~isempty(dest)
+                dest_num = length(dest.block);
+                for i = 1:1:dest_num
+                    dest_cell = dest.block{i};
+                    try
+                        dest_cell.modify_Cin(new_Cout, dest.port(i));
+                    catch
+                        % calculate new Cin_par from new_Cout
+                        new_Cin_par = new_Cout - dest_cell.inherent_Cin(dest.port(i));
+                        dest_cell.modify_Cin_par(new_Cin_par, dest.port(i));
+                    end
+                end
+            end
+        end
         
         function reload_inherent_Cin(obj, in_num, new_Cin, new_inherent_Cin)
             % when obj updates its inherent Cin, we need to update the Cout
@@ -154,7 +270,7 @@ classdef SumClass < SoftCellClass
                 try
                     src_cell.modify_Cout(new_Cin, src.port);
                 catch
-                    new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin + new_inherent_Cin;
+                    new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin(src.port) + new_inherent_Cin;
                     src_cell.modify_Cout_par(new_Cout_par, src.port);
                 end
             end
@@ -171,7 +287,7 @@ classdef SumClass < SoftCellClass
                     try
                         dest_cell.modify_Cin(new_Cout, dest.port(i));
                     catch
-                        new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout + new_inherent_Cout;
+                        new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout(dest.port(i)) + new_inherent_Cout;
                         dest_cell.modify_Cin_par(new_Cin_par, dest.port(i));
                     end
                 end
@@ -188,7 +304,7 @@ classdef SumClass < SoftCellClass
                     src_cell.modify_Rout(new_Rin, src.port); 
                 catch
                     % remove parallel obj.inherent_Rin & add new_inherent_Rin
-                    Rout_par_other = extract_parallel(obj.inherent_Rin, src_cell.Rout_par(src.port));
+                    Rout_par_other = extract_parallel(obj.inherent_Rin(src.port), src_cell.Rout_par(src.port));
                     new_Rout_par = 1/((1/Rout_par_other) + (1/new_inherent_Rin));
                     src_cell.modify_Rout_par(new_Rout_par, src.port);
                 end
@@ -208,7 +324,7 @@ classdef SumClass < SoftCellClass
                     catch
                         % remove parallel obj.inherent_Rout & add
                         % new_inherent_Rout
-                        Rin_par_other = extract_parallel(obj.inherent_Rout, dest_cell.Rin_par(dest.port(i)));
+                        Rin_par_other = extract_parallel(obj.inherent_Rout(dest.port(i)), dest_cell.Rin_par(dest.port(i)));
                         new_Rin_par = 1/((1/Rin_par_other) + (1/new_inherent_Rout));
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
                     end
@@ -228,7 +344,7 @@ classdef SumClass < SoftCellClass
                 try
                     src_cell.modify_Cout(new_Cin, src.port);
                 catch
-                    new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin + new_inherent_Cin;
+                    new_Cout_par = src_cell.Cout_par(src.port) - obj.inherent_Cin(src.port) + new_inherent_Cin;
                     src_cell.modify_Cout_par(new_Cout_par, src.port);
                 end
     
@@ -237,7 +353,7 @@ classdef SumClass < SoftCellClass
                     src_cell.modify_Rout(new_Rin, src.port);
                 catch
                     % remove parallel obj.inherent_Rin & add new_inherent_Rin
-                    Rout_par_other = extract_parallel(obj.inherent_Rin, src_cell.Rout_par(src.port));
+                    Rout_par_other = extract_parallel(obj.inherent_Rin(src.port), src_cell.Rout_par(src.port));
                     new_Rout_par = 1/((1/Rout_par_other) + (1/new_inherent_Rin));
                     src_cell.modify_Rout_par(new_Rout_par, src.port);
                 end
@@ -260,7 +376,7 @@ classdef SumClass < SoftCellClass
                     catch
                         % remove parallel obj.inherent_Rout & add
                         % new_inherent_Rout
-                        Rin_par_other = extract_parallel(obj.inherent_Rout, dest_cell.Rin_par(dest.port(i)));
+                        Rin_par_other = extract_parallel(obj.inherent_Rout(dest.port(i)), dest_cell.Rin_par(dest.port(i)));
                         new_Rin_par = 1/((1/Rin_par_other) + (1/new_inherent_Rout));
                         dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
                     end
@@ -269,7 +385,7 @@ classdef SumClass < SoftCellClass
                     try
                         dest_cell.modify_Cin(new_Cout, dest.port(i));
                     catch
-                        new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout + new_inherent_Cout;
+                        new_Cin_par = dest_cell.Cin_par(dest.port(i)) - obj.inherent_Cout(dest.port(i)) + new_inherent_Cout;
                         dest_cell.modify_Cin_par(new_Cin_par, dest.port(i));
                     end
                 end

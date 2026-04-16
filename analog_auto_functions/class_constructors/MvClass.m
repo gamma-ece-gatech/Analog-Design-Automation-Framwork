@@ -272,27 +272,6 @@ classdef MvClass < SumFBClass
         end
 
         %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
-        function load_Rin(obj, Rp, in_num)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
-
-            obj.modify_Rin(new_Rin, in_num);
-        end
-
-        function load_Cin(obj, Cp, in_num)
-            % load parasitic Cp to input node            
-            new_Cin = obj.Cin(in_num) + Cp;
-
-            obj.modify_Cin(new_Cin, in_num);
-        end
-
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
@@ -392,18 +371,6 @@ classdef MvClass < SumFBClass
             end
         end
 
-        function modify_Rin(obj, Rin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Rin(in_num) = Rin;
-        end
-
-        function modify_Cin(obj, Cin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin(in_num) = Cin;
-        end
-
         function modify_Cout(obj, Cout, ~)
             % Cout = obj.Cout + Cload;
 
@@ -437,7 +404,11 @@ classdef MvClass < SumFBClass
 
             % the two VICMs of the differential inputs must match
             other_num = (-1)*in_num + 3;
-            set_VICM@SumClass(obj, VICM, other_num);
+            if isnan(obj.VICM(other_num))
+                set_VICM@SumClass(obj, VICM, other_num);
+            elseif (obj.VICM(other_num) ~= VICM)
+                error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d in %s %s!", in_num, other_num, obj.unique_name, obj.chart.topology);
+            end
 
             % if VOL is unset, use VICM to finish calculating VOL
             if (obj.VOL == -Inf) && isfield(obj.chart, "VOL_minus_VICM")

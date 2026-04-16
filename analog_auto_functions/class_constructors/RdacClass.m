@@ -12,6 +12,8 @@ classdef RdacClass < ThermoSumClass
     %   R_array [num array]: arm resistances for RDAC (Ohms)
     %   BW [num]: bandwidth / output pole (Hz)
     %   FSR [num]: full-scale range of DAC output (V)
+    %   tpp_and_tpm_flag [bool]: if true, then Simulink model separates tpp
+    %       and tpm in the time-domain simulation 
 
     properties
         Ru {mustBeNumeric}
@@ -25,6 +27,7 @@ classdef RdacClass < ThermoSumClass
         Fs {mustBeNumeric} = 1
         R_array {mustBeNumeric}
         FSR {mustBeNumeric} = 0
+        tpp_and_tpm_flag logical = 0
     end
         
     methods    
@@ -69,20 +72,24 @@ classdef RdacClass < ThermoSumClass
             rdac.R_array = R_array;
             rdac.differential = differential;
             rdac.FSR = FSR;
-            rdac.scale_armgain(FSR/2); % scale DAC gain by FSR/2
+
+            % calibrate rdac gain
+            [~, new_Avs] = rdac.eval_rdac_gain;
+            rdac.set_Av_all(new_Avs);
         end
 
         %% CALCULATING DAC PARAMETERS
-        function [k1, armgains] = eval_rdac_gain(obj)
+        function [k1, Avs] = eval_rdac_gain(obj)
             % each arm ideally has a gain of 1/N which corresponds to Ru
-            armgains = zeros(1, obj.N);
+            Avs = zeros(1, obj.N);
             for i = 1:1:obj.N
-                armgains(i) = obj.FSR/2*obj.R_array(i)/obj.Ru/obj.N;
+                % divide by Rout because output is current-type
+                Avs(i) = obj.FSR/2*obj.R_array(i)/obj.Ru/obj.N/obj.Rout;
             end
 
             % calculate equivalent gain k1
-            % all armgains added up should equal to 1
-            k1 = sum(armgains, "all");
+            % all Avs added up should equal to 1
+            k1 = sum(Avs, "all");
         end
 
         %% LOAD NODE IMPEDANCES
@@ -92,21 +99,7 @@ classdef RdacClass < ThermoSumClass
 
             obj.modify_Rout(new_Rout);
         end
-
-        function load_Rin(obj, Rp, in_num)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
-
-            obj.modify_Rin(new_Rin, in_num);
-        end
-
-        function load_Cin(obj, Cp, in_num)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin(in_num) + Cp;
-
-            obj.modify_Cin(new_Cin, in_num);
-        end
-
+        
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
@@ -198,19 +191,11 @@ classdef RdacClass < ThermoSumClass
 
                 % modify property
                 obj.Rout = Rout;
+
+                % update gains
+                [~, new_Avs] = obj.eval_rdac_gain;
+                obj.set_Av_all(new_Avs);
             end
-        end
-
-        function modify_Rin(obj, Rin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Rin(in_num) = Rin;
-        end
-
-        function modify_Cin(obj, Cin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin(in_num) = Cin;
         end
 
         function modify_Cout(obj, Cout, ~)
@@ -255,6 +240,19 @@ classdef RdacClass < ThermoSumClass
             obj.BW = BW;
         end
 
+        function enable_tpp_tpm(obj)
+            % separate tpp & tpm in the time-domain response
+            % NOTE: ac response always uses combined tpp & tpm
+            obj.tpp_and_tpm_flag = 1;
+            obj.set_tpp_tpm(obj.tpp, obj.tpm);
+        end
+
+        function disable_tpp_tpm(obj)
+            % combine tpp & tpm as tp = avg(tpp, tpm)
+            obj.tpp_and_tpm_flag = 0;
+            obj.set_tpp_tpm(obj.tpp, obj.tpm);
+        end
+
         function set_tpp_tpm(obj, tpp, tpm)
             % set the comparator delay
             % CURRENTLY DOESN'T SUPPORT SEPARATE TPM/TPP (FIX LATER)
@@ -265,21 +263,36 @@ classdef RdacClass < ThermoSumClass
             if tp > 0
                 % modify tf function
                 obj.tf.OutputDelay = tp;
-            
+
                 % modify simulink block
                 block_name = obj.path + "/" + obj.unique_name;
-    
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'tp', 'Value', num2str(tp), 'Prompt', 'DAC Delay (s)', 'Container', 'ParameterGroupVar');
 
-                % add delay block to Simulink model
-                add_block('Simulink/Continuous/Variable Time Delay', block_name + "/Variable Time Delay");
-                set_param(block_name + "/Variable Time Delay", 'VariableDelayType', 'Variable time delay');
-                add_block('Simulink/Sources/Constant', block_name + "/Constant");
-                set_param(block_name + "/Constant", 'Value', 'tp')
-                add_line(block_name, "Constant/1", "Variable Time Delay/2");
-                
+                if obj.tpp_and_tpm_flag
+                    % add tpp & tpm as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'tpp', 'Value', num2str(obj.tpp), 'Prompt', 'DAC Rising Edge Delay (s)', 'Container', 'ParameterGroupVar');
+                    objMask.addParameter('Type', 'edit', 'Name', 'tpm', 'Value', num2str(obj.tpm), 'Prompt', 'DAC Falling Edge Delay (s)', 'Container', 'ParameterGroupVar');
+    
+                    % add delay block to Simulink model
+                    delay_block = "Rising and Falling Delay";
+                    add_block('analog_soft_cells/Rising and Falling Delay', block_name + "/" + delay_block);
+                    set_param(block_name + "/" + delay_block, 'tpp', 'tpp');
+                    set_param(block_name + "/" + delay_block, 'tpm', 'tpm');
+                    set_param(block_name + "/" + delay_block, 'VCM', num2str((obj.VDD + obj.VSS)/2)); % set VCM = (VDD + VSS)/2
+                else
+                    % add tp as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'tp', 'Value', num2str(tp), 'Prompt', 'DAC Delay (s)', 'Container', 'ParameterGroupVar');
+    
+                    % add delay block to Simulink model
+                    delay_block = "Variable Time Delay";
+                    add_block('Simulink/Continuous/Variable Time Delay', block_name + "/" + delay_block);
+                    set_param(block_name + "/" + delay_block, 'VariableDelayType', 'Variable time delay');
+                    add_block('Simulink/Sources/Constant', block_name + "/Constant");
+                    set_param(block_name + "/Constant", 'Value', 'tp')
+                    add_line(block_name, "Constant/1", delay_block + "/2");
+                end
+
                 % route delay block
                 if obj.BW == Inf
                     prev_block = "Main Sum/1";
@@ -287,8 +300,8 @@ classdef RdacClass < ThermoSumClass
                     prev_block = "Output Pole/1";
                 end
                 delete_line(block_name, prev_block, "out1(t)/1");
-                add_line(block_name, prev_block, "Variable Time Delay/1");
-                add_line(block_name, "Variable Time Delay/1", "out1(t)/1");
+                add_line(block_name, prev_block, delay_block + "/1");
+                add_line(block_name, delay_block + "/1", "out1(t)/1");
 
                 Simulink.BlockDiagram.arrangeSystem(block_name);
             end

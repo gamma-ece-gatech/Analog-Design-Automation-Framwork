@@ -156,64 +156,6 @@ classdef ClkCompClass < SumFBClass
             obj.inherent_Cout = new_inherent_Cout;
         end
 
-        %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
-        function load_Rin(obj, Rp, in_num)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
-
-            obj.modify_Rin(new_Rin, in_num);
-        end
-
-        function load_Cin(obj, Cp, in_num)
-            % load parasitic Cp to input node            
-            new_Cin = obj.Cin(in_num) + Cp;
-
-            obj.modify_Cin(new_Cin, in_num);
-        end
-
-        function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node            
-            new_Cout = obj.Cout + Cp;
-
-            obj.modify_Cout(new_Cout);
-        end
-
-        % NOTE: cannot accomodate unload_Cout in its current iteration
-            
-        %% MODIFY NODE IMPEDANCES
-        function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
-        
-            % modify property
-            obj.Rout = Rout;
-        end
-
-        function modify_Rin(obj, Rin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Rin(in_num) = Rin;
-        end
-
-        function modify_Cin(obj, Cin, in_num)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin(in_num) = Cin;
-        end
-
-        function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
-
-            % modify properties
-            obj.Cout = Cout;
-        end
-
         %% set model parameters
         function set_Fs(obj, Fs)
             % set the sampling frequency

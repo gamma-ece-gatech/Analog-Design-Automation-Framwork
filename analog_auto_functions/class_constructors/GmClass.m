@@ -172,27 +172,6 @@ classdef GmClass < SISOCellClass
         end
 
         %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
-        function load_Rin(obj, Rp, ~)
-            % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin, Rp]);
-
-            obj.modify_Rin(new_Rin);
-        end
-
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
-
-            obj.modify_Cin(new_Cin);
-        end
-
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
@@ -282,19 +261,7 @@ classdef GmClass < SISOCellClass
                 obj.Rout = Rout;
             end
         end
-
-        function modify_Rin(obj, Rin, ~)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Rin = Rin;
-        end
-
-        function modify_Cin(obj, Cin, ~)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin = Cin;
-        end
-
+        
         function modify_Cout(obj, Cout, ~)
             % Cout = Cload + obj.Cout;
 

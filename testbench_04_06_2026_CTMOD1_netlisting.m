@@ -61,7 +61,7 @@ Rsum = 100;
 
 %% create system
 % create soft cells
-sine1 = SineSource("sine1", Fin, 0, amplitude, VCM, "current", 1, mymodel);
+sine1 = SineSource("sine1", Fin, 0, amplitude/Rsum, VCM, "current", 1, mymodel);
 ut_sink = IVSink("ut_sink", "current", Inf, 0, 1, mymodel);
 yt_sink = IVSink("yt_sink", "voltage", Inf, 0, 1, mymodel);
 vt_sink = IVSink("vt_sink", "current", Inf, 0, 1, mymodel);
@@ -218,7 +218,7 @@ mag = abs(fft(hodie(N).*vn(1:N)));
 % mag_in = abs(fft(hodie(N).*ut(1:N)));
 
 % power calculations
-NFin = M; % input tone
+NFin = Mn; % input tone
 NFB = ceil(N/(OSR*2)); % signal bandwidth
 mag_eff = mag(1:NFB);
 SigP = sum(mag_eff(NFin-near_bins:NFin+near_bins).^2); % get near_bins bins around input tone too

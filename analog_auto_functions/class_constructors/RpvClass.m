@@ -130,6 +130,14 @@ classdef RpvClass < SpClass
             % modify properties
             obj.Rpo = Rpo;
         end
+
+        %% LOAD NODE IMPEDANCES
+        function load_Rout(obj, Rp, ~)
+            % load parasitic Rp to output node
+            new_Rout_par = eval_parallel([obj.Rout_par, Rp]);
+
+            obj.modify_Rout_par(new_Rout_par);
+        end
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout_par(obj, Rout_par, ~)

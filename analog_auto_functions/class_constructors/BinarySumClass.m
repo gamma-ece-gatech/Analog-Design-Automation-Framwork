@@ -16,7 +16,7 @@ classdef BinarySumClass < NSumClass
 
             % adjust weights
             for i = 1:1:N
-                sum.set_armgain(2^(i - 1), i);
+                sum.set_Av(2^(i - 1), i);
             end
         end
     end
