@@ -1,5 +1,5 @@
 classdef RCnetSumFBClass < SumFBClass
-    % This is a subclass of SumFBClass for a voltage difference cell.
+    % This is a subclass of SumFBClass for an RC network adder.
     % This adder is intended to be used in direct feedback only.
     % This adder allows us to specify the parallel R & C network that
     % connects each input port to the summing node. This is for the purpose
@@ -11,7 +11,7 @@ classdef RCnetSumFBClass < SumFBClass
     % their effects are not modeled for simplicity.
 
     % Properties:
-    %   Av [num array]: voltage gain for each summation input
+    %   Av [num array]: (transconductance) gain for each summation input (S)
     %   BW [num]: bandwidth/output pole (Hz)
     %   fz [num array]: feed-forward zeros associated with each input arm 
     %       (Hz)
@@ -96,6 +96,13 @@ classdef RCnetSumFBClass < SumFBClass
             cin1 = sizing_chart.Cin1;
             cin2 = sizing_chart.Cin2;
             cout = sizing_chart.Cout;
+
+            % calculate transconductance
+            if isinf(rout)
+                Av = Av./rout;
+            % else
+            %     Av = Av./cout;
+            end
 
             % create Simulink block
             block_name = path + "/" + unique_name;
@@ -402,26 +409,25 @@ classdef RCnetSumFBClass < SumFBClass
                     obj.set_BW(new_BW);
                 end
     
-                % update Av's (for each sum branch arm)
-                for t = 1:1:length(obj.Av)
-                    % calculate new Av
-                    if (obj.R(t) ~= Inf)
-                        new_Av = new_Rout/obj.R(t);
-                    elseif (obj.fz(t) == 0)
-                        new_Av = obj.C(t)*new_Rout;
-                    end
-    
-                    % correct gain polarity
-                    if (obj.Av(t) < 0)
-                        new_Av = -new_Av;
-                    end
-
-                    % scale each Av by 1/Rout
-                    new_Av = new_Av/new_Rout;
-    
-                    % update model
-                    obj.set_Av(new_Av, t);
-                end
+                % % update Av's (for each sum branch arm)
+                % for t = 1:1:length(obj.Av)
+                %     % calculate new Av
+                %     if (obj.R(t) ~= Inf)
+                %         % new_Av = new_Rout/obj.R(t);
+                %         new_Av = 1/obj.R(t);
+                %     elseif (obj.fz(t) == 0)
+                %         % new_Av = obj.C(t)*new_Rout;
+                %         new_Av = obj.C(t);
+                %     end
+                % 
+                %     % correct gain polarity
+                %     if (obj.Av(t) < 0)
+                %         new_Av = -new_Av;
+                %     end
+                % 
+                %     % update model
+                %     obj.set_Av(new_Av, t);
+                % end
                
                 % modify properties
                 obj.Rout_par = Rout_par;
@@ -447,6 +453,9 @@ classdef RCnetSumFBClass < SumFBClass
                 for i = 1:1:length(obj.Av)
                     obj.set_Av(obj.Av(i)*obj.Rout/new_Rout, i);
                 end
+
+                % refresh Rout node
+                obj.reload_Rout(new_Rout);
     
                 % calculate new Rin
                 % NOTE: theoretically correct, but makes node impedance
@@ -509,278 +518,47 @@ classdef RCnetSumFBClass < SumFBClass
             end
         end
 
-        %% modify VICM & VOCM if the other one is set
-        % NOTE: Loading more Rout_par after setting VICM will change the
-        % voltage levels. However, this is difficult to model, as when we
-        % update VICM/VOCM etc. we have no way of knowing which port is the
-        % anchor point. We would have to add some flag to VICM/VOCM for
-        % each port that is truly fixed (i.e. active integrator VICM).
-        % Therefore, this model is currently only true for a cell with one
-        % destination. 
-
+        %% modify VICM & VOCM
         function set_VICM(obj, VICM, in_num)
             % set the input common-mode level
             obj.VICM(in_num) = VICM;
 
-            % % if this input is only joined to the other ports by a
-            % % capacitor, no other common-mode levels will be set
-            % if ~isfinite(obj.R(in_num))
-            %     return
-            % end
-            % 
-            % arm_count = length(obj.R);
-            % switch arm_count
-            %     case 2
-            %         % check common-mode levels at other ports
-            %         other_num = in_num*(-1) + 3;
-            %         other_VICM = obj.VICM(other_num);
-            %         VOCM = obj.VOCM;
-            % 
-            %         if obj.R(in_num) == Inf
-            %             % if the other branch has no R, then this VICM = VOCM
-            %             obj.set_VOCM(VICM);
-            %             if isnan(obj.VOCM)
-            %                 obj.set_VOCM(VICM);
-            %             elseif (obj.VOCM ~= VOCM)
-            %                 error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
-            %                     in_num, obj.unique_name);
-            %             end
-            %         else
-            %             % if (2/3) ports are set, set the last port
-            %             if ~isnan(VOCM)
-            %                 if isnan(other_VICM)
-            %                     other_VICM = obj.R(other_num)*(VOCM/obj.Rout - VICM/obj.R(in_num));
-            %                     set_VICM@SumClass(obj, other_VICM, other_num);
-            %                 else
-            %                     % both other_VICM and VOCM set. check that all
-            %                     % common-mode levels are consistent with gains
-            % 
-            %                     % calculate expected this_VICM
-            %                     this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(other_num));
-            % 
-            %                     if (this_VICM ~= VICM)
-            %                         error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
-            %                             in_num, other_num, obj.unique_name);
-            %                     end
-            %                 end
-            %             elseif ~isnan(other_VICM)
-            %                 VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(other_num));
-            %                 obj.set_VOCM(VOCM);
-            %             end
-            %         end
-            %     case 3
-            %         other_num1 = mod(in_num + 3, 3) + 1;
-            %         other_num2 = mod(in_num + 1, 3) + 1;
-            %         VOCM = obj.VOCM;
-            % 
-            %         % count how many other input branches have finite R
-            %         % and tabulate which branch in particular if only one of
-            %         % the other two branches has finite R
-            %         fin_count = 0;
-            %         finite_num1 = 0;
-            %         if ~isinf(obj.R(other_num1))
-            %             fin_count = fin_count + 1;
-            %             finite_num1 = other_num1;
-            %         end
-            %         if ~isinf(obj.R(other_num2))
-            %             fin_count = fin_count + 1;
-            %             if ~finite_num1
-            %                 finite_num1 = other_num2;
-            %             end
-            %         end
-            % 
-            %         switch fin_count
-            %             case 0
-            %                 % case where only input branch has finite R
-            %                 if isnan(VOCM)
-            %                     obj.set_VOCM(VICM);
-            %                 elseif (VOCM ~= VICM)
-            %                     error("ERROR: Setting VICM at port %d conflicts with existing VOCM in %s RCnetSumFBClass cell!\n", ...
-            %                         in_num, obj.unique_name);
-            %                 end
-            %             case 1
-            %                 % case where one other input branch has finite R
-            %                 % if (2/3) ports are set, set the last port
-            %                 other_VICM = obj.VICM(finite_num1);
-            % 
-            %                 % find which port has finite R
-            %                 if ~isnan(VOCM)
-            %                     if isnan(other_VICM)
-            %                         other_VICM = obj.R(finite_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num));
-            %                         set_VICM@SumClass(obj, other_VICM, finite_num1);
-            %                     else
-            %                         % both other_VICM and VOCM set. check that all
-            %                         % common-mode levels are consistent with gains
-            % 
-            %                         % calculate expected this_VICM
-            %                         this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM/obj.R(finite_num1));
-            % 
-            %                         if (this_VICM ~= VICM)
-            %                             error("ERROR: Setting VICM at port %d conflicts with existing VICM at port %d and VOCM in %s RCnetSumFBClass cell!\n", ...
-            %                                 in_num, finite_num1, obj.unique_name);
-            %                         end
-            %                     end
-            %                 elseif ~isnan(other_VICM)
-            %                     VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM/obj.R(finite_num1));
-            %                     obj.set_VOCM(VOCM);
-            %                 end
-            %             case 2
-            %                 % case where all input branches have finite R
-            %                 % all three branches' VICM affect VOCM
-            %                 other_VICM1 = obj.VICM(other_num1);
-            %                 other_VICM2 = obj.VICM(other_num2);
-            % 
-            %                 if ~isnan(VOCM)
-            %                     if ~isnan(other_VICM1)
-            %                         if isnan(other_VICM2) 
-            %                             other_VICM2 = obj.R(other_num2)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM1/obj.R(other_num1));
-            %                             set_VICM@SumClass(obj, other_VICM2, other_num2);
-            %                         else
-            %                             % all ports' common-mode levels set
-            % 
-            %                             % calculate expected this_VICM
-            %                             this_VICM = obj.R(in_num)*(VOCM/obj.Rout - other_VICM1/obj.R(other_num1) - other_VICM2/obj.R(other_num2));
-            % 
-            %                             if (this_VICM ~= VICM)
-            %                                 error("ERROR: Setting VICM at port %d conflicts with existing VICM at ports 1 and 2 and VOCM in %s RCnetSumFBClass cell!\n", ...
-            %                                     in_num, obj.unique_name);
-            %                             end
-            %                         end
-            %                     else
-            %                         % case where only other_VICM1 is not set
-            %                         if ~isnan(other_VICM2)
-            %                             other_VICM1 = obj.R(other_num1)*(VOCM/obj.Rout - VICM/obj.R(in_num) - other_VICM2/obj.R(other_num2));
-            %                             set_VICM@SumClass(obj, other_VICM1, other_num1);
-            %                         end
-            %                     end
-            %                 else
-            %                     % case where only VOCM is not set
-            %                     if ~isnan(other_VICM1) && ~isnan(other_VICM2)
-            %                         VOCM = obj.Rout*(VICM/obj.R(in_num) + other_VICM1/obj.R(other_num1) + other_VICM2/obj.R(other_num2));
-            %                         obj.set_VOCM(VOCM);
-            %                     end
-            %                 end
-            %             % end of switch case
-            %         end
-            %     otherwise
-            %         error("ERROR: set_VICM not supported for more than three input branches!\n");
-            % 
-            %     % end switch case
-            % end
+            % if other ports are all set, make sure VICM is consistent
+            % iff topology is a resistive adder!
+            if all(isfinite(obj.R))
+                % Vo = V1*(R2||RL)/(R1 + R2||RL) + V2*(R1||RL)/(R2 + R1||RL)
+                % V1 = (Vo - V2*(R1||RL)/(R2 + R1||RL))*(R1 + R2||RL)/(R2||RL)
+                other_num = in_num*(-1) + 3;
+                VICM2 = obj.VICM(other_num);
+                VOCM = obj.VOCM;
+                if all(~isnan([VICM2, VOCM]))
+                    R1 = obj.R(in_num); R2 = obj.R(other_num);
+                    VICM1 = (VOCM - VICM2*eval_parallel([R1, obj.RL, obj.Rout_par])/(R2 + eval_parallel([R1, obj.RL, obj.Rout_par]))*...
+                        (R1 + eval_parallel([R2, obj.RL, obj.Rout_par]))/eval_parallel([R2, obj.RL, obj.Rout_par]));
+                    if (VICM1 ~= VICM)
+                        error("ERROR: Setting VICM at port %d conflicts with pre-existing VICM%d and VOCM in %s resistive adder!", in_num, other_num, obj.unique_name);
+                    end
+                end
+            end
         end
 
         function set_VOCM(obj, VOCM, ~)
             % set the output common-mode level
             obj.VOCM = VOCM;
 
-            % arm_count = length(obj.R);
-            % 
-            % % count how many other input branches have finite R
-            % % and tabulate which branch in particular if only one of
-            % % the two branches has finite R
-            % fin_count = 0; 
-            % finite_num1 = 0; finite_num2 = 0;
-            % if ~isinf(obj.R(1))
-            %     fin_count = 1;
-            %     finite_num1 = 1;
-            % end
-            % if ~isinf(obj.R(2))
-            %     fin_count = fin_count + 1;
-            %     if finite_num1
-            %         finite_num2 = 2;
-            %     else
-            %         finite_num1 = 2;
-            %     end
-            % end
-            % if (arm_count == 3)
-            %     if ~isinf(obj.R(3))
-            %         if finite_num1
-            %             if ~finite_num2
-            %                 finite_num2 = 3;
-            %             end
-            %         else
-            %             finite_num1 = 3;
-            %         end
-            %     end
-            % end
-            % 
-            % switch fin_count
-            %     case 1
-            %         % case where only one input port is DC-connected to
-            %         % output port
-            %         VICM = obj.VICM(finite_num1);
-            %         if isnan(VICM)
-            %             obj.set_VICM(VOCM);
-            %         elseif (VOCM ~= VICM)
-            %             error("ERROR: Setting VOCM conflicts with existing VICM at port %d in %s RCnetSumFBClass cell!\n", ...
-            %                 finite_num1, obj.unique_name);
-            %         end
-            %     case 2
-            %         % case where both input ports are DC-connected to
-            %         % the output port
-            %         VICM1 = obj.VICM(finite_num1);
-            %         VICM2 = obj.VICM(finite_num2);
-            % 
-            %         % we can only set one VICM if the other one is already set
-            %         if ~isnan(VICM1)
-            %             if isnan(VICM2)
-            %                 % VICM1 is set and VICM2 is not set
-            %                 VICM2 = obj.R(finite_num2)*(VOCM/obj.Rout - VICM1/obj.R(finite_num1));
-            %                 obj.set_VICM(VICM2, finite_num2);
-            %             else
-            %                 % VICM at both ports are set. check that all
-            %                 % common-mode levels are consistent with gains
-            % 
-            %                 % calculate expected VOCM
-            %                 expected_VOCM = obj.Rout*(VICM1/obj.R(finite_num1) + VICM2/obj.R(finite_num2));
-            % 
-            %                 if (expected_VOCM ~= VOCM)
-            %                     error("ERROR: Setting VOCM conflicts with existing VICM's at input ports %d and %d in %s RCnetSumFBClass cell!\n", ...
-            %                         finite_num1, finite_num2, obj.unique_name);
-            %                 end
-            %             end
-            %         elseif ~isnan(VICM2)
-            %             % VICM1 is unset and VICM2 is set
-            %             VICM1 = obj.R(finite_num1)*(VOCM/obj.Rout - VICM2/obj.R(finite_num2));
-            %             obj.set_VICM(VICM1, finite_num1);
-            %         end
-            %     case 3
-            %         % all three branches' VICM affect VOCM
-            %         VICM1 = obj.VICM(1);
-            %         VICM2 = obj.VICM(2);
-            %         VICM3 = obj.VICM(3);
-            % 
-            %         if ~isnan(VICM1)
-            %             if ~isnan(VICM2) 
-            %                 if isnan(VICM3)
-            %                     % only VICM3 unset
-            %                     VICM3 = obj.R(3)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(2));
-            %                     obj.set_VICM(VICM3, 3);
-            %                 else
-            %                     % case where all ports' common modes set
-            % 
-            %                     % calculate expected VOCM
-            %                     expected_VOCM = obj.Rout*(VICM1/obj.R(1) + VICM2/obj.R(2) + VICM3/obj.R(3));
-            % 
-            %                     if (expected_VOCM ~= VOCM)
-            %                         error("ERROR: Setting VOCM conflicts with existing VICM's input ports 1, 2, and 3 in %s RCnetSumFBClass cell!\n", ...
-            %                             obj.unique_name);
-            %                     end
-            %                 end
-            %             elseif ~isnan(VICM3)
-            %                 % only VICM2 is unset
-            %                 VICM2 = obj.R(2)*(VOCM/obj.Rout - VICM1/obj.R(1) - VICM2/obj.R(3));
-            %                 obj.set_VICM(VICM2, 2);
-            %             end
-            %         else
-            %             if ~isnan(VICM2) && ~isnan(VICM3)
-            %                 % only VICM1 is unset
-            %                 VICM1 = obj.R(1)*(VOCM/obj.Rout - VICM2/obj.R(2) - VICM3/obj.R(3));
-            %                 obj.set_VICM(VICM1, 1);
-            %             end
-            %         end
-            %     % end switch case
-            % end
+            % if other ports are all set, make sure VOCM is consistent
+            % iff topology is a resistive adder!
+            if all(isfinite(obj.R)) && all(~isnan(obj.VICM))
+                % Vo = V1*(R2||RL)/(R1 + R2||RL) + V2*(R1||RL)/(R2 + R1||RL)
+                VICM1 = obj.VICM(1);
+                VICM2 = obj.VICM(2);
+                R1 = obj.R(1); R2 = obj.R(2);
+                ideal_VOCM = VICM1*eval_parallel([R2, obj.RL, obj.Rout_par])/(R1 + eval_parallel([R2, obj.RL, obj.Rout_par])) + ...
+                    VICM2*eval_parallel([R1, obj.RL, obj.Rout_par])/(R2 + eval_parallel([R1, obj.RL, obj.Rout_par]));
+                if (ideal_VOCM ~= VOCM)
+                    error("ERROR: Setting VOCM at conflicts with pre-existing VICM1 and VICM2 in %s resistive adder!", obj.unique_name);
+                end
+            end
         end
 
         %% GET IMPEDANCES --> only input port 2 is part of the loop!

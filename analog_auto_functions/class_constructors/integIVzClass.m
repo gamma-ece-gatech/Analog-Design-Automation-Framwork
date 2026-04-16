@@ -256,13 +256,6 @@ classdef integIVzClass < SISOCellClass
         end
 
         %% LOAD NODE IMPEDANCES
-        function load_Rout(obj, Rp, ~)
-            % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-
-            obj.modify_Rout(new_Rout);
-        end
-
         function load_Rin(obj, Rp, ~)
             % load parasitic Rp to input node
             % create input pole if one does not already exist
@@ -322,13 +315,6 @@ classdef integIVzClass < SISOCellClass
             else
                 obj.modify_Rin(new_Rin);
             end
-        end
-
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
-
-            obj.modify_Cin(new_Cin);
         end
 
         function load_Cout(obj, Cp, ~)

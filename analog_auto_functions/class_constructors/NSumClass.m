@@ -1,17 +1,17 @@
-classdef NSumClass < SumClass
-    % This is a subclass of SumClass that creates an arbitrary N number of
+classdef NSumClass < SumFBClass
+    % This is a subclass of SumFBClass that creates an arbitrary N number of
     % inputs.
 
     % Currently only supports addition. This block can build itself without
     % sumblk_route type functions.
 
     % Properties:
-    %   armgain [num array]: array of input arm gains 
+    %   Av [num array]: array of input arm gains 
     %   N [int]: number of input arms
     %   offset [num]: input-referred offset (V)
 
     properties (Hidden = true)
-        armgain {mustBeNumeric} = []
+        Av {mustBeNumeric} = []
         N {mustBeNumeric} = 0
         offset {mustBeNumeric} = 0
     end
@@ -42,13 +42,13 @@ classdef NSumClass < SumClass
                 operation{i} = "+";
             end
             sum_tf = sumblk(expression);
-            sum@SumClass(unique_name, sum_tf, "+", path);
+            sum@SumFBClass(unique_name, sum_tf, "+", path);
 
-            % redefine Rin, Cin, VICM, armgain, src_blocks for N inputs
+            % redefine Rin, Cin, VICM, Av, src_blocks for N inputs
             sum.Rin = zeros(1, N);
             sum.Cin = zeros(1, N);
             sum.VICM = NaN(1, N);
-            sum.armgain = ones(1, N);
+            sum.Av = ones(1, N);
             sum.src_blocks = src_blocks;
             sum.N = N;
             sum.operation = operation;
@@ -80,34 +80,36 @@ classdef NSumClass < SumClass
             end
         end
         
-        function set_armgain_all(obj, gain_array)
-            % modify all values in the armgain array
+        function set_Av_all(obj, gain_array)
+            % modify all values in the Av array
             if length(gain_array) ~= obj.N
                 warning('SoftCells:general', "WARNING: Gain array is not compatible sizes with %s's number of inputs. Nothing was changed.", obj.unique_name);
             else
                 for i = 1:1:obj.N
-                    obj.set_armgain(gain_array(i), i);
+                    obj.set_Av(gain_array(i), i);
                 end
             end
         end
 
-        function set_armgain(obj, gain, index)
-            % modify a value in the armgain array
-            obj.armgain(index) = gain;
+        function set_Av(obj, gain, index)
+            % modify a value in the Av array
 
             % update tf model
-            obj.tf.Numerator{index} = gain;
+            obj.tf.Numerator{index} = obj.tf.Numerator{index}.*gain./obj.Av(index);
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
             set_param(block_name, sprintf('gain%d', index), num2str(gain));
+
+            % update parameters
+            obj.Av(index) = gain;
         end
 
-        function scale_armgain(obj, gain)
-            % scale all armgains by gain
-            % modify all values in the armgain array
+        function scale_Av(obj, gain)
+            % scale all Avs by gain
+            % modify all values in the Av array
             for i = 1:1:obj.N
-                obj.set_armgain(gain*obj.armgain(i), i);
+                obj.set_Av(gain*obj.Av(i), i);
             end
         end
 

@@ -114,20 +114,6 @@ classdef integCoClass < SISOCellClass
             new_Rp = eval_parallel([obj.Rp, Rp]);
 
             if isfinite(Rp)
-                % additionally must load this Rp to any connected cells on
-                % the input side, because input node == output node
-                % physically
-
-                % % update any cells connected to the output port
-                % dest = obj.dst_blocks{1};
-                % if ~isempty(dest.block)
-                %     dest_num = length(dest.block);
-                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                %         dest_cell = dest.block{g};
-                %         dest_cell.load_Rin(Rp, dest.port(g))
-                %     end
-                % end
-
                 % if there is no fo pole, add it to the system
                 % create pole in simulink and then let modify_Rp calculate
                 % the true values
@@ -155,7 +141,7 @@ classdef integCoClass < SISOCellClass
                 end
     
                 % modify properties
-                obj.modify_Rp(new_Rp);
+                obj.modify_Rin_par(new_Rp);
             end
         end
 
@@ -164,20 +150,8 @@ classdef integCoClass < SISOCellClass
             new_Rp = eval_parallel([obj.Rp, Rp]);
 
             if isfinite(Rp)
-                % additionally must load this Rp to any connected cells on
-                % the output side, because input node == output node
-                % physically
-    
                 % modify properties
-                obj.modify_Rp(new_Rp);
-
-                % % update any cells connected to the input port
-                % src = obj.src_blocks{1};
-                % if ~isempty(src.block)
-                %     % load sourcing cells with Rp as well
-                %     src_cell = src.block{1};
-                %     src_cell.load_Rout(Rp, src.port);
-                % end
+                obj.modify_Rout_par(new_Rp);
             end
         end
 
@@ -186,22 +160,8 @@ classdef integCoClass < SISOCellClass
             new_Cp = obj.Cp + Cp;
 
             if (Cp > 0)
-                % additionally must load this Cp to any connected cells on
-                % the output side, because input node == output node
-                % physically
-    
                 % modify properties
-                obj.modify_Cp(new_Cp);
-
-                % % update any cells connected to the output port
-                % dest = obj.dst_blocks{1};
-                % if ~isempty(dest.block)
-                %     dest_num = length(dest.block);
-                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                %         dest_cell = dest.block{g};
-                %         dest_cell.load_Cin(Cp, dest.port(g))
-                %     end
-                % end
+                obj.modify_Cin_par(new_Cp);
             end
         end
 
@@ -210,18 +170,6 @@ classdef integCoClass < SISOCellClass
             new_Cp = obj.Cp + Cp;
 
             if (Cp > 0)
-                % additionally must load this Cp to any connected cells on
-                % the input side, because input node == output node
-                % physically
-
-                % % update any cells connected to the input port
-                % src = obj.src_blocks{1};
-                % if ~isempty(src.block)
-                %     % load sourcing cells with Rp as well
-                %     src_cell = src.block{1};
-                %     src_cell.load_Cout(Cp, src.port);
-                % end
-
                 % if there is no fld pole, add it to the system
                 % create pole in simulink and then let modify_Cp calculate
                 % the true values
@@ -249,11 +197,15 @@ classdef integCoClass < SISOCellClass
                 end
     
                 % modify properties
-                obj.modify_Cp(new_Cp);
+                obj.modify_Cout_par(new_Cp);
             end
         end
 
         %% MODIFY NODE IMPEDANCES
+        % NOTE: the following is done in modify_X functions
+        % because impedence reloading functions target those
+        % functions, not the load_X functions
+
         function modify_Rin_par(obj, Rp, ~)
             % update any cells connected to the output port
             dest = obj.dst_blocks{1};
@@ -442,7 +394,7 @@ classdef integCoClass < SISOCellClass
                 if isnan(obj.VOCM)
                     obj.set_VOCM(VICM);
                 elseif (obj.VOCM ~= VICM)
-                    error("ERROR: Setting VICM conflicts with existing VOCM in %s RzClass cell!\n", obj.unique_name);
+                    error("ERROR: Setting VICM conflicts with existing VOCM in %s %s!\n", obj.unique_name, obj.chart.topology);
                 end   
             end
         end
@@ -457,17 +409,12 @@ classdef integCoClass < SISOCellClass
                 if isnan(obj.VICM)
                     obj.set_VICM(VOCM);
                 elseif (obj.VICM ~= VOCM)
-                    error("ERROR: Setting VOCM conflicts with existing VICM in %s RzClass cell!\n", obj.unique_name);
+                    error("ERROR: Setting VOCM conflicts with existing VICM in %s %s!\n", obj.unique_name, obj.chart.topology);
                 end  
             end
         end
 
         %% SET FUNCTIONS
-        % update both MATLAB & Simulink models at once
-        function set_K(obj, K)
-            %% handle later
-        end
-
         function set_fld(obj, fld)
             % update tf model
             s_fld = fld*2*pi;

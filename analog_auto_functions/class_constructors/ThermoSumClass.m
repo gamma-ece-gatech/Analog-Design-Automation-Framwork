@@ -13,7 +13,7 @@ classdef ThermoSumClass < NSumClass
             
             N = 2^(B - 1); % calculate number of inputs
             sum@NSumClass(unique_name, N, path);
-            sum.scale_armgain(1/N)
+            sum.scale_Av(1/N)
         end
     end
 end

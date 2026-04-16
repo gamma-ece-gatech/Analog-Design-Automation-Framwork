@@ -36,7 +36,8 @@ function [valid_PDK, PDK_info] = get_PDK_info(PDK)
         VDD = 5; VSS = 0; % V
         VTH = 0.5; % V % for 180nm, a transistor with no body effect has this approx. threshold
         Rmin = 10; Rmax = 1e6;
-        Cmin = 100e-15; Cmax = 100e-12;
+        % Cmin = 100e-15; Cmax = 100e-12;
+        Cmin = 1e-15; Cmax = 1e-9;
         Wmin = L(1);
         Wmax = Inf;
         AVTn = NaN;
@@ -49,7 +50,8 @@ function [valid_PDK, PDK_info] = get_PDK_info(PDK)
         VDD = 1.8; VSS = 0; % V
         VTH = 0.4; % V % much lower if L = Lmin, but threshold rapidly increases to 400mV with L
         Rmin = 10; Rmax = 100e5;
-        Cmin = 50e-15; Cmax = 10e-12;
+        % Cmin = 50e-15; Cmax = 10e-12;
+        Cmin = 1e-15; Cmax = 1e-9;
         Wmin = L(1);
         Wmax = Inf;
         AVTn = 3.8e-9;
@@ -62,7 +64,8 @@ function [valid_PDK, PDK_info] = get_PDK_info(PDK)
         VDD = 1.8; VSS = 0; % V
         VTH = 0.5; % V
         Rmin = 10; Rmax = 100e5;
-        Cmin = 50e-15; Cmax = 10e-12;
+        % Cmin = 50e-15; Cmax = 10e-12;
+        Cmin = 1e-15; Cmax = 1e-9;
         Wmin = 1.2e-7;
         Wmax = 9.0001e-4;
         AVTn = 5.5e-9;

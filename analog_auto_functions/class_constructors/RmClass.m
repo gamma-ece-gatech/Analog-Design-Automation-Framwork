@@ -150,20 +150,6 @@ classdef RmClass < SISOCellClass
             % end
         end
 
-        function load_Cin(obj, Cp, ~)
-            % load parasitic Cp to input node
-            new_Cin = obj.Cin + Cp;
-
-            obj.modify_Cin(new_Cin);
-        end
-
-        function load_Cout(obj, Cp, ~)
-            % load parasitic Cp to output node
-            new_Cout = obj.Cout + Cp;
-
-            obj.modify_Cout(new_Cout);
-        end
-
         function unload_Cout(obj, ~)
             % remove output pole if we are following this stage with
             % integrator cell
@@ -211,18 +197,6 @@ classdef RmClass < SISOCellClass
             end
         end
 
-        function modify_Rin(obj, Rin, ~)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Rin = Rin;
-        end
-
-        function modify_Cin(obj, Cin, ~)
-            % Cin*Rin is modeled in the output pole of the preceeding stage already
-
-            obj.Cin = Cin;
-        end
-
         function modify_Cout(obj, Cout, ~)
             % Cout changes fout
             new_fout = 1/obj.Rout/Cout/2/pi;
@@ -242,7 +216,7 @@ classdef RmClass < SISOCellClass
             if isnan(obj.VOCM)
                 obj.set_VOCM(VOCM);
             elseif (obj.VOCM ~= VOCM)
-                error("ERROR: Setting VICM conflicts with existing VOCM in %s!", obj.unique_name);
+                error("ERROR: Setting VICM conflicts with existing VOCM in %s %s!", obj.unique_name, obj.chart.topology);
             end 
         end
 
@@ -255,7 +229,7 @@ classdef RmClass < SISOCellClass
             if isnan(obj.VICM)
                 obj.set_VICM(VICM);
             elseif (obj.VICM ~= VICM)
-                error("ERROR: Setting VOCM conflicts with existing VICM in %s!", obj.unique_name);
+                error("ERROR: Setting VOCM conflicts with existing VICM in %s %s!", obj.unique_name, obj.chart.topology);
             end 
         end
 

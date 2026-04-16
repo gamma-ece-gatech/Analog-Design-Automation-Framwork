@@ -193,7 +193,7 @@ classdef PassiveAvClass < AvClass
                 new_Rin_par = eval_parallel([obj.Rin_par, Rp]);
                 obj.modify_Rin_par(new_Rin_par);
             else
-                load_Rin@AvClass(obj, Rp); 
+                load_Rin@SISOCellClass(obj, Rp); 
             end
         end
 
@@ -203,7 +203,7 @@ classdef PassiveAvClass < AvClass
                 new_Cin_par = eval_parallel([obj.Cin_par, Cp]);
                 obj.modify_Cin_par(new_Cin_par);
             else
-                load_Cin@AvClass(obj, Cp); 
+                load_Cin@SISOCellClass(obj, Cp); 
             end
         end
 
@@ -395,9 +395,14 @@ classdef PassiveAvClass < AvClass
                 % modify Rin
                 new_Rin = eval_parallel([obj.Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, Rout_par])]); 
 
+                % refresh Rin node
+                obj.reload_Rin(new_Rin);
+
                 % calculate new VICM & VOCM due to new Rout
                 new_VICM = obj.chart.iQ*(obj.chart.R1 + eval_parallel([Rout_par, obj.chart.R2]));
                 new_VOCM = obj.chart.iQ*eval_parallel([Rout_par, obj.chart.R2]);
+                obj.set_VICM(new_VICM);
+                obj.set_VOCM(new_VOCM);
 
                 % update all VICM of any cell connected to obj's output
                 dest = obj.dst_blocks{1}; % SISO block --> 1 dest cell
@@ -424,8 +429,6 @@ classdef PassiveAvClass < AvClass
                 obj.Rout = new_Rout;
                 obj.Rout_par = Rout_par;
                 obj.Rin = new_Rin;
-                obj.VICM = new_VICM;
-                obj.VOCM = new_VOCM;
             end
         end
 
@@ -514,6 +517,9 @@ classdef PassiveAvClass < AvClass
 
                 % modify Cin
                 new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + Cout_par]) + obj.Cin_par; 
+
+                % refresh Cin node
+                obj.reload_Cin(new_Cin);
 
                 % modify property
                 obj.Cout = new_Cout;
