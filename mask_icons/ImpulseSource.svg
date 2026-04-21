@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:d="http://www.mathworks.com/blockgraphics" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" id="svg" width="400" height="400" d:options="PreserveAspect:On;ScalingOnResizeMax:2.0;Rotate:Off;Resize:FitToBlock;">
+	<g id="part" title="part_0" ie-ports="left:,top:,right:simulink,bottom:">
+		<line id="line" class="line" style="stroke-width: 10;stroke-linecap: square;" x1="200" y1="200" x2="200" y2="395"/>
+		<ellipse id="ellipse" class="ellipse" style="stroke-width: 10;" cx="200" cy="171.2" rx="25" ry="25.5"/>
+	</g>
+</svg>

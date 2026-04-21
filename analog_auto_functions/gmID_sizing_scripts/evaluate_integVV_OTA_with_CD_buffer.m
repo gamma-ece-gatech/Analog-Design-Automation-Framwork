@@ -60,6 +60,8 @@ function sizing_chart = evaluate_integVV_OTA_with_CD_buffer(K, C_ideal, Av, GBW,
         Wmax = PDK_info.Wmax;
         Cmin = PDK_info.Cmin;
         Cmax = PDK_info.Cmax;
+        Rmin = PDK_info.Rmin;
+        Rmax = PDK_info.Rmax;
     else
         error("ERROR: Invalid PDK specified! %s is not supported!", PDK);
     end
@@ -93,7 +95,7 @@ function sizing_chart = evaluate_integVV_OTA_with_CD_buffer(K, C_ideal, Av, GBW,
 
     % calculate RC network values
     C = C_ideal;
-    R = 1/K/C; % K = 1/RC
+    R = 1/K/C/Av; % K = 1/AvRC
     if (C > Cmax) || (C < Cmin)
         error("Differentiating capacitor C = C_ideal is out of range! Pick a value between %sF and %sF.", num2spectre(Cmin), num2spectre(Cmax));
     end

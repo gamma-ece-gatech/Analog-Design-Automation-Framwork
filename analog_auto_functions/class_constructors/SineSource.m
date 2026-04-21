@@ -33,5 +33,14 @@ classdef SineSource < IVSource
             obj.amplitude = amplitude;
             obj.differential = differential;
         end
+
+        function set_amplitude(obj, A)
+            % change input amplitude
+            obj.amplitude = A;
+    
+            % update Simulink model
+            block_name = obj.path + "/" + obj.unique_name;
+            set_param(block_name, 'Amplitude', num2str(A));
+        end
     end
 end

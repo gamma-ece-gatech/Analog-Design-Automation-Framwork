@@ -12,7 +12,8 @@ function new_chart = num2spectre_chart(sizing_chart)
 
     fields = fieldnames(sizing_chart);
     new_chart = sizing_chart;
-
+    field_num = length(fields);
+    
     for i = 1:1:field_num
         % get field entry
         entry = new_chart.(fields{i});

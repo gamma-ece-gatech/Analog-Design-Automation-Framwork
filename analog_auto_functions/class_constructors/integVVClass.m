@@ -275,7 +275,7 @@ classdef integVVClass < SISOCellClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "Av", num2str(Av));
+            set_param(block_name, "Rm", num2str(Av));
             
             % modify parameters
             obj.Av = Av;

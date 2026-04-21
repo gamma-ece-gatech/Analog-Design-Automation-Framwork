@@ -30,14 +30,16 @@ function [vref, comp, vn_sink] = generate_nbit_flash(N, VCM, Fs, comp_tp, comp_o
     % path = fullfile(mymodel, subsystem_name);
     % add_block('built-in/Subsystem', path);
      
-    % iterate through all 2^(N - 1) branches
-    M = 2^(N - 1);
+    % iterate through all branches
+    % M = 2^(N - 1);
+    M = 2^N - 1;
     vref = cell(1, M);
     comp = cell(1, M);
     vn_sink = cell(1, M);
     for i = 1:1:M
         % generate reference voltages
-        vref{i} = ConstSource(sprintf("vref%d", i), VCM*(2*i - 1)/M, "voltage", 1, mymodel);
+        % vref{i} = ConstSource(sprintf("vref%d", i), VCM*(2*i - 1)/M, "voltage", 1, mymodel);
+        vref{i} = ConstSource(sprintf("vref%d", i), 2*i*VCM/(M + 1), "voltage", 1, mymodel);
         
         % generate comparators
         comp{i} = ClkCompClass(sprintf("comp%d", i), comp_tp, comp_offset, CL, 1, mymodel);
