@@ -115,7 +115,7 @@ classdef CurrentSumClass < SumClass
             new_Cout = obj.Cout + Cp;
 
             % load output pole
-            if (obj.Rout > 0) && (obj.BW == Inf) && ~obj.unload_flag
+            if (obj.Rout > 0) && (obj.BW == Inf) && ~obj.unload_flag && (new_Cout > 0)
                 % calculate new BW
                 s_BW = 1/obj.Rout/new_Cout;
                 new_BW = s_BW/2/pi;
@@ -216,7 +216,7 @@ classdef CurrentSumClass < SumClass
                 % update Rout (but not Rout_par)
                 new_Rout = eval_parallel([obj.Rout_par, obj.R(in_num) + Rin_par, obj.R(other_num) + obj.Rin_par(other_num)]);
 
-                if (obj.BW ~= Inf)
+                if (obj.BW ~= Inf) && (new_Rout ~= Inf)
                     % calculate new BW
                     new_BW = 1/new_Rout/obj.Cout/2/pi;
                     obj.set_BW(new_BW);

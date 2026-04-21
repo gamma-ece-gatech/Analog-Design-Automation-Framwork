@@ -46,10 +46,10 @@ function port_string = netlist_rdac_cell(soft_cell, fid)
             if soft_cell.differential
                 fprintf(fid, '\tW%dpp (vrefp vx%dp vin%dp VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);
                 fprintf(fid, '\tW%dmp (vrefm vx%dp vin%dm VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);
-                fprintf(fid, '\tR0%dp (vx%dp vout1) resistor r=Ru c=0\n', b, b);
+                fprintf(fid, '\tR0%dp (vx%dp vout1p) resistor r=Ru c=0\n', b, b);
                 fprintf(fid, '\tW%dpm (vrefp vx%dm vin%dm VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);
                 fprintf(fid, '\tW%dmm (vrefm vx%dm vin%dp VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);
-                fprintf(fid, '\tR0%dm (vx%dm vout1) resistor r=Ru c=0\n\n', b, b);
+                fprintf(fid, '\tR0%dm (vx%dm vout1m) resistor r=Ru c=0\n\n', b, b);
             else
                 fprintf(fid, '\tW%dp (vrefp vx%d vin%dp VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);
                 fprintf(fid, '\tW%dm (vrefm vx%d vin%dm VSS) relay vt1=(VDD/2-1m) vt2=(VDD/2+1m) ropen=1T rclosed=1.0\n', b, b, b);

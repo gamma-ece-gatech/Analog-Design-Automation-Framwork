@@ -51,7 +51,7 @@ classdef RCnetNSumClass < NSumClass
             end
 
             % create soft cell object
-            arbsum@NSumClass(unique_name, N, path);
+            arbsum@NSumClass(unique_name, arm_num, path);
 
             % size RC network
             sizing_chart = evaluate_Nsum_arbRC_branch(R_array, C_array, arbsum.PDK);
@@ -76,7 +76,7 @@ classdef RCnetNSumClass < NSumClass
             cout = sizing_chart.Cout;
 
             % calculate transconductance
-            if isinf(rout)
+            if ~isinf(rout)
                 Av = Av./rout;
             % else
             %     Av = Av./cout;
@@ -116,12 +116,12 @@ classdef RCnetNSumClass < NSumClass
                     add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
                     
                     % route DC zero block
-                    in_block = sprintf("in%d(t)/1", i);
                     gain_block = sprintf("Gain %d/1", i);
                     FF_block = sprintf("Feedforward Zero %d/1", i);
-                    delete_line(block_name, in_block, gain_block);
-                    add_line(block_name, in_block, FF_block);
-                    add_line(block_name, FF_block, gain_block);
+                    sum_block = sprintf("Main Sum/%d", i + 1);
+                    delete_line(block_name, gain_block, sum_block);
+                    add_line(block_name, gain_block, FF_block);
+                    add_line(block_name, FF_block, sum_block);
     
                     Simulink.BlockDiagram.arrangeSystem(block_name);
     
@@ -139,13 +139,13 @@ classdef RCnetNSumClass < NSumClass
                     set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
                     
                     % route finite zero block
-                    in_block = sprintf("in%d(t)/1", i);
                     gain_block = sprintf("Gain %d/1", i);
                     FF_block = sprintf("Feedforward Zero %d/1", i);
-                    delete_line(block_name, in_block, gain_block);
-                    add_line(block_name, in_block, FF_block);
-                    add_line(block_name, FF_block, gain_block);
-    
+                    sum_block = sprintf("Main Sum/%d", i + 1);
+                    delete_line(block_name, gain_block, sum_block);
+                    add_line(block_name, gain_block, FF_block);
+                    add_line(block_name, FF_block, sum_block);
+
                     Simulink.BlockDiagram.arrangeSystem(block_name);
                 else
                     % update tf model
@@ -179,6 +179,22 @@ classdef RCnetNSumClass < NSumClass
             arbsum.output_type = "current";
             arbsum.differential = differential;
         end      
+
+        function set_Fs(obj, Fs)
+            block_name = obj.path + "/" + obj.unique_name;
+            catch_flag = zeros(1, obj.N);
+            for i = 1:1:obj.N
+                try
+                    % set cutoff frequency to the nyquist rate
+                    set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'CoefficientInTFapproximation', num2str(2/Fs));
+                catch
+                    catch_flag(i) = 1;
+                end
+            end
+            if all(~catch_flag)
+                warning('SoftCells:general', 'No feedforward zeros in %s! Nothing happened.', obj.unique_name);
+            end
+        end
 
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
@@ -225,12 +241,12 @@ classdef RCnetNSumClass < NSumClass
                             add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
                             
                             % route DC zero block
-                            in_block = sprintf("in%d(t)/1", i);
                             gain_block = sprintf("Gain %d/1", i);
                             FF_block = sprintf("Feedforward Zero %d/1", i);
-                            delete_line(block_name, in_block, gain_block);
-                            add_line(block_name, in_block, FF_block);
-                            add_line(block_name, FF_block, gain_block);
+                            sum_block = sprintf("Main Sum/%d", i + 1);
+                            delete_line(block_name, gain_block, sum_block);
+                            add_line(block_name, gain_block, FF_block);
+                            add_line(block_name, FF_block, sum_block);
             
                             Simulink.BlockDiagram.arrangeSystem(block_name);
             
@@ -246,12 +262,12 @@ classdef RCnetNSumClass < NSumClass
                             set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
                             
                             % route finite zero block
-                            in_block = sprintf("in%d(t)/1", i);
                             gain_block = sprintf("Gain %d/1", i);
                             FF_block = sprintf("Feedforward Zero %d/1", i);
-                            delete_line(block_name, in_block, gain_block);
-                            add_line(block_name, in_block, FF_block);
-                            add_line(block_name, FF_block, gain_block);
+                            sum_block = sprintf("Main Sum/%d", i + 1);
+                            delete_line(block_name, gain_block, sum_block);
+                            add_line(block_name, gain_block, FF_block);
+                            add_line(block_name, FF_block, sum_block);
             
                             Simulink.BlockDiagram.arrangeSystem(block_name);
                         end
@@ -456,7 +472,7 @@ classdef RCnetNSumClass < NSumClass
                 end
     
                 % update Av's for all sumblk arms if we have capacitive divider
-                test_array = [isinf(obj.R), isinf(obj.RL)];
+                test_array = isinf(obj.R);
                 if prod(test_array, 'all')
                     for t = 1:1:length(obj.Av)
                         % calculate new Av
@@ -573,7 +589,7 @@ classdef RCnetNSumClass < NSumClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Av(obj, Av, in_num)
-            obj.set_Av(Av, in_num);
+            set_Av@NSumClass(obj, Av, in_num);
         end
 
         function set_BW(obj, BW)                    

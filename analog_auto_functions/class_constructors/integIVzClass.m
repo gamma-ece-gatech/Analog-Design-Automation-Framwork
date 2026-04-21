@@ -543,5 +543,33 @@ classdef integIVzClass < SISOCellClass
             % modify property
             obj.fnd = fnd;
         end
+
+        function ignore_fnd(obj)     
+            if ~isinf(obj.fnd)
+                % update tf model
+                if isinf(obj.BW) % K/s model
+                    obj.tf.Denominator{1} = 1;
+                else
+                    s_BW = obj.BW*2*pi;
+                    obj.tf.Denominator{1} = [1/s_BW  1];
+                end
+    
+                % delete fnd block from simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                objMask = Simulink.Mask.get(block_name);
+                objMask.removeParameter('fnd');
+                
+                % route pole block
+                delete_line(block_name, "Integ/1", "Output Pole/1");
+                delete_line(block_name, "Output Pole/1", "out1(t)/1");
+                add_line(block_name, "Integ/1", "out1(t)/1");
+                delete_block(block_name + "/Output Pole");
+    
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                % modify property
+                obj.fnd = Inf;
+            end
+        end
     end
 end

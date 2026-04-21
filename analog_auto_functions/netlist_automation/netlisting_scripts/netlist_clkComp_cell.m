@@ -37,8 +37,8 @@ function port_string = netlist_clkComp_cell(soft_cell, fid)
 
         % generate netlist
         fprintf(fid, '\t// strong-arm latch\n');
-        fprintf(fid, '\tM1 (Vp vin1s net1 net1) %s w=Wn12 l=Ln12\n', nch);
-        fprintf(fid, '\tM2 (Vq vin2s net1 net1) %s w=Wn12 l=Ln12\n', nch);
+        fprintf(fid, '\tM1 (Vp vin1 net1 net1) %s w=Wn12 l=Ln12\n', nch);
+        fprintf(fid, '\tM2 (Vq vin2 net1 net1) %s w=Wn12 l=Ln12\n', nch);
         fprintf(fid, '\tM3 (%s %s Vp Vp) %s w=Wn34 l=Ln34\n', vout2, vout1, nch);
         fprintf(fid, '\tM4 (%s %s Vq Vq) %s w=Wn34 l=Ln34\n', vout1, vout2, nch);
         fprintf(fid, '\tM5 (%s %s VDD VDD) %s w=Wp56 l=Lp56\n', vout2, vout1, pch);
@@ -67,8 +67,8 @@ function port_string = netlist_clkComp_cell(soft_cell, fid)
 
         % generate netlist
         fprintf(fid, '\t// miyahara comparator\n');
-        fprintf(fid, '\tM1 (vdip vin1s net1 net1) %s w=Wn12 l=Ln12\n', nch);
-        fprintf(fid, '\tM2 (vdim vin2s net1 net1) %s w=Wn12 l=Ln12\n', nch);
+        fprintf(fid, '\tM1 (vdip vin1 net1 net1) %s w=Wn12 l=Ln12\n', nch);
+        fprintf(fid, '\tM2 (vdim vin2 net1 net1) %s w=Wn12 l=Ln12\n', nch);
         fprintf(fid, '\tM3 (vdip vCLK VDD VDD) %s w=Wp34 l=Lp34\n', pch);
         fprintf(fid, '\tM4 (vdim vCLK VDD VDD) %s w=Wp34 l=Lp34\n', pch);
         fprintf(fid, '\tM5 (net1 vCLK VSS VSS) %s w=Wn5 l=Ln5\n', nch);
@@ -99,6 +99,6 @@ function port_string = netlist_clkComp_cell(soft_cell, fid)
     fprintf(fid, '\tVclk (vCLK VSS) vsource type=pulse val0=VSS val1=VDD period=1/Fs delay=0 width=0.5/Fs rise=10p fall=10p\n');
 
     % fprintf(fid, '\t// sampling switches\n');
-    % fprintf(fid, '\tW1 (vin1 vin1s vsamp VSS) relay vt1=(VDD/2 - 1m) vt2=(VDD/2 + 1m) ropen=1T rclosed=1.0\n');
-    % fprintf(fid, '\tW2 (vin2 vin2s vsamp VSS) relay vt1=(VDD/2 - 1m) vt2=(VDD/2 + 1m) ropen=1T rclosed=1.0\n'); 
+    % fprintf(fid, '\tW1 (vin1 vin1 vsamp VSS) relay vt1=(VDD/2 - 1m) vt2=(VDD/2 + 1m) ropen=1T rclosed=1.0\n');
+    % fprintf(fid, '\tW2 (vin2 vin2 vsamp VSS) relay vt1=(VDD/2 - 1m) vt2=(VDD/2 + 1m) ropen=1T rclosed=1.0\n'); 
 end

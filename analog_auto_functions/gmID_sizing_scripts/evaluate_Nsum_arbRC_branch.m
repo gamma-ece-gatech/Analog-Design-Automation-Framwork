@@ -80,9 +80,9 @@ function sizing_chart = evaluate_Nsum_arbRC_branch(R_array, C_array, PDK)
         for i = 1:1:N
             if fz(i) == 0
                 % represent the constant multiplicant with Av
-                Av(i) = C(i)*Rout;
+                Av(i) = C_array(i)*Rout;
             else
-                Av(i) = Rout/R(i);
+                Av(i) = Rout/R_array(i);
             end
         end
 

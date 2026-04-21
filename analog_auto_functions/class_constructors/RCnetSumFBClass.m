@@ -98,7 +98,7 @@ classdef RCnetSumFBClass < SumFBClass
             cout = sizing_chart.Cout;
 
             % calculate transconductance
-            if isinf(rout)
+            if ~isinf(rout)
                 Av = Av./rout;
             % else
             %     Av = Av./cout;
@@ -140,12 +140,12 @@ classdef RCnetSumFBClass < SumFBClass
                     add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
                     
                     % route DC zero block
-                    in_block = sprintf("in%d(t)/1", i);
                     gain_block = sprintf("Gain %d/1", i);
                     FF_block = sprintf("Feedforward Zero %d/1", i);
-                    delete_line(block_name, in_block, gain_block);
-                    add_line(block_name, in_block, FF_block);
-                    add_line(block_name, FF_block, gain_block);
+                    sum_block = sprintf("Main Sum/%d", i);
+                    delete_line(block_name, gain_block, sum_block);
+                    add_line(block_name, gain_block, FF_block);
+                    add_line(block_name, FF_block, sum_block);
     
                     Simulink.BlockDiagram.arrangeSystem(block_name);
     
@@ -161,12 +161,12 @@ classdef RCnetSumFBClass < SumFBClass
                     set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
                     
                     % route finite zero block
-                    in_block = sprintf("in%d(t)/1", i);
                     gain_block = sprintf("Gain %d/1", i);
                     FF_block = sprintf("Feedforward Zero %d/1", i);
-                    delete_line(block_name, in_block, gain_block);
-                    add_line(block_name, in_block, FF_block);
-                    add_line(block_name, FF_block, gain_block);
+                    sum_block = sprintf("Main Sum/%d", i);
+                    delete_line(block_name, gain_block, sum_block);
+                    add_line(block_name, gain_block, FF_block);
+                    add_line(block_name, FF_block, sum_block);
     
                     Simulink.BlockDiagram.arrangeSystem(block_name);
                 end
@@ -217,6 +217,22 @@ classdef RCnetSumFBClass < SumFBClass
             arbsum.differential = differential;
         end      
 
+        function set_Fs(obj, Fs)
+            block_name = obj.path + "/" + obj.unique_name;
+            catch_flag = [0, 0];
+            for i = 1:1:length(obj.Av)
+                try
+                    % set cutoff frequency to the nyquist rate
+                    set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'CoefficientInTFapproximation', num2str(2/Fs));
+                catch
+                    catch_flag(i) = 1;
+                end
+            end
+            if all(~catch_flag)
+                warning('SoftCells:general', 'No feedforward zeros in %s! Nothing happened.', obj.unique_name);
+            end
+        end
+
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             if (Rp ~= Inf)
@@ -261,12 +277,12 @@ classdef RCnetSumFBClass < SumFBClass
                             add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
                             
                             % route DC zero block
-                            in_block = sprintf("in%d(t)/1", i);
                             gain_block = sprintf("Gain %d/1", i);
                             FF_block = sprintf("Feedforward Zero %d/1", i);
-                            delete_line(block_name, in_block, gain_block);
-                            add_line(block_name, in_block, FF_block);
-                            add_line(block_name, FF_block, gain_block);
+                            sum_block = sprintf("Main Sum/%d", i);
+                            delete_line(block_name, gain_block, sum_block);
+                            add_line(block_name, gain_block, FF_block);
+                            add_line(block_name, FF_block, sum_block);
             
                             Simulink.BlockDiagram.arrangeSystem(block_name);
             
@@ -282,12 +298,12 @@ classdef RCnetSumFBClass < SumFBClass
                             set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
                             
                             % route finite zero block
-                            in_block = sprintf("in%d(t)/1", i);
                             gain_block = sprintf("Gain %d/1", i);
                             FF_block = sprintf("Feedforward Zero %d/1", i);
-                            delete_line(block_name, in_block, gain_block);
-                            add_line(block_name, in_block, FF_block);
-                            add_line(block_name, FF_block, gain_block);
+                            sum_block = sprintf("Main Sum/%d", i);
+                            delete_line(block_name, gain_block, sum_block);
+                            add_line(block_name, gain_block, FF_block);
+                            add_line(block_name, FF_block, sum_block);
             
                             Simulink.BlockDiagram.arrangeSystem(block_name);
                         end
