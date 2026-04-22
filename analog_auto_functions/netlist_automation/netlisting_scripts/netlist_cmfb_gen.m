@@ -26,16 +26,16 @@ function netlist_cmfb = netlist_cmfb_gen(netlist, victim, out_net, CMFB_polarity
     % get PDK type
     if matches(victim.PDK, "3400_180nm")
         Wgm = "10u"; % default transconductor width used for CMFB; can adjust
-    elseif matches(soft_cell.PDK, "TSMC_65nmLP_lvt")
+    elseif matches(victim.PDK, "TSMC_65nmLP_lvt")
         Wgm = "5u"; % default transconductor width used for CMFB; can adjust
     elseif matches(victim.PDK, "FreePDK_45nm_VTG")
         Wgm = "4u"; % default transconductor width used for CMFB; can adjust
     else
-        fprintf(2, "ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", soft_cell.unique_name);
+        fprintf(2, "ERROR: Soft cell %s has an invalid PDK specification! Netlisting aborted.\n", victim.unique_name);
     end
 
     % get model names
-    [nch, pch] = get_models_PDK(soft_cell.PDK);
+    [nch, pch] = get_models_PDK(victim.PDK);
     
     % extract either W_load & L_load or W_pload & W_pload from chart, since we are N-type
     if isfield(chart, "W_pload")
