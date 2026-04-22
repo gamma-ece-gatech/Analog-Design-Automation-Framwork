@@ -51,11 +51,11 @@ output_CL = 1e-12;
 Rsum = 100;
 
 %% create loop
-array = [0 1]; %[0.1, 0.2, 0.5, 0.7, 0.9];
+array = 1; %[0.1, 0.2, 0.5, 0.7, 0.9];
 xlabel_name = "Ideal/Non-ideal";
 internal_plot = 1;
 sndr_log = 0;
-mode = 0;
+mode = 1;
 
 fn = 5000;
 f = linspace(0, 2*Fs, fn);
@@ -149,17 +149,19 @@ for c = 1:1:sim_num
     
     % get NTF from loop filter L(s)
     if mode
-        Ls = sum1.tf.Numerator{1}*integ1.tf;
+        Ls = -1*sum1.tf.Numerator{1}*integ1.tf;
     else
         Ls = tf(Fs, [1 0]);
     end
     L1z = c2d(Ls, 1/Fs, 'zoh');
-    NTFz = 1/(1 + L1z);
+    % NTFz = 1/(1 + L1z);
+    NTFz = feedback(1, L1z);
     NTFz_c2d_arr(:, :, c) = NTFz;
 
     % get NTF from transient simulation
-    Lzh = tf(yt.', 1, 1/Fs);
-    NTFz_tf = 1/(1 + Lzh);
+    Lzh = tf(-1.*yt.', 1, 1/Fs);
+    % NTFz_tf = 1/(1 + Lzh);
+    NTFz_tf = feedback(1, Lzh);
     NTFz_tf_arr(:, :, c) = NTFz_tf;
 
     % get NTF assuming IIR
@@ -247,6 +249,7 @@ for c = 1:1:sim_num
     % % close simulink model
     % close_system(mymodel, 0);
 end
+return
 
 figure()
 hold on
