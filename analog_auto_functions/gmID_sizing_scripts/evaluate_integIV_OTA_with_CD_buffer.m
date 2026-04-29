@@ -83,7 +83,7 @@ function sizing_chart = evaluate_integIV_OTA_with_CD_buffer(K, Av, GBW, Cs, CL, 
     end
 
     %% GM/ID METHODOLOGY
-    C = 1/K/Av; % guess
+    C = 1/K; % guess
 
     % check that Cs is permittable
     if (Cs > Cmax) || (Cs < Cmin)

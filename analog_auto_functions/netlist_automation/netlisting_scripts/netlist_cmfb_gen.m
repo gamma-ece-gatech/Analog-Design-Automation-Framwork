@@ -111,7 +111,7 @@ function netlist_cmfb = netlist_cmfb_gen(netlist, victim, out_net, CMFB_polarity
     fprintf(fid_sys, '// instantiate common-mode feedback\n');
     fprintf(fid_sys, 'include "%s"\n', filename);
     % fprintf(fid_sys, '\n');
-    fprintf(fid_sys, 'inst_CMFB_%s (%sp %sm %s_VCMFB VCM %s %s) CMFB_%s\n', victim.unique_name, ...
+    fprintf(fid_sys, 'inst_CMFB_%s (%sp %sm %s_VCMFB VCM %s %s) CMFB_%s\n\n', victim.unique_name, ...
         out_net, out_net, victim.unique_name, victim.VDD_net, victim.VSS_net, victim.unique_name);
     % fprintf(fid_sys, 'IPRB0 (VCMFB vout_cmfb) iprobe\n');
     % fprintf(fid_sys, '\n');

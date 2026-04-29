@@ -13,7 +13,7 @@ classdef NSumClass < SumFBClass
     properties (Hidden = true)
         Av {mustBeNumeric} = []
         N {mustBeNumeric} = 0
-        offset {mustBeNumeric} = 0
+        % offset {mustBeNumeric} = 0
     end
 
     methods     
@@ -29,7 +29,7 @@ classdef NSumClass < SumFBClass
             src_blocks = cell(1, N);
             src_blocks{1, 1} = struct('block', {[]}, 'port', [], 'net', {[]});
             operation = cell(1, N); operation{1} = "+";
-            opstring = "|++";
+            opstring = "|+";
             for i = 2:1:N
                 % extend expression
                 expression = sprintf("%s + %s_in%d", expression, unique_name, i);
@@ -57,7 +57,7 @@ classdef NSumClass < SumFBClass
             block_name = path + "/" + unique_name;
             add_block('analog_soft_cells/DAC', block_name);
             set_param(block_name, 'gain1', num2str(1));
-            set_param(block_name, 'offset', num2str(sum.offset));
+            % set_param(block_name, 'offset', num2str(sum.offset));
             set_param(block_name + "/Main Sum", 'Inputs', opstring);
 
             % unlink block from custom library so we may modify block
@@ -71,7 +71,7 @@ classdef NSumClass < SumFBClass
                 set_param(block_name + "/" + Avn_block, 'Gain', Avn); % Set initial gain to 1
                 add_block('simulink/Commonly Used Blocks/In1', sprintf("%s/in%d(t)", block_name, i));
                 add_line(block_name, sprintf("in%d(t)/1", i), Avn_block + "/1");
-                add_line(block_name, Avn_block + "/1", sprintf("Main Sum/%d", i + 1));
+                add_line(block_name, Avn_block + "/1", sprintf("Main Sum/%d", i));
                 Simulink.BlockDiagram.arrangeSystem(block_name);
 
                 % add Avn as mask parameter
@@ -99,7 +99,7 @@ classdef NSumClass < SumFBClass
 
             % update simulink model
             block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, sprintf('gain%d', index), num2str(gain));
+            set_param(block_name, sprintf('gain%d', index), num2str(abs(gain)));
 
             % update parameters
             obj.Av(index) = gain;
@@ -113,14 +113,14 @@ classdef NSumClass < SumFBClass
             end
         end
 
-        function set_offset(obj, offset)
-            % modify the offset value
-            obj.offset = offset;
-
-            % NOTE: offset not included in linear tf model
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'offset', num2str(offset));
-        end
+        % function set_offset(obj, offset)
+        %     % modify the offset value
+        %     obj.offset = offset;
+        % 
+        %     % NOTE: offset not included in linear tf model
+        %     % update simulink model
+        %     block_name = obj.path + "/" + obj.unique_name;
+        %     set_param(block_name, 'offset', num2str(offset));
+        % end
     end
 end

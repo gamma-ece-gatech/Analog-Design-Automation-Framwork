@@ -51,6 +51,7 @@ classdef ActiveAvClass < AvClass
                     error("For non-differential gain cells, the only option is a buffer, which failed to size.");
                 else
                     sizing_chart = evaluate_Av_OTA_with_CD_buffer(abs(Av_min), GBW_min, Cs, expected_CL, NP, Av.PDK); 
+                    two_stage = 1;
                 end
             end
 
@@ -59,12 +60,12 @@ classdef ActiveAvClass < AvClass
             rout = sizing_chart.Rout;
             cin = sizing_chart.Cin;
             cout = sizing_chart.Cout;
-            gain = Av_min; % sizing_chart.Av;
+            gain = sizing_chart.Av;
 
             % flip polarity of gain  if necessary
-            % if Av_min < 0
-            %     gain = -gain;
-            % end
+            if Av_min < 0
+                gain = -gain;
+            end
 
             if two_stage
                 % DEFINE TRANSFER FUNCTION

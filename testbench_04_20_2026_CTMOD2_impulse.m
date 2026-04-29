@@ -21,7 +21,7 @@ Fs = 100e6;
 amplitude = 0.7;
 QTZ_b = 1;
 
-N = 2^12; % number of samples
+N = 2^16; % number of samples
 Mn = 17;
 Tstop = (N - 1)/Fs;
 Fin = Fs*Mn/N;
@@ -60,11 +60,11 @@ R1 = 1/sumBW/C2;
 C1 = k1*C2; % k1 = C1/C2
 
 %% create loop
-array = [0 1]; %[0.1, 0.2, 0.5, 0.7, 0.9];
-xlabel_name = "Ideal/Non-ideal";
+array = 1; %[0.1, 0.2, 0.5, 0.7, 0.9];
+xlabel_name = "Differentiator Mode?"; %"Ideal/Non-ideal";
 internal_plot = 1;
 sndr_log = 0;
-mode = 0;
+mode = 1;
 differentiator_mode = 1;
 
 fn = 5000;
@@ -72,16 +72,13 @@ f = linspace(0, 2*Fs, fn);
 fx = linspace(0, 0.5, N/2);
 sim_num = length(array);
 NTFz_c2d_arr = zpk(zeros(1, 1, sim_num));
-NTFz_tf_arr = zpk(zeros(1, 1, sim_num));
 NTFz_iir_arr = zpk(zeros(1, 1, sim_num));
 STFf_c2d_arr = zeros(fn, sim_num);
-STFf_tf_arr = zeros(fn, sim_num);
 STFf_iir_arr = zeros(fn, sim_num);
 tran_arr = zeros(N, sim_num);
-% spectrum_arr = zeros(N/2, sim_num);
-% SNDR_arr = zeros(1, sim_num);
+fit_arr = zeros(1, sim_num);
 for c = 1:1:sim_num
-    mode = array(c);
+    differentiator_mode = array(c);
 
     %% create system
     if mode
@@ -152,7 +149,7 @@ for c = 1:1:sim_num
             % integ1.set_BW(integ1.BW*mult);
             sum1.set_Ai(sum1.Ai(1)/Rsum, 1); % since input is now an impulse
             connect_route([{sum1, integ1, integ2, sum2, rdac}, comp], sum1, 1, comp{1}, 1);
-            Ls = sum1.tf.Numerator{1}*integ1.tf*integ2.tf*(tf(sum2.tf.Numerator{1}, sum2.tf.Denominator{1}) + tf(sum2.tf.Numerator{2}, sum2.tf.Denominator{2}))/Rsum;
+            Ls = -1.*sum1.tf.Numerator{1}*integ1.tf*integ2.tf*(tf(sum2.tf.Numerator{1}, sum2.tf.Denominator{1}) + tf(sum2.tf.Numerator{2}, sum2.tf.Denominator{2}));
         
             % disconnect loop
             for i = 1:1:M
@@ -164,7 +161,7 @@ for c = 1:1:sim_num
             sum2.set_Ai(1, 2); % arm2 already accounted for by integ2
             sum1.set_Ai(sum1.Ai(1)/Rsum, 1); % since input is now an impulse
             connect_route([{sum1, integ1, integ2, gm2, sum2, rdac}, comp], sum1, 1, comp{1}, 1);
-            Ls = sum1.tf.Numerator{1}*integ1.tf*(integ2.tf*tf(sum2.tf.Numerator{1}, sum2.tf.Denominator{1}) + gm2.tf*tf(sum2.tf.Numerator{2}, sum2.tf.Denominator{1}))/Rsum;
+            Ls = -1.*sum1.tf.Numerator{1}*integ1.tf*(integ2.tf*tf(sum2.tf.Numerator{1}, sum2.tf.Denominator{1}) + gm2.tf*tf(sum2.tf.Numerator{2}, sum2.tf.Denominator{2}));
             
             % disconnect loop
             for i = 1:1:M
@@ -172,7 +169,11 @@ for c = 1:1:sim_num
             end
         end
     else
-        mymodel = "..\Aman_delta_sigma_models\Second_Order_modified";
+        if differentiator_mode
+            mymodel = "..\Aman_delta_sigma_models\Second_Order_modified_diff";
+        else
+            mymodel = "..\Aman_delta_sigma_models\Second_Order_modified";
+        end
         open_system(mymodel);
     end
     
@@ -185,49 +186,52 @@ for c = 1:1:sim_num
     tout = simout.tout;
     if mode
         ut = simout.ut_sink;
-        yt = simout.yt_sink;
+        yt = -1.*simout.yt_sink;
     else
         ut = simout.ut_sink.Data;
-        yt = simout.yt_sink.Data;
+        yt = -1.*simout.yt_sink.Data;
     end
     tran_arr(:, c) = yt;
-    if internal_plot
-        figure()
-        title('Impulse Response')
-        scatter(tout, yt, 'filled');
-        xlabel('Time (s)');
-        ylabel('h[n]')
-    end
     
     % get NTF from loop filter L(s)
     if ~mode
-        Ls = tf(Fs, [1 0])*(tf(k1) + tf(k2*Fs, [1 0]));
+        if differentiator_mode
+            Ls = tf(Fs, [1 0])*tf(Fs, [1 0])*(tf(k2) + tf([k1/Fs 0], 1));
+        else
+            Ls = tf(Fs, [1 0])*(tf(k1) + tf(k2*Fs, [1 0]));
+        end
     end
     L1z = c2d(Ls, 1/Fs, 'zoh');
-    NTFz = 1/(1 + L1z);
+    NTFz = feedback(1, L1z);
     NTFz_c2d_arr(:, :, c) = NTFz;
-
-    % get NTF from transient simulation
-    Lzh = tf(yt.', 1, 1/Fs);
-    NTFz_tf = 1/(1 + Lzh);
-    NTFz_tf_arr(:, :, c) = NTFz_tf;
 
     % get NTF assuming IIR
     data = iddata(yt, ut, 1/Fs);
     sys = arx(data, [2 2 1]);
-    figure()
-    compare(data, sys)
+    if internal_plot
+        figure()
+        compare(data, sys)
+    end
+    [~, fit, ~] = compare(data, sys);
+    fit_arr(c) = fit;
     Lzr = zpk(sys);
-    NTFz_id = 1/(1 + Lzr);
+    NTFz_id = feedback(1, Lzr);
     NTFz_iir_arr(:, :, c) = NTFz_id;
     
     if internal_plot
         figure()
-        ntfz = bodeplot(NTFz_tf, NTFz_id, NTFz); % stops around Fs/2
+        ntfz = bodeplot(NTFz_id, NTFz); % stops around Fs/2
         setoptions(ntfz, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
-        legend("h[n] tf", 'h[n] IIR', "L(s)")
+        legend("h[n]", "L(s)")
         grid on
         title("NTF(z)");
+
+        figure()
+        ntfz = bodeplot(Lzr, L1z); % stops around Fs/2
+        setoptions(ntfz, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
+        legend("h[n]", "L(s)")
+        grid on
+        title("L1(z)");
     end
     
     % calculate STFs
@@ -236,16 +240,9 @@ for c = 1:1:sim_num
     STFf = Lf.*NTFf;
     STFf_c2d_arr(:, c) = STFf;
 
-    NTFf_tf = freqz(NTFz_tf.Numerator{1}, NTFz_tf.Denominator{1}, f, Fs);
-    Lf_tf = freqz(Lzh.Numerator{1}, Lzh.Denominator{1}, f, Fs);
-    STFf_tf = Lf_tf.*NTFf_tf;
-    STFf_tf_arr(:, c) = STFf_tf;
-
     [b_id, a_id] = tfdata(NTFz_id, 'v');
     NTFf_id = freqz(b_id, a_id, f, Fs);
-    [b_lr, a_lr] = tfdata(Lzr, 'v');
-    Lf_id = freqz(b_lr, a_lr, f, Fs);
-    STFf_id = Lf_id.*NTFf_id;
+    STFf_id = Lf.*NTFf_id;
     STFf_iir_arr(:, c) = STFf_id;
     
     if internal_plot
@@ -262,18 +259,7 @@ for c = 1:1:sim_num
 
         figure()
         hold on
-        plot(f./Fs, 20*log10(abs(Lf_tf)))
-        plot(f./Fs, 20*log10(abs(NTFf_tf)))
-        plot(f./Fs, 20*log10(abs(STFf_tf)), 'linewidth', 2);
-        hold off
-        legend("L(f)", "NTF(f)", "STF(f)")
-        title("STF(f) (Impulse Response tf Method)");
-        xlabel('Normalized Frequency (f/fs)')
-        ylabel('Magnitude (dB)')
-
-        figure()
-        hold on
-        plot(f./Fs, 20*log10(abs(Lf_id)))
+        plot(f./Fs, 20*log10(abs(Lf)))
         plot(f./Fs, 20*log10(abs(NTFf_id)))
         plot(f./Fs, 20*log10(abs(STFf_id)), 'linewidth', 2);
         hold off
@@ -284,11 +270,10 @@ for c = 1:1:sim_num
 
         figure()
         hold on
-        plot(f./Fs, 20*log10(abs(STFf_tf)));
         plot(f./Fs, 20*log10(abs(STFf_id)));
         plot(f./Fs, 20*log10(abs(STFf)));
         hold off
-        legend("h[n] tf STF(f)", "h[n] IIR STF(f)", "L(s) STF(f)");
+        legend("h[n]", "L(s)")
         xlabel('Normalized Frequency (f/fs)')
         title("STF(f) (Method Comparison)");
         ylabel('Magnitude (dB)')
@@ -298,76 +283,68 @@ for c = 1:1:sim_num
     % close_system(mymodel, 0);
 end
 
-figure()
-hold on
-grid on
-legendCell = cell(1, sim_num);
-for d = 1:1:sim_num
-    ntfz = bodeplot(NTFz_c2d_arr(:, :, d)); % stops around Fs/2
-    setoptions(ntfz, 'FreqUnits', 'Hz');
-    legendCell{d} = sprintf("n=%s", num2spectre(array(d)));
+if sim_num > 1
+    figure()
+    hold on
+    grid on
+    legendCell = cell(1, sim_num);
+    for d = 1:1:sim_num
+        ntfz = bodeplot(NTFz_c2d_arr(:, :, d)); % stops around Fs/2
+        setoptions(ntfz, 'FreqUnits', 'Hz');
+        legendCell{d} = sprintf("n=%s", num2spectre(array(d)));
+    end
+    hold off
+    legend(legendCell);
+    title(sprintf("L(s) NTF(z) vs. %s", xlabel_name));
+    
+    figure()
+    hold on
+    grid on
+    for d = 1:1:sim_num
+        ntfz = bodeplot(NTFz_iir_arr(:, :, d)); % stops around Fs/2
+        setoptions(ntfz, 'FreqUnits', 'Hz');
+    end
+    hold off
+    legend(legendCell);
+    title(sprintf("h[n] NTF(z) vs. %s", xlabel_name));
+    
+    figure()
+    hold on
+    hold on
+    title(sprintf('Impulse Response vs. %s', xlabel_name));
+    scatter(tout, tran_arr, 'filled');
+    scatter(tout, ut, 'filled');
+    legend([legendCell, 'Impulse']);
+    hold off
+    xlabel('Time (s)');
+    ylabel('h[n]')
+    hold off
+    
+    figure()
+    title(sprintf("L(s) STF(f) vs. %s", xlabel_name));
+    hold on
+    plot(f./Fs, 20*log10(abs(STFf_c2d_arr)));
+    legend(legendCell);
+    xlabel('Normalized Frequency (f/fs)')
+    ylabel('|STF(f)| (dB)')
+    hold off
+    
+    figure()
+    title(sprintf("h[n] STF(f) vs. %s", xlabel_name));
+    hold on
+    plot(f./Fs, 20*log10(abs(STFf_iir_arr)));
+    legend(legendCell);
+    xlabel('Normalized Frequency (f/fs)')
+    ylabel('|STF(f)| (dB)')
+    hold off
+
+    figure()
+    hold on
+    title("Arx Fit")
+    c = linspace(1,10,length(array));
+    scatter(array, fit_arr, 40, c, 'filled');
+    xlabel(xlabel_name);
+    ylabel("Fit Goodness (%)");
+    grid on
+    hold off
 end
-hold off
-legend(legendCell);
-title(sprintf("L(s) NTF(z) vs. %s", xlabel_name));
-
-figure()
-hold on
-grid on
-for d = 1:1:sim_num
-    ntfz = bodeplot(NTFz_tf_arr(:, :, d)); % stops around Fs/2
-    setoptions(ntfz, 'FreqUnits', 'Hz');
-end
-hold off
-legend(legendCell);
-title(sprintf("h[n] tf NTF(z) vs. %s", xlabel_name));
-
-figure()
-hold on
-grid on
-for d = 1:1:sim_num
-    ntfz = bodeplot(NTFz_iir_arr(:, :, d)); % stops around Fs/2
-    setoptions(ntfz, 'FreqUnits', 'Hz');
-end
-hold off
-legend(legendCell);
-title(sprintf("h[n] IIR NTF(z) vs. %s", xlabel_name));
-
-figure()
-hold on
-hold on
-title(sprintf('Impulse Response vs. %s', xlabel_name));
-scatter(tout, tran_arr, 'filled');
-scatter(tout, ut, 'filled');
-legend([legendCell, 'Impulse']);
-hold off
-xlabel('Time (s)');
-ylabel('h[n]')
-hold off
-
-figure()
-title(sprintf("L(s) STF(f) vs. %s", xlabel_name));
-hold on
-plot(f./Fs, 20*log10(abs(STFf_c2d_arr)));
-legend(legendCell);
-xlabel('Normalized Frequency (f/fs)')
-ylabel('|STF(f)| (dB)')
-hold off
-
-figure()
-title(sprintf("h[n] tf STF(f) vs. %s", xlabel_name));
-hold on
-plot(f./Fs, 20*log10(abs(STFf_tf_arr)));
-legend(legendCell);
-xlabel('Normalized Frequency (f/fs)')
-ylabel('|STF(f)| (dB)')
-hold off
-
-figure()
-title(sprintf("h[n] IIR STF(f) vs. %s", xlabel_name));
-hold on
-plot(f./Fs, 20*log10(abs(STFf_iir_arr)));
-legend(legendCell);
-xlabel('Normalized Frequency (f/fs)')
-ylabel('|STF(f)| (dB)')
-hold off

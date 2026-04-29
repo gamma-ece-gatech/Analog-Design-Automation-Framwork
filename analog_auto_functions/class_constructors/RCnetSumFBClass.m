@@ -47,11 +47,16 @@ classdef RCnetSumFBClass < SumFBClass
 
     methods     
         %% CLASS CONSTRUCTOR
-        function arbsum = RCnetSumFBClass(unique_name, op_array, R_array, C_array, RL, CL, differential, path)
+        function arbsum = RCnetSumFBClass(unique_name, op_array, R_array, C_array, RL, CL, output_type, differential, path)
             % check that op_array, R_array, and C_array are of the same length
             arm_num = length(op_array);
             if arm_num ~= length(R_array) || arm_num ~= length(C_array)
                 error('Input arrays must all be of the same length.');
+            end
+
+            % check that output type is either current or voltage
+            if ~matches(output_type, "current") && ~matches(output_type, "voltage")
+                error('Output type must be current or voltage!');
             end
 
             % REMOVE LATER: only enable 2 inputs for now
@@ -69,10 +74,11 @@ classdef RCnetSumFBClass < SumFBClass
             sum_tf = sumblk(sumblk_expression);
 
             % create soft cell object
-            arbsum@SumFBClass(unique_name, sum_tf, op_array{1}, path);
+            arbsum@SumFBClass(unique_name, sum_tf, op_array{2}, path);
+            % arbsum.operation = op_array;
 
             % size RC network
-            sizing_chart = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, op_array{1}, arbsum.PDK);
+            sizing_chart = evaluate_sumFB_arbRC_branch_loaded(R1, C1, R2, C2, RL, CL, op_array{2}, arbsum.PDK);
 
             % update properties
             arbsum.R = R_array;
@@ -98,7 +104,7 @@ classdef RCnetSumFBClass < SumFBClass
             cout = sizing_chart.Cout;
 
             % calculate transconductance
-            if ~isinf(rout)
+            if ~isinf(rout) && matches(output_type, "current")
                 Av = Av./rout;
             % else
             %     Av = Av./cout;
@@ -107,11 +113,11 @@ classdef RCnetSumFBClass < SumFBClass
             % create Simulink block
             block_name = path + "/" + unique_name;
             add_block('analog_soft_cells/Adder', block_name);
-            set_param(block_name + "/Main Sum", 'Inputs', "|+" + op_array{1});
+            set_param(block_name + "/Main Sum", 'Inputs', "|" + op_array{1} + op_array{2});
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
-            set_param(block_name, 'gain1', num2str(Av(1)));
+            set_param(block_name, 'gain1', num2str(abs(Av(1))));
             set_param(block_name, 'gain2', num2str(abs(Av(2))));
 
             % add zero & poles if necessary
@@ -195,8 +201,7 @@ classdef RCnetSumFBClass < SumFBClass
             arbsum.BW = BW;
             arbsum.fz = fz;
 
-            arbsum.Rin(1) = rin1;
-            arbsum.Rin(2) = rin2;
+            arbsum.Rin = [rin1, rin2];
             arbsum.Rout = rout;
 
             arbsum.Cin(1) = cin1;
@@ -213,7 +218,7 @@ classdef RCnetSumFBClass < SumFBClass
             % voltsum.VOL = sizing_chart.VOL;
 
             arbsum.input_type = "voltage";
-            arbsum.output_type = "current";
+            arbsum.output_type = output_type;
             arbsum.differential = differential;
         end      
 
@@ -414,9 +419,31 @@ classdef RCnetSumFBClass < SumFBClass
             % NOTE: removed obsolete single-branch case
 
             if (obj.Rout_par ~= Rout_par) && (Rout_par ~= Inf)
+                if matches(obj.output_type, "current")
+                    % calculate new Rout
+                    new_Rout = eval_parallel([Rout_par, obj.R(1) + obj.Rin_par(1), obj.R(2) + obj.Rin_par(2)]);
+                else
+                    % calculate new Rout
+                    new_Rout = eval_parallel([Rout_par, obj.inherent_Rout]);
+
+                    % update Av's (for each sum branch arm)
+                    for t = 1:1:length(obj.Av)
+                        % calculate new Av
+                        if (obj.R(t) ~= Inf)
+                            new_Av = new_Rout/obj.R(t);
+                        elseif (obj.fz(t) == 0)
+                            new_Av = obj.C(t)*new_Rout;
+                        end
     
-                % calculate new Rout
-                new_Rout = eval_parallel([Rout_par, obj.R(1) + obj.Rin_par(1), obj.R(2) + obj.Rin_par(2)]);
+                        % correct gain polarity
+                        if (obj.Av(t) < 0)
+                            new_Av = -new_Av;
+                        end
+    
+                        % update model
+                        obj.set_Av(new_Av, t);
+                    end
+                end
     
                 % if BW exists, update its value
                 if (obj.BW ~= Inf)
@@ -424,27 +451,7 @@ classdef RCnetSumFBClass < SumFBClass
                     new_BW = 1/obj.Cout/new_Rout/2/pi;
                     obj.set_BW(new_BW);
                 end
-    
-                % % update Av's (for each sum branch arm)
-                % for t = 1:1:length(obj.Av)
-                %     % calculate new Av
-                %     if (obj.R(t) ~= Inf)
-                %         % new_Av = new_Rout/obj.R(t);
-                %         new_Av = 1/obj.R(t);
-                %     elseif (obj.fz(t) == 0)
-                %         % new_Av = obj.C(t)*new_Rout;
-                %         new_Av = obj.C(t);
-                %     end
-                % 
-                %     % correct gain polarity
-                %     if (obj.Av(t) < 0)
-                %         new_Av = -new_Av;
-                %     end
-                % 
-                %     % update model
-                %     obj.set_Av(new_Av, t);
-                % end
-               
+
                 % modify properties
                 obj.Rout_par = Rout_par;
                 obj.Rout = new_Rout;
@@ -453,33 +460,36 @@ classdef RCnetSumFBClass < SumFBClass
 
         function modify_Rin_par(obj, Rin_par, in_num)
             if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par(in_num))
-                % find the other input number
-                other_num = in_num*(-1) + 3;
+                if matches(obj.output_type, "current")
+                    % calculate new Rin
+                    % NOTE: theoretically correct, but makes node impedance
+                    % Rin/Rout mismatch
+                    new_Rin = obj.inherent_Rin(in_num) + Rin_par;
 
-                % update Rout (but not Rout_par)
-                new_Rout = eval_parallel([obj.Rout_par, obj.R(in_num) + Rin_par, obj.R(other_num) + obj.Rin_par(other_num)]);
-
-                if (obj.BW ~= Inf)
-                    % calculate new BW
-                    new_BW = 1/new_Rout/obj.Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
-
-                % scale Av by 1/Rout
-                for i = 1:1:length(obj.Av)
-                    obj.set_Av(obj.Av(i)*obj.Rout/new_Rout, i);
-                end
-
-                % refresh Rout node
-                obj.reload_Rout(new_Rout);
+                    % find the other input number
+                    other_num = in_num*(-1) + 3;
     
-                % calculate new Rin
-                % NOTE: theoretically correct, but makes node impedance
-                % Rin/Rout mismatch
-                new_Rin = obj.R(in_num) + Rin_par;
+                    % update Rout (but not Rout_par)
+                    new_Rout = eval_parallel([obj.Rout_par, obj.R(in_num) + Rin_par, obj.R(other_num) + obj.Rin_par(other_num)]);
+    
+                    if (obj.BW ~= Inf)
+                        % calculate new BW
+                        new_BW = 1/new_Rout/obj.Cout/2/pi;
+                        obj.set_BW(new_BW);
+                    end
+    
+                    % refresh Rout node
+                    obj.reload_Rout(new_Rout);
+
+                    % modify properties
+                    obj.Rout = new_Rout;
+                    obj.Rin_par(in_num) = Rin_par;
+                else
+                    % calculate new Rin
+                    new_Rin = eval_parallel([obj.inherent_Rin(in_num), Rin_par]);
+                end
 
                 % modify properties
-                obj.Rout = new_Rout;
                 obj.Rin_par(in_num) = Rin_par;
                 obj.Rin(in_num) = new_Rin;
             end

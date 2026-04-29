@@ -42,5 +42,14 @@ classdef SineSource < IVSource
             block_name = obj.path + "/" + obj.unique_name;
             set_param(block_name, 'Amplitude', num2str(A));
         end
+
+        % ideal voltage source: no output impedance
+        function loading_Rout = get_Rout(obj, ~)
+            loading_Rout = Inf;
+        end
+
+        function loading_Cout = get_Cout(obj, ~)
+            loading_Cout = 0;
+        end
     end
 end

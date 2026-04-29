@@ -104,10 +104,10 @@ function port_string = netlist_RCadder_cell(soft_cell, fid)
         in_count = length(soft_cell.Av);
         for i = 1:1:in_count
             if soft_cell.R(i) ~= Inf
-                parameters_string = sprintf("%s R%d=%s", parameters_string, i, num2spectre(soft_cell.R(1)));
+                parameters_string = sprintf("%s R%d=%s", parameters_string, i, num2spectre(soft_cell.R(i)));
             end
             if soft_cell.C(i) ~= 0
-                parameters_string = sprintf("%s C%d=%s", parameters_string, i, num2spectre(soft_cell.C(1)));
+                parameters_string = sprintf("%s C%d=%s", parameters_string, i, num2spectre(soft_cell.C(i)));
             end
         end
         CLflag = 0; RLflag = 0;

@@ -64,9 +64,9 @@ function [ocn, new_netlist, data_out_poles, data_out_zeros] = ocn_extract_pole_z
                     source_name = sprintf("V_%s", source_cell.unique_name);
                 end
                 if differential
-                    fprintf(fid_new, '\npz (%sp %sm) pz iprobe=%s freq=10 \n\n', out_net, out_net, source_name);
+                    fprintf(fid_new, '\npz_%s (%sp %sm) pz iprobe=%s freq=10 \n\n', out_net, out_net, out_net, source_name);
                 else
-                    fprintf(fid_new, '\npz (%s 0) pz iprobe=%s freq=10 \n\n', out_net, source_name);
+                    fprintf(fid_new, '\npz_%s (%s 0) pz iprobe=%s freq=10 \n\n', out_net, out_net, source_name);
                 end
             end
 
