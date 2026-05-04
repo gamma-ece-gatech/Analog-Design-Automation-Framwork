@@ -60,23 +60,28 @@ R3r = 1/Q/2/(G + 1)/k;
 R4r = 1/Q/2/k;
 
 % round RC's to resonable sig figs
-R1r = round(R1r, -2);
+R1r = round(R1r, -2); % round to 100Ohms
 R3r = round(R3r, -2);
 R4r = round(R4r, -2);
-C2r = round(C2r*0.95, 12); % round to pF
-Csr = round(0.5*CL, 12); % round to pF 
+C2r = round(C2r*0.95, 14); % round to 100fF
+Csr = round(0.5*CL, 14); 
 
 % LOW-PASS TOW-THOMAS FILTER:
-ideal_R = 10e3; % arbitrary specifications
-R4t = ideal_R;
-R1t = G*R4t;
-R2t = R1t/Q;
-C1t = 1/R2t/(2*pi*fo);
+ideal_R = 50e3; % arbitrary specifications
+ideal_C = 100e-12; 
+C1t = ideal_C;
+C2t = ideal_C;
+k = 2*pi*fo*C1t;
+R2t = ideal_R;
+R1t = R2t/G;
+R3t = Q/k;
+R4t = 1/k^2/R2t;
 
 % round RC's to resonable sig figs
-R2t = round(R2t, -2);
-C1t = round(C1t*0.95, 12); % round to pF
-Cst = round(0.25*C1t, 12); % round to pF
+R4t = round(R4t, -2); % round to 100Ohms
+R3t = round(R3t, -2);
+R1t = round(R1t, -2);
+Cst = round(0.5*C1t, 14); 
 
 % SHARED PARAMETERS:
 Av_min = G*10; 
@@ -119,11 +124,11 @@ integ.set_VOCM(VCM); % imitate CMFB
 
 % Tow-Thomas (TT) biquad filter: two op-amps and two feedback loops
 Av1 = ActiveAvClass("Av1", -Av_min, GBW, Cst, C1t, "N", 1, mymodel); 
-Av2 = ActiveAvClass("Av2", -Av_min, GBW, Cst, C1t + CL, "N", 1, mymodel); 
+Av2 = ActiveAvClass("Av2", -Av_min, GBW, Cst, C2t + CL, "N", 1, mymodel); 
 Av1.set_VOCM(VCM); % imitate CMFB
 Av2.set_VOCM(VCM); % imitate CMFB
-sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R4t R1t R2t], [0 C1t 0], "voltage", 1, mymodel);
-sum2 = RCnetSumFBClass("sum2", {"+", "+"}, [R2t Inf], [0 C1t], Inf, 0, "voltage", 1, mymodel);
+sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R1t R3t R2t], [0 C1t 0], "voltage", 1, mymodel);
+sum2 = RCnetSumFBClass("sum2", {"+", "+"}, [R4t Inf], [0 C2t], Inf, 0, "voltage", 1, mymodel);
 
 % Route the soft cells together:
 % Rauch filter routing:
@@ -151,6 +156,15 @@ series_route(Av2, 1, sum1, 3, mymodel);
 series_route(sum2, 1, Av2, 1, mymodel);
 series_route(Av2, 1, out3_sink, 1, mymodel);
 
+% set ideal (for debugging)
+% Av0.set_Av(-1e6);
+% Av1.set_Av(-1e6);
+% Av1.ignore_fs;
+% Av1.ignore_fout;
+% Av2.set_Av(-1e6);
+% Av2.ignore_fs;
+% Av2.ignore_fout; 
+
 % Complete routing with connect, checking that common-mode voltage levels
 % are predicted to match at each port. There's no need to include the input
 % source or the probes here. We can also specify the input and output ports
@@ -168,19 +182,17 @@ setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
 grid on
 hold off
 
-% Find the bandwidth, GBW, and dcgain from the predicted AC response:
+% Find the bandwidth and dcgain from the predicted AC response:
 ac_BW_r = bandwidth(Hr)/2/pi;
-ac_GBW_r = getGainCrossover(Hr, 1)/2/pi;
 ac_Av_r = dcgain(Hr);
 ac_BW_ri = bandwidth(Hi)/2/pi;
-ac_GBW_ri = getGainCrossover(Hi, 1)/2/pi;
 ac_Av_ri = dcgain(Hi);
 ac_BW_tt = bandwidth(Ht)/2/pi;
-ac_GBW_tt = getGainCrossover(Ht, 1)/2/pi;
 ac_Av_tt = dcgain(Ht);
-fprintf("Predicted Rauch AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_r), num2spectre(ac_GBW_r), num2spectre(20*log10(ac_Av_r)));
-fprintf("Predicted Rauch (Integ) AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_ri), num2spectre(ac_GBW_ri), num2spectre(20*log10(ac_Av_ri)));
-fprintf("Predicted TT Biquad AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_tt), num2spectre(ac_GBW_tt), num2spectre(20*log10(ac_Av_tt)));
+fprintf("Predicted Rauch AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_r), num2spectre(20*log10(ac_Av_r)));
+fprintf("Predicted Rauch (Integ) AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_ri), num2spectre(20*log10(ac_Av_ri)));
+fprintf("Predicted TT Biquad AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_tt), num2spectre(20*log10(ac_Av_tt)));
+
 
 % Plot the pole-zero map of the predicted AC response:
 figure()
@@ -394,17 +406,15 @@ title('Bode Response Comparison (Tow-Thomas Biquad Filter)')
 grid on
 hold off
 
-% Find the bandwidth, GBW, and dcgain from the predicted AC response:
+% Find the bandwidtt and dcgain from the predicted AC response:
 ac_BW_r2 = bandwidth(Hr2)/2/pi;
-ac_GBW_r2 = getGainCrossover(Hr2, 1)/2/pi;
-ac_Av_r2 = dcgain(Hr);
+ac_Av_r2 = dcgain(Hr2);
 ac_BW_tt2 = bandwidth(Ht2)/2/pi;
-ac_GBW_tt2 = getGainCrossover(Ht2, 1)/2/pi;
 ac_Av_tt2 = dcgain(Ht2);
-fprintf("Predicted Rauch AC response (with back-annotation):\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
-    num2spectre(ac_BW_r2), num2spectre(ac_GBW_r2), num2spectre(20*log10(ac_Av_r2)));
-fprintf("Predicted TT Biquad AC response (with back-annotation):\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
-    num2spectre(ac_BW_tt2), num2spectre(ac_GBW_tt2), num2spectre(20*log10(ac_Av_tt2)));
+fprintf("Predicted Rauch AC response (with back-annotation):\nBandwidth = %sHz\nDC Gain = %sdB\n\n", ...
+    num2spectre(ac_BW_r2), num2spectre(20*log10(ac_Av_r2)));
+fprintf("Predicted TT Biquad AC response (with back-annotation):\nBandwidth = %sHz\nDC Gain = %sdB\n\n", ...
+    num2spectre(ac_BW_tt2), num2spectre(20*log10(ac_Av_tt2)));
 
 % Plot the pole-zero map of the predicted AC response:
 figure()

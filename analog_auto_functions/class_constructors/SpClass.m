@@ -7,12 +7,14 @@ classdef SpClass < SumFBClass
     % is chosen for the design.
 
     % Properties:
+    %   gain [num array]: DC gain for each input path
     %   BW [num]: bandwidth / output pole (Hz)
     %   zby [num]: bypass zero (Hz)
     %   Gpo [num]: device transconductance (S)
     %   Rpo [num]: device inherent output resistance / rds (Ohms)
 
     properties
+        gain {mustBeNumeric} = [0, 0]
         BW {mustBeNumeric} = Inf % output pole / bandwidth
         zby {mustBeNumeric} = Inf % bypass zero from cgd
         Gpo {mustBeNumeric} = 0 % gm
@@ -22,15 +24,8 @@ classdef SpClass < SumFBClass
     methods    
         %% CLASS CONSTRUCTOR
         function Sp = SpClass(unique_name, vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, path)
-            % create sumblk expression
-            in1_route = unique_name + "_in1";
-            in2_route = unique_name + "_in2";
-            out_route = unique_name + "_out";
-            sumblk_expression = out_route + " = " + in2_route + " - " + in1_route;
-            sum_tf = sumblk(sumblk_expression);
 
-            Sp@SumFBClass(unique_name, sum_tf, "-", path);
-            Sp.expression = sumblk_expression;
+            Sp@SumFBClass(unique_name, sum_tf, {"-", "+"}, path);
 
             % size like a two-stage op-amp
             sizing_chart = evaluate_Sp_PMOS(vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, Sp.PDK);
@@ -48,18 +43,22 @@ classdef SpClass < SumFBClass
 
             % calculate BW
             % BW = 1/2/pi/cout/Rout;
-        
-            % name tf model input and output uniquely
-            Sp.tf.InputName{1} = char(in1_route);
-            Sp.tf.InputName{2} = char(in2_route);
-            Sp.tf.OutputName = char(out_route);          
+
+            % GENERATE SIMULINK MODEL
+            block_name = path + "/" + unique_name;
+            
+            add_block('analog_soft_cells/Tunable Conductance', block_name);
+            % set_param(block_name, 'BW', num2str(BW));
+            set_param(block_name, 'zby', num2str(zby));
+
+            % unlink block from custom library so we may modify block
+            set_param(path + "/" + unique_name,'LinkStatus','none');
             
             % set Sp's parameters
             Sp.chart = sizing_chart;
         
             % modify properties
-            Sp.input_type =  "voltage";
-            Sp.operation{1} = "-"; % always subtraction
+            Sp.input_type = "voltage";
 
             Sp.Rin = [rin1, rin2];
             Sp.Rout = rout;
@@ -83,23 +82,6 @@ classdef SpClass < SumFBClass
         end
 
         %% BACK-ANNOTATION
-        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin, in_num);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin(in_num) = new_inherent_Cin;
-        end
-
         function backannotate_inherent_Cout(obj, new_inherent_Cout)
             % updates the inherent Cout of this soft cell
 
@@ -116,7 +98,7 @@ classdef SpClass < SumFBClass
             obj.modify_Cout(new_Cout);
 
             % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
+            obj.reload_Cout(new_Cout);
 
             % update properties
             obj.inherent_Cout = new_inherent_Cout;
@@ -126,41 +108,46 @@ classdef SpClass < SumFBClass
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
 
-            % calculate new Cout
-            new_Cout = obj.Cout + Cp;
+            if (Cp > 0)
+                % calculate new Cout
+                new_Cout = obj.Cout + Cp;
 
-            if (obj.BW == Inf) && ~obj.unload_flag
                 % calculate output pole
                 s_BW = 1/obj.Rout/new_Cout; 
                 new_BW = s_BW/2/pi; % calculate output pole in Hz/s
-
-                % modifies the transfer function
-                obj.tf.Denominator{1} = [1/s_BW 1];
-                obj.tf.Denominator{2} = [1/s_BW 1];
-
-                % add loading pole to Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
     
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add pole to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Bandwidth");
-                set_param(block_name + "/Bandwidth", 'p', 'BW');
+                if isvalidpos(new_BW) && isinf(obj.BW) && ~obj.unload_flag
+                    % modifies the transfer function
+                    obj.tf.Denominator{1} = [1/s_BW 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+    
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Bandwidth (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Bandwidth");
+                    set_param(block_name + "/Bandwidth", 'p', 'BW');
+                    
+                    % route pole block
+                    delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                    add_line(block_name, "Main Sum/1", "Bandwidth/1");
+                    add_line(block_name, "Bandwidth/1", "out1(t)/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                    % modify property
+                    obj.BW = new_BW;
+                    obj.Cout = new_Cout;
+                else
+                    obj.modify_Cout(new_Cout);
+                end
                 
-                % route pole block
-                delete_line(block_name, "Main Sum/1", "out1(t)/1");
-                add_line(block_name, "Main Sum/1", "Bandwidth/1");
-                add_line(block_name, "Bandwidth/1", "out1(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                % modify property
-                obj.BW = new_BW;
-                obj.Cout = new_Cout;
-            else
-                obj.modify_Cout(new_Cout);
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
             end
         end
 
@@ -169,7 +156,7 @@ classdef SpClass < SumFBClass
             % integrator cell
 
             % remove BW if it exists
-            if obj.BW ~= Inf
+            if isfinite(obj.BW)
                 % return tf model to original form
                 obj.tf.Denominator{1} = 1;
                 obj.tf.Denominator{2} = 1;
@@ -198,29 +185,18 @@ classdef SpClass < SumFBClass
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-          
-                % update BW
-                if obj.BW ~= Inf
-                    % calculate new output pole
-                    new_BW = 1/Rout/obj.Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
+            % calculate new output pole
+            new_BW = 1/Rout/obj.Cout/2/pi;
+            obj.set_BW(new_BW);
 
-                % modify properties
-                obj.Rout = Rout;
-            end
+            % modify properties
+            obj.Rout = Rout;
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
-
-            % modify output pole if it exists
-            if obj.BW ~= Inf
-                % calculate output pole
-                new_BW = 1/obj.Rout/Cout;
-                obj.set_BW(new_BW);
-            end
+            % calculate output pole
+            new_BW = 1/obj.Rout/Cout;
+            obj.set_BW(new_BW);
 
             % modify properties
             obj.Cout = Cout;
@@ -250,33 +226,60 @@ classdef SpClass < SumFBClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_BW(obj, BW)
-            % update tf model
-            s_BW = BW*2*pi;
-            obj.tf.Denominator{1} = [1/s_BW 1];
-            obj.tf.Denominator{2} = [1/s_BW 1];
-
-            % update simulink models
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify properties
-            obj.BW = BW;
+            if isfinite(obj.BW)
+                if isvalidpos(BW)
+                    % update tf model
+                    s_BW = BW*2*pi;
+                    obj.tf.Denominator{1} = [1/s_BW 1];
+                    obj.tf.Denominator{2} = [1/s_BW 1];
+        
+                    % update simulink models
+                    set_param(block_name, 'BW', num2str(BW));
+        
+                    % modify properties
+                    obj.BW = BW;
+                else
+                    error("Invalid BW :(");
+                end
+            end
         end
 
         function set_zby(obj, zby)
-            % update tf model
-            s_zby = zby*2*pi;
-            if isprop(obj, "Av")
-                obj.tf.Numerator{1} = obj.Av(1).*[1/(s_zby) 1];
+            if isvalidpos(zby)
+                % update tf model
+                s_zby = zby*2*pi;
+                obj.tf.Numerator{1} = obj.gain(1).*[1/(s_zby) 1];
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'zby', num2str(zby));
+                
+                % modify parameters
+                obj.zby = zby;
             else
-                obj.tf.Numerator{1} = obj.Ai(1).*[1/(s_zby) 1];
+                error("Invalid zby :(");
             end
+        end
 
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'zby', num2str(zby));
-            
-            % modify parameters
-            obj.zby = zby;
+        function set_gain(obj, gain, in_num)
+            if isvalid(gain)
+                % update tf model
+                if in_num == 1
+                    obj.tf.Numerator{1} = gain.*[1/(obj.zby*2*pi) 1];
+                elseif in_num == 2 
+                    obj.tf.Numerator{2} = gain; 
+                end
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                gain_str = "gain" + num2str(in_num);
+                set_param(block_name, gain_str, num2str(abs(gain)));
+                
+                % modify parameters
+                obj.gain(in_num) = gain;
+            else
+                error("Invalid gain%d :(", in_num);
+            end
         end
     end
 end

@@ -13,9 +13,9 @@ classdef integCoClass < SISOCellClass
     % an IVSink object. 
 
     % Properties:
-    %   fo [num]: output capacitor pole / bandwidth (Hz)
+    %   fo [num]: Co pole (Hz)
     %   zco [num]: ESR zero (Hz)
-    %   fld [num]: loading / non-dominant pole (Hz)
+    %   fld [num]: ESR pole (Hz)
     %   Co [num]: output capacitance value (F)
 
     properties
@@ -111,13 +111,15 @@ classdef integCoClass < SISOCellClass
         %% LOAD NODE IMPEDANCES
         function load_Rin(obj, Rp, ~)
             % load parasitic Rp to output/input node
-            new_Rp = eval_parallel([obj.Rp, Rp]);
 
             if isfinite(Rp)
+                % calculate new Rp
+                new_Rp = eval_parallel([obj.Rp, Rp]);
+
                 % if there is no fo pole, add it to the system
                 % create pole in simulink and then let modify_Rp calculate
                 % the true values
-                if isinf(obj.fo)
+                if isinf(obj.fo) && isfinite(new_Rp)
                     % add loading pole to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
         
@@ -142,38 +144,58 @@ classdef integCoClass < SISOCellClass
     
                 % modify properties
                 obj.modify_Rin_par(new_Rp);
+
+                % reload output node due to Rout change
+                obj.reload_Rout(obj.Rout);
             end
         end
 
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output/input node
-            new_Rp = eval_parallel([obj.Rp, Rp]);
 
             if isfinite(Rp)
+                % calculate new Rp
+                new_Rp = eval_parallel([obj.Rp, Rp]);
+
                 % modify properties
                 obj.modify_Rout_par(new_Rp);
+
+                % reload output node due to Rout change
+                obj.reload_Rout(obj.Rout);
+
+                % reload input node due to Rin change
+                obj.reload_Rin(obj.Rin);
             end
         end
 
         function load_Cin(obj, Cp, ~)
             % load parasitic Cp to output/input node
-            new_Cp = obj.Cp + Cp;
 
             if (Cp > 0)
+                % calaculate new Cp
+                new_Cp = obj.Cp + Cp;
+
                 % modify properties
                 obj.modify_Cin_par(new_Cp);
+
+                % reload output node due to Cout change
+                obj.reload_Cout(obj.Cout);
             end
         end
 
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output/input node
-            new_Cp = obj.Cp + Cp;
+            % NOTE: fld (the ESR pole) occurs after the Co pole fo has
+            % already shorted, so the corresponding capacitance is only Cp!
 
             if (Cp > 0)
+                % calculate new Cp
+                new_Cp = obj.Cp + Cp;
+
                 % if there is no fld pole, add it to the system
                 % create pole in simulink and then let modify_Cp calculate
                 % the true values
-                if isinf(obj.fld) && (obj.Rp ~= Inf)
+                if isinf(obj.fld) && isfinite(obj.Rp)
                     % add loading pole to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
         
@@ -192,12 +214,18 @@ classdef integCoClass < SISOCellClass
     
                     Simulink.BlockDiagram.arrangeSystem(block_name);
 
-                    % let modify_Cp calculate fo's value
+                    % let modify_Cp calculate fld's value
                     obj.fld = 1;
                 end
     
                 % modify properties
                 obj.modify_Cout_par(new_Cp);
+
+                % reload output node due to Cout change
+                obj.reload_Cout(obj.Cout);
+                
+                % reload input node due to Cin change
+                obj.reload_Cin(obj.Cin);
             end
         end
 
@@ -207,87 +235,21 @@ classdef integCoClass < SISOCellClass
         % functions, not the load_X functions
 
         function modify_Rin_par(obj, Rp, ~)
-            % update any cells connected to the output port
-            dest = obj.dst_blocks{1};
-            if ~isempty(dest.block)
-                dest_num = length(dest.block);
-                for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                    % load destination cells with Rp as well
-                    dest_cell = dest.block{g};
-                    try
-                        Rin_other = extract_parallel(obj.Rp, dest_cell.Rin(dest.port(g)));
-                        new_Rin = eval_parallel([Rin_other, Rp]);
-                        dest_cell.modify_Rin(new_Rin, dest.port(g));
-                    catch
-                        Rin_par_other = extract_parallel(obj.Rp, dest_cell.Rin_par(dest.port(g)));
-                        new_Rin_par = eval_parallel([Rin_par_other, Rp]);
-                        dest_cell.modify_Rin_par(new_Rin_par, dest.port(g));
-                    end
-                end
-            end
-
             % modify Rp
             obj.modify_Rp(Rp);
         end
         
         function modify_Rout_par(obj, Rp, ~)
-            % update any cells connected to the input port
-            src = obj.src_blocks{1};
-            if ~isempty(src.block)
-                % load sourcing cells with Rp as well
-                src_cell = src.block{1};
-                try
-                    Rout_other = extract_parallel(obj.Rp, dest_cell.Rout(dest.port(g)));
-                    new_Rout = eval_parallel([Rout_other, Rp]);
-                    src_cell.modify_Rout(new_Rout, src.port);
-                catch
-                    Rout_par_other = extract_parallel(obj.Rp, src_cell.Rout_par(src.port));
-                    new_Rout_par = eval_parallel([Rout_par_other, Rp]);
-                    src_cell.modify_Rout_par(new_Rout_par, src.port);
-                end
-            end
-
             % modify Rp
             obj.modify_Rp(Rp);
         end
 
         function modify_Cin_par(obj, Cp, ~)
-            % update any cells connected to the output port
-            dest = obj.dst_blocks{1};
-            if ~isempty(dest.block)
-                dest_num = length(dest.block);
-                for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-                    % load destination cells with Cp as well
-                    dest_cell = dest.block{g};
-                    try
-                        new_Cin_par = dest_cell.Cin_par(dest.port(g)) - obj.Cp + Cp;
-                        dest_cell.modify_Cin_par(new_Cin_par, dest.port(g));
-                    catch
-                        new_Cin = dest_cell.Cin(dest.port(g)) - obj.Cp + Cp;
-                        dest_cell.modify_Cin(new_Cin, dest.port(g));
-                    end
-                end
-            end
-
             % modify Cp
             obj.modify_Cp(Cp);
         end
         
         function modify_Cout_par(obj, Cp, ~)
-            % update any cells connected to the input port
-            src = obj.src_blocks{1};
-            if ~isempty(src.block)
-                % load sourcing cells with Cp as well
-                src_cell = src.block{1};
-                try
-                    new_Cout = src_cell.Cout(src.port) - obj.Cp + Cp;
-                    src_cell.modify_Cout(new_Cout, src.port);
-                catch
-                    new_Cout_par = src_cell.Cout_par(src.port) - obj.Cp + Cp;
-                    src_cell.modify_Cout_par(new_Cout_par, src.port);
-                end
-            end
-
             % modify Cp
             obj.modify_Cp(Cp);
         end
@@ -299,52 +261,15 @@ classdef integCoClass < SISOCellClass
             % calculate new Cin/Cout
             ctotal= obj.Co + Cp;
 
-            if isfinite(obj.fld)
-                % calculate new fld
-                s_fld = 1/Cp/obj.chart.Resr;
-                new_fld = s_fld/2/pi;
-    
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'fld', num2str(new_fld));
-    
-                % update tf model
-                if isfinite(obj.fo)
-                    % calculate new fo
-                    s_fo = 1/obj.Rin/ctotal;
-                    new_fo = s_fo/2/pi;
-    
-                    % update tf model
-                    obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
-    
-                    % update simulink model
-                    set_param(block_name, 'fo', num2str(new_fo));
-    
-                    % modify properties
-                    obj.fo = new_fo;
-                else
-                    % update tf model
-                    obj.tf.Denominator = [1/s_fld 1];
-                end
+            % calculate new fld
+            s_fld = 1/Cp/obj.chart.Resr;
+            new_fld = s_fld/2/pi;
+            obj.set_fld(new_fld);
 
-                % modify property
-                obj.fld = new_fld;
-
-            elseif isfinite(obj.fo)
-                % calculate new fo
-                s_fo = 1/obj.Rin/ctotal;
-                new_fo = s_fo/2/pi;
-
-                % update tf model
-                obj.tf.Denominator = [1/s_fo 1];
-
-                % update simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-                set_param(block_name, 'fo', num2str(new_fo));
-
-                % modify properties
-                obj.fo = new_fo;
-            end
+            % calculate new fo
+            s_fo = 1/obj.Rin/ctotal;
+            new_fo = s_fo/2/pi;
+            obj.set_fo(new_fo);
 
             % modify property
             obj.Cp = Cp;
@@ -368,12 +293,10 @@ classdef integCoClass < SISOCellClass
                 set_param(block_name, 'K', num2str(Rp));
             end
 
-            if isfinite(obj.fo)
-                % calculate new fo
-                s_fo = 1/Rp/obj.Cout;
-                new_fo = s_fo/2/pi;
-                obj.set_fo(new_fo);
-            end
+            % calculate new fo
+            s_fo = 1/Rp/obj.Cout;
+            new_fo = s_fo/2/pi;
+            obj.set_fo(new_fo);
 
             % modify properties
             obj.Rin = Rp;
@@ -416,43 +339,55 @@ classdef integCoClass < SISOCellClass
 
         %% SET FUNCTIONS
         function set_fld(obj, fld)
-            % update tf model
-            s_fld = fld*2*pi;
-            if isfinite(obj.fo)
-                % update tf model
-                s_fo = obj.fo*2*pi;
-                obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
-            else
-                % update tf model
-                obj.tf.Denominator = [1/s_fld 1];
+            if isfinite(obj.fld)
+                if isvalidpos(fld)
+                    % update tf model
+                    s_fld = fld*2*pi;
+                    if isfinite(obj.fo)
+                        % update tf model
+                        s_fo = obj.fo*2*pi;
+                        obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+                    else
+                        % update tf model
+                        obj.tf.Denominator = [1/s_fld 1];
+                    end
+        
+                    % update simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'fld', num2str(fld));
+        
+                    % modify property
+                    obj.fld = fld;
+                else
+                    error("Invalid fld :(");
+                end
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fld', num2str(fld));
-
-            % modify property
-            obj.fld = fld;
         end
 
         function set_fo(obj, fo)
-            % update tf model
-            s_fo = fo*2*pi;
-            if isfinite(obj.fld)
-                % update tf model
-                s_fld = obj.fld*2*pi;
-                obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
-            else
-                % update tf model
-                obj.tf.Denominator = [1/s_fo 1];
+            if isfinite(obj.fo)
+                if isvalidpos(fo)
+                    % update tf model
+                    s_fo = fo*2*pi;
+                    if isfinite(obj.fld)
+                        % update tf model
+                        s_fld = obj.fld*2*pi;
+                        obj.tf.Denominator = [1/(s_fo*s_fld) (1/s_fld + 1/s_fo) 1];
+                    else
+                        % update tf model
+                        obj.tf.Denominator = [1/s_fo 1];
+                    end
+        
+                    % update simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'fo', num2str(fo));
+        
+                    % modify property
+                    obj.fo = fo;
+                else
+                    error("Invalid fo :(");
+                end
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fo', num2str(fo));
-
-            % modify property
-            obj.fo = fo;
         end
     end
 end

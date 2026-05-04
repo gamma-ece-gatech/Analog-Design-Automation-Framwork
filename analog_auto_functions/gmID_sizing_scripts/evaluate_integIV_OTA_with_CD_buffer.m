@@ -98,7 +98,7 @@ function sizing_chart = evaluate_integIV_OTA_with_CD_buffer(K, Av, GBW, Cs, CL, 
     % write gm/ID parameter equations
     gm_OTA = GBW*2*pi*Cs;
     % Av = self_gain/(1 + self_gain); pick arbitrarily
-    self_gain_min = 20; % doesn't need that much accuracy
+    self_gain_min = 10; % doesn't need that much accuracy
     fT_min = 10*GBW;
     fnd = 3*GBW;
     gm_min = fnd*2*pi*(CL + C);
@@ -219,7 +219,6 @@ function sizing_chart = evaluate_integIV_OTA_with_CD_buffer(K, Av, GBW, Cs, CL, 
 
     % calculate output impedance
     Rout = 1/(1/ro_load + gm);
-    C = 1/K/(gm*Rout + 1);
 
     % calculate gains
     buffer_gain = gm*Rout;

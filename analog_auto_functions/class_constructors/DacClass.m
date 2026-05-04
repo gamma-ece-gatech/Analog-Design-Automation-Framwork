@@ -1,6 +1,6 @@
-classdef NSumClass < SumFBClass
-    % This is a subclass of SumFBClass that creates an arbitrary N number of
-    % inputs.
+classdef DacClass < SumFBClass
+    % This is a subclass of SumFBClass that models a B-bit DAC with either
+    % thermometer or binary encoding. 
 
     % Currently only supports addition. This block can build itself without
     % sumblk_route type functions.
@@ -8,56 +8,56 @@ classdef NSumClass < SumFBClass
     % Properties:
     %   Av [num array]: array of input arm gains 
     %   N [int]: number of input arms
+    %   B [int]: DAC number of bits
+    %   encoding [str]: specifies the DAC encoding type
     %   offset [num]: input-referred offset (V)
 
     properties (Hidden = true)
-        Av {mustBeNumeric} = []
+        Av {mustBeNumeric} = 1
         N {mustBeNumeric} = 0
+        B {mustBeNumeric} = 0
+        encoding string = "binary" % choose between "binary" or "thermometer"
         % offset {mustBeNumeric} = 0
     end
 
     methods     
         %% CLASS CONSTRUCTOR
-        function sum = NSumClass(unique_name, N, path)
-            % sumblk requires at least 2 inputs
-            if N < 1
-                error("ERROR: NSumClass requires at least 1 input! No soft cell generated.")
+        function dac = DacClass(unique_name, B, encoding, path)
+            % restrict bit range
+            if (B < 1)
+                error("ERROR: DacClass requires at least 1 bit! No soft cell generated.")
             end
 
-            % create sumblk expression & transfer function
-            expression = sprintf("%s_out = %s_in1", unique_name, unique_name);
-            src_blocks = cell(1, N);
-            src_blocks{1, 1} = struct('block', {[]}, 'port', [], 'net', {[]});
-            operation = cell(1, N); operation{1} = "+";
-            opstring = "|+";
-            for i = 2:1:N
-                % extend expression
-                expression = sprintf("%s + %s_in%d", expression, unique_name, i);
-
-                % modify input src_blocks count
-                src_blocks{1, i} = src_blocks{1, 1};
-
-                % extend operation string
-                opstring = opstring + "+";
-                operation{i} = "+";
+            % compute number of input arms based on B and encoding
+            if matches(encoding, "thermometer")
+                N = 2^B - 1; 
+            elseif matches(encoding, "binary")
+                N = B;
+            else
+                error("%s encoding not supported for DacClass. Choose either thermometer or binary.", encoding);
             end
-            sum_tf = sumblk(expression);
-            sum@SumFBClass(unique_name, sum_tf, "+", path);
 
-            % redefine Rin, Cin, VICM, Av, src_blocks for N inputs
-            sum.Rin = zeros(1, N);
-            sum.Cin = zeros(1, N);
-            sum.VICM = NaN(1, N);
-            sum.Av = ones(1, N);
-            sum.src_blocks = src_blocks;
-            sum.N = N;
-            sum.operation = operation;
+            % instantiate soft cell 
+            dac@SumFBClass(unique_name, repmat({"+"}, 1, N), path);
+
+            % set properties based on input arm count
+            dac.Av = ones(1, N);
+            dac.N = N;
         
+            % adjust weights based on encoding
+            if matches(encoding, "binary")
+                for i = 1:1:N
+                    dac.set_Av(2^(i - 1), i);
+                end
+            else
+                dac.scale_Av(1/N);
+            end
+
             % create Simulink block
             block_name = path + "/" + unique_name;
             add_block('analog_soft_cells/DAC', block_name);
             set_param(block_name, 'gain1', num2str(1));
-            % set_param(block_name, 'offset', num2str(sum.offset));
+            % set_param(block_name, 'offset', num2str(dac.offset));
             set_param(block_name + "/Main Sum", 'Inputs', opstring);
 
             % unlink block from custom library so we may modify block
@@ -93,16 +93,19 @@ classdef NSumClass < SumFBClass
 
         function set_Av(obj, gain, index)
             % modify a value in the Av array
-
-            % update tf model
-            obj.tf.Numerator{index} = obj.tf.Numerator{index}.*gain./obj.Av(index);
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, sprintf('gain%d', index), num2str(abs(gain)));
-
-            % update parameters
-            obj.Av(index) = gain;
+            if isvalid(gain)
+                % update tf model
+                obj.tf.Numerator{index} = obj.tf.Numerator{index}.*gain./obj.Av(index);
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, sprintf('gain%d', index), num2str(abs(gain)));
+    
+                % update parameters
+                obj.Av(index) = gain;
+            else
+                error("Invalid gain%d :(", index);
+            end
         end
 
         function scale_Av(obj, gain)

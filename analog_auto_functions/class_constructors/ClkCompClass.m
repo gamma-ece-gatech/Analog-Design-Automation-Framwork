@@ -26,15 +26,7 @@ classdef ClkCompClass < SumFBClass
         function comp = ClkCompClass(unique_name, tp_min, max_offset, expected_CL, differential, path) 
             % user may choose minimum specifications
 
-            % create sumblk expression
-            in1_route = unique_name + "_in1";
-            in2_route = unique_name + "_in2";
-            out_route = unique_name + "_out";
-            sumblk_expression = out_route + " = " + in1_route + " - " + in2_route;
-            sum_tf = sumblk(sumblk_expression);
-
-            comp@SumFBClass(unique_name, sum_tf, "-", path);
-            comp.expression = sumblk_expression;
+            comp@SumFBClass(unique_name, {"+", "-"}, path);
             
             % sizing algorithms
             try
@@ -56,12 +48,7 @@ classdef ClkCompClass < SumFBClass
             % DEFINE TRANSFER FUNCTION
             % NOTE: For CompClass, the tf is just modeled as a delay/phase
             % shift.
-            comp.tf.IODelay = [tp tp];
-        
-            % name tf model input and output uniquely
-            comp.tf.InputName{1} = char(in1_route);
-            comp.tf.InputName{2} = char(in2_route);
-            comp.tf.OutputName = char(out_route);     
+            comp.tf.IODelay = [tp tp]; 
             
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
@@ -97,89 +84,36 @@ classdef ClkCompClass < SumFBClass
             comp.differential = differential;
         end
 
-        %% BACK-ANNOTATION
-        function backannotate_Rout(obj, Rout)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % Rout input here is the actual Rout of the soft cell simulated
-            % in cadence. Thus it considers all impedances at that node
-            % already.
-
-            if (Rout ~= Inf)
-                % change soft cell's output impedance
-                obj.modify_Rout(Rout);
-
-                % now, reload input of all cells that this cell feeds
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest)
-                    dest_num = length(dest.block);
-                    for i = 1:1:dest_num
-                        dest_cell = dest.block{i};
-                        dest_cell.modify_Rin(Rout, dest.port(i));
-                    end
-                end
-            end            
-        end
-
-        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin, in_num);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin(in_num) = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
-        end
-
         %% set model parameters
         function set_Fs(obj, Fs)
             % set the sampling frequency
-            
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "Fs", num2str(Fs));
-
-            % modify parameters
-            obj.Fs = Fs;
+            if isvalidpos(Fs)
+                % modify simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, "Fs", num2str(Fs));
+    
+                % modify parameters
+                obj.Fs = Fs;
+            else
+                error("Fs must be a positive and finite value!")
+            end
         end
 
         function set_tp(obj, tp)
             % set the comparator delay
-
-            % modify tf function
-            obj.tf.IODelay = [tp tp];
-        
-            % modify simulink block
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'tp', sprintf("%0.2e", tp));
-
-            % modify parameters
-            obj.tp = tp;
+            if isvalidpos(tp)
+                % modify tf function
+                obj.tf.IODelay = [tp tp];
+            
+                % modify simulink block
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'tp', sprintf("%0.2e", tp));
+    
+                % modify parameters
+                obj.tp = tp;
+            else
+                error("tp must be a positive and finite value!")
+            end
         end
 
         %% modify set_VICM & set_VOCM

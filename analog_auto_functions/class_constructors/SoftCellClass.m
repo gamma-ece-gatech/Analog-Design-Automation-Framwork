@@ -32,7 +32,7 @@ classdef SoftCellClass < handle
     end
 
     properties (Hidden = true)
-        PDK string = "FreePDK_45nm_VTG" % choose out of [3400_180nm, TSMC_65nmLP_lvt, or FreePDK_45nm_VTG]
+        PDK string = "TSMC_65nmLP_lvt" % choose out of [3400_180nm, TSMC_65nmLP_lvt, or FreePDK_45nm_VTG]
         feedback_sumblks = struct('sumblk', {[]}, 'loopgain', [], 'mixing_type', {[]})
         VDD {mustBeNumeric}
         VSS {mustBeNumeric}

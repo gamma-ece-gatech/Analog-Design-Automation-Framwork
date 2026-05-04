@@ -38,7 +38,6 @@ Tstop = 5/Fin; % simulation stop time
 N = 2000; % number of simulation steps
 t = linspace(0, Tstop, N); % simulation time steps
 
-
 % Amplifier specifications:
 Av_total = 100; % minimum gain
 GBW = 10e6; % minimum gain-bandwidth product
@@ -48,7 +47,7 @@ Cc = 1e-12; % desired value for miller capacitance
 % The following parameters are used to perform initial sizing.
 % These parameters constrain the performance each soft cell can achieve by
 % making them obey realistic design trade-offs:
-Gm_min = GBW*2*pi*CL;
+Gm_min = GBW*2*pi*Cc;
 Av1_min = 10;
 K = 1/Cc;
 Av2_min = 10;
@@ -105,37 +104,37 @@ setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
 grid on
 
 % Find the bandwidth, GBW, and dcgain from the predicted AC response:
-ac_BW = bandwidth(H);
-ac_GBW = getGainCrossover(H, 1);
+ac_BW = bandwidth(H)/2/pi;
+ac_GBW = getGainCrossover(H, 1)/2/pi;
 ac_Av = dcgain(H);
 fprintf("Predicted AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW), num2spectre(ac_GBW), num2spectre(20*log10(ac_Av)));
 
-% Plot the pole-zero map of the predicted AC response:
-figure()
-pzplot(H);
-grid on
+% % Plot the pole-zero map of the predicted AC response:
+% figure()
+% pzplot(H);
+% grid on
 
-%% SIMULATE TRANSIENT RESPONSE
-% Simulate the Simulink model:
-% Set stop time and the specific output times
-simout = sim(mymodel, 'StopTime', num2str(Tstop), 'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 't');
-
-% extract Simulink results after the model is finished running
-tout = simout.tout; % time vector
-sine_tran = simout.in_sink; % input vector
-out_tran = simout.out_sink; % output vector
-
-% Plot the Simulink transient response:
-figure()
-hold on;
-plot(tout, sine_tran);
-plot(tout, out_tran);
-legend("Input", "Output");
-xlabel('Time (s)');
-ylabel('Signal');
-xlim([0, 1/Fin]);
-title('Simulink Predicted Transient Response');
-hold off;
+% %% SIMULATE TRANSIENT RESPONSE
+% % Simulate the Simulink model:
+% % Set stop time and the specific output times
+% simout = sim(mymodel, 'StopTime', num2str(Tstop), 'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 't');
+% 
+% % extract Simulink results after the model is finished running
+% tout = simout.tout; % time vector
+% sine_tran = simout.in_sink; % input vector
+% out_tran = simout.out_sink; % output vector
+% 
+% % Plot the Simulink transient response:
+% figure()
+% hold on;
+% plot(tout, sine_tran);
+% plot(tout, out_tran);
+% legend("Input", "Output");
+% xlabel('Time (s)');
+% ylabel('Signal');
+% xlim([0, 1/Fin]);
+% title('Simulink Predicted Transient Response');
+% hold off;
 
 %% NETLIST GENERATION
 % Specify the folder to store the generated netlists:
@@ -237,7 +236,7 @@ integ1_Rout = integ1_Av/gm_integ1;
 % If the soft cells have back-annotation functions available, back-annotate
 % gm, Rout, and input/output capacitances to the soft cell model to improve
 % prediction accuracy:
-Gm1.backannotate_Gm(gm_Gm1);
+Gm1.backannotate_Gm(gm_Gm1); 
 Gm1.backannotate_Rout(Gm1_Rout);
 Gm1.backannotate_inherent_Cin(Cin_Gm1);
 Gm1.backannotate_inherent_Cout(Cout_Gm1);
@@ -258,8 +257,8 @@ legend("Original", "Back-annotated");
 grid on
 
 % Find the bandwidth, GBW, and dcgain from the predicted AC response:
-ac_BW_new = bandwidth(Hnew);
-ac_GBW_new = getGainCrossover(Hnew, 1);
+ac_BW_new = bandwidth(Hnew)/2/pi;
+ac_GBW_new = getGainCrossover(Hnew, 1)/2/pi;
 ac_Av_new = dcgain(Hnew);
 fprintf("Predicted AC response (with back-annotation):\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_new), num2spectre(ac_GBW_new), num2spectre(20*log10(ac_Av_new)));
 
@@ -292,37 +291,37 @@ xlabel("Log Frequency (Hz)");
 legend('Netlist Gain', 'Model Gain', 'Netlist Phase', 'Model Phase');
 hold off
 
-% Compare the poles and zeros locations:
-% First, create a zpk model with the same poles/zeros as the simulated
-% response and arbitrary gain to use in pzplot:
-Hnet = zpk(zeros_net, poles_net, 1);
-figure()
-pzplot(Hnew, Hnet);
-legend("Model", "Netlist");
-grid on
+% % Compare the poles and zeros locations:
+% % First, create a zpk model with the same poles/zeros as the simulated
+% % response and arbitrary gain to use in pzplot:
+% Hnet = zpk(zeros_net, poles_net, 1);
+% figure()
+% pzplot(Hnew, Hnet);
+% legend("Model", "Netlist");
+% grid on
 
-% Compare the transient response:
-% Resimulate the back-annotated model:
-simout = sim(mymodel, 'StopTime', num2str(Tstop), 'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 't');
-
-% extract Simulink results after the model is finished running
-tout = simout.tout; % time vector
-sine_tran = simout.in_sink; % input vector
-out_tran = simout.out_sink; % output vector
-
-% Plot the Simulink transient response:
-figure()
-hold on;
-plot(tout, sine_tran);
-plot(tin_net, in_net);
-plot(tout, out_tran);
-plot(tout_net, out_net);
-legend("Model Input", "Netlist Input", "Model Output", "Netlist Output");
-xlabel('Time (s)');
-ylabel('Signal');
-xlim([0, 1/Fin]);
-title('Back-annotated Model vs. Simulated Transient Response');
-hold off;
+% % Compare the transient response:
+% % Resimulate the back-annotated model:
+% simout = sim(mymodel, 'StopTime', num2str(Tstop), 'OutputOption', 'SpecifiedOutputTimes', 'OutputTimes', 't');
+% 
+% % extract Simulink results after the model is finished running
+% tout = simout.tout; % time vector
+% sine_tran = simout.in_sink; % input vector
+% out_tran = simout.out_sink; % output vector
+% 
+% % Plot the Simulink transient response:
+% figure()
+% hold on;
+% plot(tout, sine_tran);
+% plot(tin_net, in_net);
+% plot(tout, out_tran);
+% plot(tout_net, out_net);
+% legend("Model Input", "Netlist Input", "Model Output", "Netlist Output");
+% xlabel('Time (s)');
+% ylabel('Signal');
+% xlim([0, 1/Fin]);
+% title('Back-annotated Model vs. Simulated Transient Response');
+% hold off;
 
 % close simulink model
 close_system(mymodel, 0);

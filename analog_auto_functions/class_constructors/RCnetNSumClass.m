@@ -1,5 +1,5 @@
-classdef RCnetNSumClass < NSumClass
-    % This is a subclass of NSumClass for an RC network adder.
+classdef RCnetNSumClass < SumFBClass
+    % This is a subclass of SumFBClass for an RC network adder.
     % This adder is intended to be used in direct feedback only.
     % This adder allows us to specify the parallel R & C network that
     % connects each input port to the summing node. Supports 2 or more
@@ -8,9 +8,10 @@ classdef RCnetNSumClass < NSumClass
     % NOTE: Since this RC network is designed to be placed in direct
     % negative feedback, any parasitic RCs at the input and output of the
     % op-amp will cancel out of the closed-loop gain of ~Av1/Av2. Thus,
-    % their effects are not modeled for simplicity.
+    % their effects are not modeled for simplicity. 
 
     % Properties:
+    %   Av [num array]: gain for each summation input
     %   BW [num]: bandwidth/output pole (Hz)
     %   fz [num array]: feed-forward zeros associated with each input arm 
     %       (Hz)
@@ -26,8 +27,10 @@ classdef RCnetNSumClass < NSumClass
     %       input node (Ohms)
     %   Rout_par [num]: externally loaded shunt resistance at output node
     %       (Ohms)
+    %   N [int]: number of sum input arms
     
     properties
+        Av {mustBeNumeric} = [0, 0]
         BW {mustBeNumeric} = Inf
         fz {mustBeNumeric} = [Inf, Inf]
         R {mustBeNumeric} = [Inf, Inf]
@@ -35,6 +38,7 @@ classdef RCnetNSumClass < NSumClass
     end
 
     properties (Hidden = true)
+        N {mustBeNumeric} = 2
         Cin_par {mustBeNumeric} = [0, 0]
         Cout_par {mustBeNumeric} = 0
         Rin_par {mustBeNumeric} = [Inf, Inf]
@@ -55,17 +59,8 @@ classdef RCnetNSumClass < NSumClass
                 error('Output type must be current or voltage!');
             end
 
-            % create sumblk expression
-            sumblk_expression = unique_name + "_out =";
-            for i = 1:1:arm_num
-                sumblk_expression = sprintf("%s %s %s_in%d", sumblk_expression, op_array{i}, unique_name, i);
-            end
-            sum_tf = sumblk(sumblk_expression);
-
             % create soft cell object
-            arbsum@NSumClass(unique_name, arm_num, path);
-            arbsum.tf = sum_tf;
-            arbsum.operation = op_array;
+            arbsum@SumFBClass(unique_name, op_array, path);
 
             % size RC network
             sizing_chart = evaluate_Nsum_arbRC_branch(R_array, C_array, arbsum.PDK);
@@ -75,7 +70,7 @@ classdef RCnetNSumClass < NSumClass
             arbsum.C = C_array;
 
             % special case where VOCM is shunted to ground
-            if all(R_array == Inf) && (RL ~= Inf)
+            if all(isinf(R_array)) && isfinite(RL)
                 arbsum.VOCM = 0;
             end
 
@@ -97,33 +92,43 @@ classdef RCnetNSumClass < NSumClass
             end
 
             % calculate transconductance
-            if ~isinf(rout) && matches(output_type, "current")
+            if isfinite(rout) && matches(output_type, "current")
                 Av = Av./rout;
-            % else
-            %     Av = Av./cout;
             end
 
-            % modify mask
+            % create Simulink block
             block_name = path + "/" + unique_name;
-            main_sum = block_name + "/Main Sum";
-            objMask = Simulink.Mask.get(block_name);
-            op_string = strjoin(cellstr(op_array), '');
-            set_param(main_sum, 'Inputs', "|" + op_string); % first + is for offset
+            add_block('analog_soft_cells/Adder', block_name);
 
-            % change mask icon to that of Main Sum's instead of a DAC icon
-            objMask.BlockDVGIcon = ''; % remove icon image
-            objMask.Display = "block_icon('Main Sum')"; % set icon to Main Sum's
-            
-            % rescale mask icon to the same size as Main Sum & copy port
-            % positions too 
-            sum_dim = get_param(main_sum, 'Position');
-            set_param(block_name, 'Position', sum_dim);
+            % set Main Sum signs
+            main_sum = block_name + "/Main Sum";
+            op_string = strjoin(cellstr(op_array), '');
+            set_param(main_sum, 'Inputs', "|" + op_string);
 
             % unlink block from custom library so we may modify block
             set_param(path + "/" + unique_name, 'LinkStatus', 'none');
 
+            % get mask for editing
+            objMask = Simulink.Mask.get(block_name);
+
+            % add input arms to simulink block if N > 2
+            for i = 3:1:arm_num
+                Avn = sprintf("gain%d", i);
+                Avn_block = sprintf("Gain %d", i);
+                add_block('simulink/Math Operations/Gain', block_name + "/" + Avn_block);
+                set_param(block_name + "/" + Avn_block, 'Gain', Avn); % Set initial gain to 1
+                add_block('simulink/Commonly Used Blocks/In1', sprintf("%s/in%d(t)", block_name, i));
+                add_line(block_name, sprintf("in%d(t)/1", i), Avn_block + "/1");
+                add_line(block_name, Avn_block + "/1", sprintf("Main Sum/%d", i));
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+
+                % add Avn as mask parameter
+                sumMask = Simulink.Mask.get(block_name);
+                sumMask.addParameter('Type', 'edit', 'Name', Avn, 'Value', num2str(1), 'Prompt', sprintf('Gain (from input %d)', i), 'Container', 'ParameterGroupVar');
+            end
+
             % add zero & poles if necessary
-            if (BW ~= Inf)
+            if isfinite(BW)
                 % update tf model
                 for i = 1:1:arm_num
                     arbsum.tf.Denominator{i} = [1/(2*pi*BW) 1];
@@ -162,7 +167,7 @@ classdef RCnetNSumClass < NSumClass
     
                     Simulink.BlockDiagram.arrangeSystem(block_name);
     
-                elseif (fz(i) ~= Inf) % also has BW
+                elseif isfinite(fz(i)) % also has BW
                     % update tf model
                     arbsum.tf.Numerator{i} = Av(i).*[1/(2*pi*fz(i)) 1];
     
@@ -198,6 +203,7 @@ classdef RCnetNSumClass < NSumClass
             arbsum.Av = Av;
             arbsum.BW = BW;
             arbsum.fz = fz;
+            arbsum.N = arm_num;
 
             arbsum.Rin = rin;
             arbsum.Rout = rout;
@@ -217,30 +223,16 @@ classdef RCnetNSumClass < NSumClass
             arbsum.differential = differential;
         end      
 
-        function set_Fs(obj, Fs)
-            block_name = obj.path + "/" + obj.unique_name;
-            catch_flag = zeros(1, obj.N);
-            for i = 1:1:obj.N
-                try
-                    % set cutoff frequency to the nyquist rate
-                    set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'CoefficientInTFapproximation', num2str(2/Fs));
-                catch
-                    catch_flag(i) = 1;
-                end
-            end
-            if all(~catch_flag)
-                warning('SoftCells:general', 'No feedforward zeros in %s! Nothing happened.', obj.unique_name);
-            end
-        end
-
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
-            if (Rp ~= Inf)
-                % load parasitic Rp to output node
+            % load parasitic Rp to output node
+
+            if isfinite(Rp)
+                % calculate new Rout_par
                 new_Rout_par = eval_parallel([obj.Rout_par, Rp]);
 
                 % if BW doesn't exist, add it to the system
-                if (obj.BW == Inf) && (~obj.unload_flag) && (obj.Cout ~= 0)
+                if isinf(obj.BW) && ~obj.unload_flag && (obj.Cout > 0) && isvalidpos(new_Rout_par)
                     % add poles to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
     
@@ -266,48 +258,25 @@ classdef RCnetNSumClass < NSumClass
     
                 % if zeros don't exist, add them to the system
                 % this can only happen for the case of the cap divider
-                if all(isinf(obj.R)) && any(isinf(obj.fz))
+                if all(isinf([obj.R, obj.fz]))
                     % add DC zeros to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
                     
                     for i = 1:1:obj.N
-                        if (obj.fz(i) == 0) % always already has a BW
-                            % add DC zero to Simulink model
-            
-                            % add DC zero block
-                            add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
-                            
-                            % route DC zero block
-                            gain_block = sprintf("Gain %d/1", i);
-                            FF_block = sprintf("Feedforward Zero %d/1", i);
-                            sum_block = sprintf("Main Sum/%d", i);
-                            delete_line(block_name, gain_block, sum_block);
-                            add_line(block_name, gain_block, FF_block);
-                            add_line(block_name, FF_block, sum_block);
-            
-                            Simulink.BlockDiagram.arrangeSystem(block_name);
-            
-                        elseif (obj.fz(i) ~= Inf) % also has BW
-                            % add finite zero to Simulink model
-            
-                            % add fz as mask parameter
-                            objMask = Simulink.Mask.get(block_name);
-                            objMask.addParameter('Type', 'edit', 'Name', sprintf('fz%d', i), 'Value', '1', 'Prompt', sprintf('Feedforward Zero %d (Hz)', i), 'Container', 'ParameterGroupVar');
-            
-                            % add finite zero block
-                            add_block('analog_soft_cells/Zero', sprintf("%s/Feedforward Zero %d", block_name, i));
-                            set_param(sprintf("%s/Feedforward Zero %d", block_name, i), 'z', sprintf('fz%d', i));
-                            
-                            % route finite zero block
-                            gain_block = sprintf("Gain %d/1", i);
-                            FF_block = sprintf("Feedforward Zero %d/1", i);
-                            sum_block = sprintf("Main Sum/%d", i);
-                            delete_line(block_name, gain_block, sum_block);
-                            add_line(block_name, gain_block, FF_block);
-                            add_line(block_name, FF_block, sum_block);
-            
-                            Simulink.BlockDiagram.arrangeSystem(block_name);
-                        end
+                        % add DC zero to Simulink model
+        
+                        % add DC zero block
+                        add_block('simulink/Continuous/Derivative', sprintf("%s/Feedforward Zero %d", block_name, i));
+                        
+                        % route DC zero block
+                        gain_block = sprintf("Gain %d/1", i);
+                        FF_block = sprintf("Feedforward Zero %d/1", i);
+                        sum_block = sprintf("Main Sum/%d", i);
+                        delete_line(block_name, gain_block, sum_block);
+                        add_line(block_name, gain_block, FF_block);
+                        add_line(block_name, FF_block, sum_block);
+        
+                        Simulink.BlockDiagram.arrangeSystem(block_name);
                     end
                 
                     % by setting obj.fz == 0, we let modify_Rout_par
@@ -317,36 +286,55 @@ classdef RCnetNSumClass < NSumClass
 
                 % modify properties
                 obj.modify_Rout_par(new_Rout_par);
+
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Rout(obj.Rout);
             end
         end
 
         function load_Rin(obj, Rp, in_num)
             % load parasitic Rp to input node
-            if obj.R(in_num) == 0
-                obj.load_Rout(Rp);
-            else
-                new_Rin_par = eval_parallel([obj.Rin_par(in_num), Rp]);
-                obj.modify_Rin_par(new_Rin_par, in_num);
+
+            if isfinite(Rp)
+                if obj.R(in_num) == 0
+                    % input arm directly shorted to the output node
+                    obj.load_Rout(Rp);
+                else
+                    % calculate new Rin_par
+                    new_Rin_par = eval_parallel([obj.Rin_par(in_num), Rp]);
+
+                    % update Rin_par
+                    obj.modify_Rin_par(new_Rin_par, in_num);
+                end
             end
         end
 
         function load_Cin(obj, Cp, in_num)
             % load parasitic Cp to input node
-            if obj.R(in_num) == 0
-                obj.load_Cout(Cp);
-            else
-                new_Cin_par = obj.Cin_par(in_num) + Cp;
-                obj.modify_Cin_par(new_Cin_par, in_num);
+
+            if (Cp > 0)
+                if obj.R(in_num) == 0
+                    % input arm directly shorted to the output node
+                    obj.load_Cout(Cp);
+                else
+                    % calculate new Cin_par
+                    new_Cin_par = obj.Cin_par(in_num) + Cp;
+    
+                    % update Cin_par
+                    obj.modify_Cin_par(new_Cin_par, in_num);
+                end
             end
         end
 
         function load_Cout(obj, Cp, ~)
-            if (Cp ~= 0) 
-                % load parasitic Cp to output node
+            % load parasitic Cp to output node
+
+            if (Cp > 0) 
+                % calculate new Cout_par
                 new_Cout_par = obj.Cout_par + Cp;
 
                 % if BW doesn't exist, add it to the system
-                if (obj.BW == Inf) && (~obj.unload_flag) && (obj.Rout ~= Inf)
+                if isinf(obj.BW) && ~obj.unload_flag && (new_Cout_par > 0) && isvalidpos(obj.Rout)
                     % add poles to Simulink model
                     block_name = obj.path + "/" + obj.unique_name;
     
@@ -372,6 +360,9 @@ classdef RCnetNSumClass < NSumClass
 
                 % modify properties
                 obj.modify_Cout_par(new_Cout_par);
+
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(obj.Cout);
             end
         end
 
@@ -380,7 +371,7 @@ classdef RCnetNSumClass < NSumClass
             % one-branch type will unload output pole of 2nd branch type!
 
             % remove BW if it exists
-            if obj.BW ~= Inf
+            if isfinite(obj.BW)
                 % return tf model to original form
                 for i = 1:1:obj.N
                     obj.tf.Denominator{i} = 1;
@@ -413,128 +404,112 @@ classdef RCnetNSumClass < NSumClass
 
         %% MODIFY NODE IMPEDANCES
         function modify_Rout_par(obj, Rout_par, ~)
-            if (obj.Rout_par ~= Rout_par) && (Rout_par ~= Inf)
-                if matches(obj.output_type, "current")
-                    % calculate new Rout
-                    new_Rout = eval_parallel([Rout_par, obj.R + obj.Rin_par]);
-                else
-                    % calculate new Rout
-                    new_Rout = eval_parallel([Rout_par, obj.inherent_Rout]);
+            if matches(obj.output_type, "current")
+                % calculate new Rout
+                new_Rout = eval_parallel([Rout_par, obj.R + obj.Rin_par]);
+            else
+                % calculate new Rout
+                new_Rout = eval_parallel([Rout_par, obj.inherent_Rout]);
 
-                    % update Av's (for each sum branch arm)
-                    for t = 1:1:length(obj.Av)
-                        % calculate new Av
-                        if (obj.R(t) ~= Inf)
-                            new_Av = new_Rout/obj.R(t);
-                        elseif (obj.fz(t) == 0)
-                            new_Av = obj.C(t)*new_Rout;
-                        end
-    
-                        % correct gain polarity
-                        if (obj.Av(t) < 0)
-                            new_Av = -new_Av;
-                        end
-    
-                        % update model
-                        obj.set_Av(new_Av, t);
+                % update Av's (for each sum branch arm)
+                for t = 1:1:length(obj.Av)
+                    % calculate new Av
+                    if isfinite(obj.R(t))
+                        new_Av = new_Rout/obj.R(t);
+                    elseif (obj.fz(t) == 0)
+                        new_Av = obj.C(t)*new_Rout;
                     end
+
+                    % correct gain polarity
+                    if (obj.Av(t) < 0)
+                        new_Av = -new_Av;
+                    end
+
+                    % update model
+                    obj.set_Av(new_Av, t);
                 end
-    
-                % if BW exists, update its value
-                if (obj.BW ~= Inf)
-                    % calculate new BW
-                    new_BW = 1/obj.Cout/new_Rout/2/pi;
-                    obj.set_BW(new_BW);
-                end
-               
-                % modify properties
-                obj.Rout_par = Rout_par;
-                obj.Rout = new_Rout;
             end
+
+            % calculate new BW
+            new_BW = 1/obj.Cout/new_Rout/2/pi;
+            obj.set_BW(new_BW);
+           
+            % modify properties
+            obj.Rout_par = Rout_par;
+            obj.Rout = new_Rout;
         end
 
         function modify_Rin_par(obj, Rin_par, in_num)
-            if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par(in_num))
-                if matches(obj.output_type, "current")
-                    % calculate new Rin
-                    % NOTE: theoretically correct, but makes node impedance
-                    % Rin/Rout mismatch
-                    new_Rin = obj.inherent_Rin(in_num) + Rin_par;
+            if matches(obj.output_type, "current")
+                % calculate new Rin
+                % NOTE: theoretically correct, but makes node impedance
+                % Rin/Rout mismatch
+                new_Rin = obj.inherent_Rin(in_num) + Rin_par;
 
-                    % modify properties
-                    obj.Rin_par(in_num) = Rin_par;
-                    obj.Rin(in_num) = new_Rin;
-    
-                    % update Rout (but not Rout_par)
-                    new_Rout = eval_parallel([obj.Rout_par, obj.R + obj.Rin_par]);
-    
-                    if (obj.BW ~= Inf)
-                        % calculate new BW
-                        new_BW = 1/new_Rout/obj.Cout/2/pi;
-                        obj.set_BW(new_BW);
-                    end
-    
-                    % refresh Rout node
-                    obj.reload_Rout(new_Rout);
-                    obj.Rout = new_Rout;
-                else
-                    % calculate new Rin
-                    new_Rin = eval_parallel([obj.inherent_Rin(in_num), Rin_par]);
+                % modify properties
+                obj.Rin_par(in_num) = Rin_par;
+                obj.Rin(in_num) = new_Rin;
 
-                    % modify properties
-                    obj.Rin_par(in_num) = Rin_par;
-                    obj.Rin(in_num) = new_Rin;
-                end
+                % update Rout (but not Rout_par)
+                new_Rout = eval_parallel([obj.Rout_par, obj.R + obj.Rin_par]);
+
+                % calculate new BW
+                new_BW = 1/new_Rout/obj.Cout/2/pi;
+                obj.set_BW(new_BW);
+
+                % refresh Rout node
+                obj.reload_Rout(new_Rout);
+                obj.Rout = new_Rout;
+            else
+                % calculate new Rin
+                new_Rin = eval_parallel([obj.inherent_Rin(in_num), Rin_par]);
+
+                % modify properties
+                obj.Rin_par(in_num) = Rin_par;
+                obj.Rin(in_num) = new_Rin;
             end
         end
 
         function modify_Cin_par(obj, Cin_par, in_num)
-            if (Cin_par ~= obj.Cin_par(in_num)) && (Cin_par > 0)
-                % find new Cin
-                new_Cin = obj.inherent_Cin(in_num) + Cin_par;
-    
-                % modify properties
-                obj.Cin_par(in_num) = Cin_par;
-                obj.Cin(in_num) = new_Cin;
-            end
+            % find new Cin
+            new_Cin = obj.inherent_Cin(in_num) + Cin_par;
+
+            % modify properties
+            obj.Cin_par(in_num) = Cin_par;
+            obj.Cin(in_num) = new_Cin;
         end
 
         function modify_Cout_par(obj, Cout_par, ~)
             % NOTE: Cout_par refers to the parasitic capacitance not
             % contributed by C1 & C2
 
-            if (Cout_par ~= obj.Cout_par) && (Cout_par > 0)
-                % find new Cout
-                new_Cout = obj.inherent_Cout + Cout_par;
+            % find new Cout
+            new_Cout = obj.inherent_Cout + Cout_par;
+
+            % calculate new BW
+            new_BW = 1/new_Cout/obj.Rout/2/pi;
+            obj.set_BW(new_BW);
+
+            % update Av's for all sumblk arms if we have capacitive divider
+            test_array = isinf(obj.R);
+            if prod(test_array, 'all')
+                for t = 1:1:length(obj.Av)
+                    % calculate new Av
+                    new_Av = obj.C(t)/new_Cout;
     
-                % if BW exists, update its value
-                if (obj.BW ~= Inf)
-                    % calculate new BW
-                    new_BW = 1/new_Cout/obj.Rout/2/pi;
-                    obj.set_BW(new_BW);
-                end
-    
-                % update Av's for all sumblk arms if we have capacitive divider
-                test_array = isinf(obj.R);
-                if prod(test_array, 'all')
-                    for t = 1:1:length(obj.Av)
-                        % calculate new Av
-                        new_Av = obj.C(t)/new_Cout;
-        
-                        % adjust polarity of Av
-                        if (obj.Av(t) < 0)
-                            new_Av = -new_Av;
-                        end
-        
-                        % update model
-                        obj.set_Av(new_Av, t);
+                    % adjust polarity of Av
+                    if (obj.Av(t) < 0)
+                        new_Av = -new_Av;
                     end
-                end
     
-                % modify properties
-                obj.Cout_par = Cout_par;
-                obj.Cout = new_Cout;
+                    % update model
+                    obj.set_Av(new_Av, t);
+                end
             end
+
+            % modify properties
+            obj.Cout_par = Cout_par;
+            obj.Cout = new_Cout;
         end
 
         %% modify VICM & VOCM
@@ -592,62 +567,88 @@ classdef RCnetNSumClass < NSumClass
         function loading_Rin = get_Rin(obj, in_num)
             % get Rin from the input node of this cell
 
-            % for now, assume output node is ac gnd when probing Zin1
-            if (in_num == 1)
-                loading_Rin = obj.Rin(in_num);
+            if obj.R(in_num) == 0
+                % input & output node shorted; get output impedance
+                loading_Rin = obj.get_Rout;
             else
-                % consider the impedance transformation due to other FB loops
+                % other cases use superclass method
                 loading_Rin = get_Rin@SumFBClass(obj, in_num);
-    
-                % Rin1 is not part of this sumblk's loop, but Rin2 is
-                if ~isempty(obj.loopgain)               
-                    % consider this sumblk's FB impedance transformation
-                    for loop_gain = obj.loopgain
-                        loading_Rin = loading_Rin/(1 - loop_gain);
-                    end
-                end
             end
         end
 
         function loading_Cin = get_Cin(obj, in_num)
-            % get Cin from the input node of this cell
+            % get Rin from the input node of this cell
 
-            % for now, assume output node is ac gnd when probing Zin1
-            if (in_num == 1)
-                loading_Cin = obj.Cin(in_num);
+            if obj.R(in_num) == 0
+                % input & output node shorted; get output impedance
+                loading_Cin = obj.get_Cout;
             else
-                % consider the impedance transformation due to other FB loops
+                % other cases use superclass method
                 loading_Cin = get_Cin@SumFBClass(obj, in_num);
-    
-                % Cin1 is not part of this sumblk's loop, but Cin2 is
-                if ~isempty(obj.loopgain)               
-                    % consider this sumblk's FB impedance transformation
-                    for loop_gain = obj.loopgain
-                        loading_Cin = loading_Cin*(1 - loop_gain);
-                    end
-                end
             end
         end
+
+        % function loading_Rin = get_Rin(obj, in_num)
+        %     % get Rin from the input node of this cell
+        % 
+        %     % for now, assume output node is ac gnd when probing Zin1
+        %     if (in_num == 1)
+        %         loading_Rin = obj.Rin(in_num);
+        %     else
+        %         % consider the impedance transformation due to other FB loops
+        %         loading_Rin = get_Rin@SumFBClass(obj, in_num);
+        % 
+        %         % Rin1 is not part of this sumblk's loop, but Rin2 is
+        %         if ~isempty(obj.loopgain)               
+        %             % consider this sumblk's FB impedance transformation
+        %             for loop_gain = obj.loopgain
+        %                 loading_Rin = loading_Rin/(1 - loop_gain);
+        %             end
+        %         end
+        %     end
+        % end
+        % 
+        % function loading_Cin = get_Cin(obj, in_num)
+        %     % get Cin from the input node of this cell
+        % 
+        %     % for now, assume output node is ac gnd when probing Zin1
+        %     if (in_num == 1)
+        %         loading_Cin = obj.Cin(in_num);
+        %     else
+        %         % consider the impedance transformation due to other FB loops
+        %         loading_Cin = get_Cin@SumFBClass(obj, in_num);
+        % 
+        %         % Cin1 is not part of this sumblk's loop, but Cin2 is
+        %         if ~isempty(obj.loopgain)               
+        %             % consider this sumblk's FB impedance transformation
+        %             for loop_gain = obj.loopgain
+        %                 loading_Cin = loading_Cin*(1 - loop_gain);
+        %             end
+        %         end
+        %     end
+        % end
 
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
-        function set_Av(obj, Av, in_num)
-            set_Av@NSumClass(obj, Av, in_num);
-        end
-
-        function set_BW(obj, BW)                    
-            % modify tf models
-            s_BW = BW*2*pi;
-            for t = 1:1:length(obj.Av)
-                obj.tf.Denominator{t} = [1/s_BW 1];
+        function set_BW(obj, BW)   
+            if isfinite(obj.BW)
+                if isvalidpos(BW)
+                    % modify tf models
+                    s_BW = BW*2*pi;
+                    for t = 1:1:length(obj.Av)
+                        obj.tf.Denominator{t} = [1/s_BW 1];
+                    end
+                    
+                    % modify simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'BW', num2str(BW));
+        
+                    % modify properties
+                    obj.BW = BW;
+                else
+                    error("Invalid BW :(");
+                end
             end
-            
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify properties
-            obj.BW = BW;
         end
     end
 end

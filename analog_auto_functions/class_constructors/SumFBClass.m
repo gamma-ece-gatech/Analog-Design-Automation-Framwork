@@ -7,17 +7,12 @@ classdef SumFBClass < SumClass
         loopgain {mustBeNumeric} = []
     end
 
-    properties
-        % sumblk string; used to add extra inputs
-        expression {mustBeText} = ""
-    end
-
     methods     
         %% CLASS CONSTRUCTOR
-        function sum = SumFBClass(unique_name, sum_tf, operation, sys_path)
+        function sum = SumFBClass(unique_name, operation, sys_path)
             % sum_tf depends on inputs/outputs of summer block: needs to be
             % constructed in sumblk_route()
-            sum@SumClass(unique_name, sum_tf, operation, sys_path);
+            sum@SumClass(unique_name, operation, sys_path);
         end
 
         %% GET IMPEDANCES --> to be used in routing functions

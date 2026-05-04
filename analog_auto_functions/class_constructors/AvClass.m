@@ -29,15 +29,19 @@ classdef AvClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Av(obj, Av)
-            % update tf model
-            obj.tf.Numerator{1} = Av;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Av', num2str(Av));
-
-            % modify properties
-            obj.Av = Av;
+            if isvalid(Av)
+                % update tf model
+                obj.tf.Numerator{1} = Av;
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'Av', num2str(Av));
+    
+                % modify properties
+                obj.Av = Av;
+            else 
+                error("Invalid Av :(");
+            end
         end
     end
 end

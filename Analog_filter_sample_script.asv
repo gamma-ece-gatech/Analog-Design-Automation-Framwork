@@ -60,23 +60,28 @@ R3r = 1/Q/2/(G + 1)/k;
 R4r = 1/Q/2/k;
 
 % round RC's to resonable sig figs
-R1r = round(R1r, -2);
+R1r = round(R1r, -2); % round to 100Ohms
 R3r = round(R3r, -2);
 R4r = round(R4r, -2);
-C2r = round(C2r*0.95, 12); % round to pF
-Csr = round(0.5*CL, 12); % round to pF 
+C2r = round(C2r*0.95, 14); % round to 100fF
+Csr = round(0.5*CL, 14); 
 
 % LOW-PASS TOW-THOMAS FILTER:
-ideal_R = 10e3; % arbitrary specifications
-R4t = ideal_R;
-R1t = G*R4t;
-R2t = R1t/Q;
-C1t = 1/R2t/(2*pi*fo);
+ideal_R = 50e3; % arbitrary specifications
+ideal_C = 100e-12; 
+C1t = ideal_C;
+C2t = ideal_C;
+k = 2*pi*fo*C1t;
+R2t = ideal_R;
+R1t = R2t/G;
+R3t = Q/k;
+R4t = 1/k^2/R2t;
 
 % round RC's to resonable sig figs
-R2t = round(R2t, -2);
-C1t = round(C1t*0.95, 12); % round to pF
-Cst = round(0.25*C1t, 12); % round to pF
+R4t = round(R4t, -2); % round to 100Ohms
+R3t = round(R3t, -2);
+R1t = round(R1t, -2);
+Cst = round(0.5*C1t, 14); 
 
 % SHARED PARAMETERS:
 Av_min = G*10; 
@@ -119,11 +124,11 @@ integ.set_VOCM(VCM); % imitate CMFB
 
 % Tow-Thomas (TT) biquad filter: two op-amps and two feedback loops
 Av1 = ActiveAvClass("Av1", -Av_min, GBW, Cst, C1t, "N", 1, mymodel); 
-Av2 = ActiveAvClass("Av2", -Av_min, GBW, Cst, C1t + CL, "N", 1, mymodel); 
+Av2 = ActiveAvClass("Av2", -Av_min, GBW, Cst, C2t + CL, "N", 1, mymodel); 
 Av1.set_VOCM(VCM); % imitate CMFB
 Av2.set_VOCM(VCM); % imitate CMFB
-sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R4t R1t R2t], [0 C1t 0], "voltage", 1, mymodel);
-sum2 = RCnetSumFBClass("sum2", {"+", "+"}, [R2t Inf], [0 C1t], Inf, 0, "voltage", 1, mymodel);
+sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R1t R3t R2t], [0 C1t 0], "voltage", 1, mymodel);
+sum2 = RCnetSumFBClass("sum2", {"+", "+"}, [R4t Inf], [0 C2t], Inf, 0, "voltage", 1, mymodel);
 
 % Route the soft cells together:
 % Rauch filter routing:
@@ -151,6 +156,15 @@ series_route(Av2, 1, sum1, 3, mymodel);
 series_route(sum2, 1, Av2, 1, mymodel);
 series_route(Av2, 1, out3_sink, 1, mymodel);
 
+% set ideal (for debugging)
+% Av0.set_Av(-1e6);
+% Av1.set_Av(-1e6);
+% Av1.ignore_fs;
+% Av1.ignore_fout;
+% Av2.set_Av(-1e6);
+% Av2.ignore_fs;
+% Av2.ignore_fout; 
+
 % Complete routing with connect, checking that common-mode voltage levels
 % are predicted to match at each port. There's no need to include the input
 % source or the probes here. We can also specify the input and output ports
@@ -168,19 +182,17 @@ setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
 grid on
 hold off
 
-% Find the bandwidth, GBW, and dcgain from the predicted AC response:
+% Find the bandwidth and dcgain from the predicted AC response:
 ac_BW_r = bandwidth(Hr)/2/pi;
-ac_GBW_r = getGainCrossover(Hr, 1)/2/pi;
 ac_Av_r = dcgain(Hr);
 ac_BW_ri = bandwidth(Hi)/2/pi;
-ac_GBW_ri = getGainCrossover(Hi, 1)/2/pi;
 ac_Av_ri = dcgain(Hi);
 ac_BW_tt = bandwidth(Ht)/2/pi;
-ac_GBW_tt = getGainCrossover(Ht, 1)/2/pi;
 ac_Av_tt = dcgain(Ht);
-fprintf("Predicted Rauch AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_r), num2spectre(ac_GBW_r), num2spectre(20*log10(ac_Av_r)));
-fprintf("Predicted Rauch (Integ) AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_ri), num2spectre(ac_GBW_ri), num2spectre(20*log10(ac_Av_ri)));
-fprintf("Predicted TT Biquad AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_tt), num2spectre(ac_GBW_tt), num2spectre(20*log10(ac_Av_tt)));
+fprintf("Predicted Rauch AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_r), num2spectre(20*log10(ac_Av_r)));
+fprintf("Predicted Rauch (Integ) AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_ri), num2spectre(20*log10(ac_Av_ri)));
+fprintf("Predicted TT Biquad AC response:\nBandwidth = %sHz\nDC Gain = %sdB\n\n", num2spectre(ac_BW_tt), num2spectre(20*log10(ac_Av_tt)));
+
 
 % Plot the pole-zero map of the predicted AC response:
 figure()
@@ -285,8 +297,8 @@ subckts = {netlist_Av0; netlist_sum_inner; netlist_sum_outer; netlist_cmfb0; ...
 
 % Collect all spectre and OCEAN scripts and generate a tcsh script that
 % runs them all at once:
-netlist_cell = {net0; net0b; net1; net1b; net2; net3; net4; net5; net6; net7; net8; net9; net10; net11; net12};
-ocn_cell = {ocn1; ocn2; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn9; ocn10; ocn11; ocn12};
+netlist_cell = {net0; net0b; net1; net1b; net2; net2b; net3; net4; net5; net6; net7; net8; net8b; net9b; net10b; net9; net10; net11; net12};
+ocn_cell = {ocn0; ocn0b; ocn1; ocn1b; ocn2; ocn2b; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn8b; ocn9; ocn9b; ocn10; ocn10b; ocn11; ocn12};
 myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, "", dump);
 
 % Upload all of the netlists and scripts to the linux server to run.
@@ -315,6 +327,9 @@ clear net* ocn*
 gm0 = post_extract_oppoint(fullfile(dump, data_gm0));
 gm1 = post_extract_oppoint(fullfile(dump, data_gm1));
 gm2 = post_extract_oppoint(fullfile(dump, data_gm2));
+gm0b = post_extract_oppoint(fullfile(dump, data_gm0b));
+gm1b = post_extract_oppoint(fullfile(dump, data_gm1b));
+gm2b = post_extract_oppoint(fullfile(dump, data_gm2b));
 [cin0, cout0, cs0] = post_extract_caps(fullfile(dump, data_caps0));
 [cin1, cout1, cs1] = post_extract_caps(fullfile(dump, data_caps1));
 [cin2, cout2, cs2] = post_extract_caps(fullfile(dump, data_caps2));
@@ -335,21 +350,33 @@ Av2_net = post_extract_DC_gain(fullfile(dump, data_Av2_mag));
 Rs0 = Av0_net/gm0;
 Rs1 = Av1_net/gm1;
 Rs2 = Av2_net/gm2;
+Av0b_net = post_extract_DC_gain(fullfile(dump, data_Av0b_mag));
+Av1b_net = post_extract_DC_gain(fullfile(dump, data_Av1b_mag));
+Av2b_net = post_extract_DC_gain(fullfile(dump, data_Av2b_mag));
+Rout0 = Av0b_net/gm0b;
+Rout1 = Av1b_net/gm1b;
+Rout2 = Av2b_net/gm2b;
 
 % If the soft cells have back-annotation functions available, back-annotate
 % gm, Rout, and input/output capacitances to the soft cell model to improve
 % prediction accuracy:
 Av0.backannotate_gm_OTA(-gm0);
 Av0.backannotate_Rs(Rs0);
+Av0.backannotate_gm_buffer(gm0b);
+Av0.backannotate_Rout(Rout0);
 Av0.backannotate_inherent_Cin(cin0);
 Av0.backannotate_inherent_Cout(cout0);
 Av0.backannotate_Cs(cs0);
 Av1.backannotate_gm_OTA(-gm1);
+Av0.backannotate_gm_buffer(gm1b);
+Av0.backannotate_Rout(Rout1);
 Av1.backannotate_Rs(Rs1);
 Av1.backannotate_inherent_Cin(cin1);
 Av1.backannotate_inherent_Cout(cout1);
 Av1.backannotate_Cs(cs1);
 Av2.backannotate_gm_OTA(-gm2);
+Av0.backannotate_gm_buffer(gm2b);
+Av0.backannotate_Rout(Rout2);
 Av2.backannotate_Rs(Rs2);
 Av2.backannotate_inherent_Cin(cin2);
 Av2.backannotate_inherent_Cout(cout2);
@@ -379,17 +406,15 @@ title('Bode Response Comparison (Tow-Thomas Biquad Filter)')
 grid on
 hold off
 
-% Find the bandwidth, GBW, and dcgain from the predicted AC response:
+% Find the bandwidtt and dcgain from the predicted AC response:
 ac_BW_r2 = bandwidth(Hr2)/2/pi;
-ac_GBW_r2 = getGainCrossover(Hr2, 1)/2/pi;
-ac_Av_r2 = dcgain(Hr);
+ac_Av_r2 = dcgain(Hr2);
 ac_BW_tt2 = bandwidth(Ht2)/2/pi;
-ac_GBW_tt2 = getGainCrossover(Ht2, 1)/2/pi;
 ac_Av_tt2 = dcgain(Ht2);
-fprintf("Predicted Rauch AC response (with back-annotation):\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
-    num2spectre(ac_BW_r2), num2spectre(ac_GBW_r2), num2spectre(20*log10(ac_Av_r2)));
-fprintf("Predicted TT Biquad AC response (with back-annotation):\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
-    num2spectre(ac_BW_tt2), num2spectre(ac_GBW_tt2), num2spectre(20*log10(ac_Av_tt2)));
+fprintf("Predicted Rauch AC response (with back-annotation):\nBandwidth = %sHz\nDC Gain = %sdB\n\n", ...
+    num2spectre(ac_BW_r2), num2spectre(20*log10(ac_Av_r2)));
+fprintf("Predicted TT Biquad AC response (with back-annotation):\nBandwidth = %sHz\nDC Gain = %sdB\n\n", ...
+    num2spectre(ac_BW_tt2), num2spectre(20*log10(ac_Av_tt2)));
 
 % Plot the pole-zero map of the predicted AC response:
 figure()
@@ -452,7 +477,14 @@ hold off
 
 % Compare the poles and zeros locations:
 % First, create a zpk model with the same poles/zeros as the simulated
-% response and arbitrary gain to use in pzplot:
+% response and arbitrary gain to use in pzplot. Remove any poles/zeros over
+% a certain limit
+pz_limit = 1e9;
+poles_r(abs(poles_r) > pz_limit) = [];
+zeros_r(abs(zeros_r) > pz_limit) = [];
+poles_t(abs(poles_t) > pz_limit) = [];
+zeros_t(abs(zeros_t) > pz_limit) = [];
+
 Hnet_r = zpk(zeros_r, poles_r, 1);
 figure()
 hold on

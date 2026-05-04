@@ -109,7 +109,7 @@ function sizing_chart = evaluate_diffVV_OTA_with_CD_buffer(K, C_ideal, Av, GBW, 
     % for buffer:
     % no constraint on self gain? Av = self_gain/(1 + self_gain) roughly
     % pick arbitrary self gain minimum
-    self_gain_min = 20; % doesn't need that much accuracy
+    self_gain_min = 10; % doesn't need that much accuracy
     fT_min = 10*GBW;
     fnd = 3*GBW;
     gm_min = fnd*2*pi*CL;

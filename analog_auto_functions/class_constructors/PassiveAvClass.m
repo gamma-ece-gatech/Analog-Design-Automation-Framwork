@@ -134,122 +134,154 @@ classdef PassiveAvClass < AvClass
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
-            if contains(obj.chart.topology, "resistive divider") 
-                new_Rout_par = eval_parallel([obj.Rout_par, Rp]);
-                obj.modify_Rout_par(new_Rout_par)
-            else
-                % calculate new Rout
-                new_Rout = eval_parallel([obj.Rout, Rp]);
 
-                if matches(obj.chart.topology, "capacitive divider") && (obj.zc == Inf) && (new_Rout ~= Inf) && ~obj.unload_flag
-                    % load previously unloaded capacitive divider
-                    % by setting zc and BW to non-infinite, we allow
-                    % modify_Rout to update their values
-
-                    % add pole and zero to Simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
+            if isfinite(Rp > 0)
+                if contains(obj.chart.topology, "resistive divider") 
+                    new_Rout_par = eval_parallel([obj.Rout_par, Rp]);
+                    obj.modify_Rout_par(new_Rout_par)
+                else
+                    % calculate new Rout
+                    new_Rout = eval_parallel([obj.Rout, Rp]);
+    
+                    if matches(obj.chart.topology, "capacitive divider") && isinf(obj.zc) && isvalidpos(new_Rout) && ~obj.unload_flag
+                        % load previously unloaded capacitive divider
+                        % by setting zc and BW to non-infinite, we allow
+                        % modify_Rout to update their values
+    
+                        % add pole and zero to Simulink model
+                        block_name = obj.path + "/" + obj.unique_name;
+            
+                        % add mask parameters
+                        objMask = Simulink.Mask.get(block_name);
+                        objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(1), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+                        objMask.addParameter('Type', 'edit', 'Name', 'Cz', 'Value', num2str(1), 'Prompt', 'Coupling Zero Term (1/rad)', 'Container', 'ParameterGroupVar');
         
-                    % add mask parameters
-                    objMask = Simulink.Mask.get(block_name);
-                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(1), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-                    objMask.addParameter('Type', 'edit', 'Name', 'Cz', 'Value', num2str(1), 'Prompt', 'Coupling Zero Term (1/rad)', 'Container', 'ParameterGroupVar');
+                        % add pole & zero
+                        add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                        set_param(block_name + "/Output Pole", 'p', 'BW');
+                        add_block('simulink/Math Operations/Gain', block_name + "/Coupling Zero Term");
+                        add_block('simulink/Continuous/Derivative', block_name + "/Coupling Zero");
+                        set_param(block_name + "/Coupling Zero Term", 'Gain', 'Cz');
     
-                    % add pole & zero
-                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                    set_param(block_name + "/Output Pole", 'p', 'BW');
-                    add_block('simulink/Math Operations/Gain', block_name + "/Coupling Zero Term");
-                    add_block('simulink/Continuous/Derivative', block_name + "/Coupling Zero");
-                    set_param(block_name + "/Coupling Zero Term", 'Gain', 'Cz');
-
-                    % route pole and zero
-                    delete_line(block_name, "Av/1", "out1(t)/1");
-                    add_line(block_name, "Av/1", "Coupling Zero Term/1");
-                    add_line(block_name, "Coupling Zero Term/1", "Coupling Zero/1");
-                    add_line(block_name, "Coupling Zero/1", "Output Pole/1");
-                    add_line(block_name, "Output Pole/1", "out1(t)/1");
-                    Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                    % nullify previous Av (but keep polarity)
-                    if obj.Av < 0
-                        new_Av = -1;
-                    else
-                        new_Av = 1;
+                        % route pole and zero
+                        delete_line(block_name, "Av/1", "out1(t)/1");
+                        add_line(block_name, "Av/1", "Coupling Zero Term/1");
+                        add_line(block_name, "Coupling Zero Term/1", "Coupling Zero/1");
+                        add_line(block_name, "Coupling Zero/1", "Output Pole/1");
+                        add_line(block_name, "Output Pole/1", "out1(t)/1");
+                        Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                        % nullify previous Av (but keep polarity)
+                        if obj.Av < 0
+                            new_Av = -1;
+                        else
+                            new_Av = 1;
+                        end
+                        set_param(block_name, 'Av', num2str(new_Av));
+        
+                        % modify properties
+                        obj.zc = 0;
+                        obj.BW = 1;
+                        obj.Av = new_Av;
                     end
-                    set_param(block_name, 'Av', num2str(new_Av));
     
-                    % modify properties
-                    obj.zc = 0;
-                    obj.BW = 1;
-                    obj.Av = new_Av;
+                    obj.modify_Rout(new_Rout);
                 end
 
-                obj.modify_Rout(new_Rout);
+                % ensure all other dst blocks receive updated Rout
+                obj.reload_Rout(new_Rout);
             end
         end
 
         function load_Rin(obj, Rp, ~)
             % load parasitic Rp to input node node
-            if contains(obj.chart.topology, "resistive divider") 
-                new_Rin_par = eval_parallel([obj.Rin_par, Rp]);
-                obj.modify_Rin_par(new_Rin_par);
-            else
-                load_Rin@SISOCellClass(obj, Rp); 
+
+            if isfinite(Rp)
+                if contains(obj.chart.topology, "resistive divider") 
+                    % calculate new Rin_par
+                    new_Rin_par = eval_parallel([obj.Rin_par, Rp]);
+
+                    % update Rin_par
+                    obj.modify_Rin_par(new_Rin_par);
+                else
+                    % nothing special for cap dividers
+                    load_Rin@SISOCellClass(obj, Rp); 
+                end
             end
         end
 
         function load_Cin(obj, Cp, ~)
             % load parasitic Cp to input node node
-            if contains(obj.chart.topology, "capacitive divider") 
-                new_Cin_par = eval_parallel([obj.Cin_par, Cp]);
-                obj.modify_Cin_par(new_Cin_par);
-            else
-                load_Cin@SISOCellClass(obj, Cp); 
+
+            if (Cp > 0)
+                if contains(obj.chart.topology, "capacitive divider") 
+                    % calculate new Cin_par
+                    new_Cin_par = eval_parallel([obj.Cin_par, Cp]);
+
+                    % update Cin_par
+                    obj.modify_Cin_par(new_Cin_par);
+                else
+                    % nothing special for resistive dividers
+                    load_Cin@SISOCellClass(obj, Cp); 
+                end
             end
         end
 
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
-            if matches(obj.chart.topology, "capacitive divider") 
-                new_Cout_par = obj.Cout_par + Cp;
-                obj.modify_Cout_par(new_Cout_par)
-            elseif (Cp ~= 0)
-                % calculate new Cout
-                new_Cout = obj.Cout + Cp;
+
+            if (Cp > 0)
+                if matches(obj.chart.topology, "capacitive divider")
+                    % calculate new Cout_par
+                    new_Cout_par = obj.Cout_par + Cp;
+                    
+                    % update Cout_par
+                    obj.modify_Cout_par(new_Cout_par)
+
+                    % reload Cout
+                    obj.reload_Cout(obj.Cout);
+                else
+                    % calculate new Cout
+                    new_Cout = obj.Cout + Cp;
     
-                if (obj.BW == Inf) && ~obj.unload_flag
                     % calculate output pole
                     s_out = 1/obj.Rout/new_Cout; 
                     new_BW = s_out/2/pi; % calculate output pole in Hz/s
-    
-                    % modifies the transfer function
-                    tf_inputName = obj.tf.InputName{1};
-                    obj.tf = obj.tf * tf(1, [(1/s_out) 1]);
-                    obj.tf.InputName = tf_inputName;
-    
-                    % add loading pole to Simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
         
-                    % add BW as mask parameter
-                    objMask = Simulink.Mask.get(block_name);
-                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-    
-                    % add pole to Simulink model
-                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                    set_param(block_name + "/Output Pole", 'p', 'BW');
-                    
-                    % route pole block
-                    delete_line(block_name, "Av/1", "out1(t)/1");
-                    add_line(block_name, "Av/1", "Output Pole/1");
-                    add_line(block_name, "Output Pole/1", "out1(t)/1");
-    
-                    Simulink.BlockDiagram.arrangeSystem(block_name);
-    
-                    % modify property
-                    obj.BW = new_BW;
-                    obj.Cout = new_Cout;
-                else
-                    obj.modify_Cout(new_Cout);
+                    if isinf(obj.BW) && ~obj.unload_flag && isvalidpos(new_BW) 
+                        % modifies the transfer function
+                        tf_inputName = obj.tf.InputName{1};
+                        obj.tf = obj.tf * tf(1, [(1/s_out) 1]);
+                        obj.tf.InputName = tf_inputName;
+        
+                        % add loading pole to Simulink model
+                        block_name = obj.path + "/" + obj.unique_name;
+            
+                        % add BW as mask parameter
+                        objMask = Simulink.Mask.get(block_name);
+                        objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+        
+                        % add pole to Simulink model
+                        add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                        set_param(block_name + "/Output Pole", 'p', 'BW');
+                        
+                        % route pole block
+                        delete_line(block_name, "Av/1", "out1(t)/1");
+                        add_line(block_name, "Av/1", "Output Pole/1");
+                        add_line(block_name, "Output Pole/1", "out1(t)/1");
+        
+                        Simulink.BlockDiagram.arrangeSystem(block_name);
+        
+                        % modify property
+                        obj.BW = new_BW;
+                        obj.Cout = new_Cout;
+                    else
+                        obj.modify_Cout(new_Cout);
+                    end
+
+                    % ensure all other dst blocks receive updated Cout
+                    obj.reload_Cout(new_Cout);
                 end
             end
         end
@@ -259,7 +291,7 @@ classdef PassiveAvClass < AvClass
             % integrator cell
 
             % remove BW if it exists
-            if obj.BW ~= Inf
+            if isfinite(obj.BW)
                 % return tf model to original form
                 if (obj.zc == 0)
                     Cz = obj.chart.C1*obj.Rout;
@@ -276,7 +308,7 @@ classdef PassiveAvClass < AvClass
                 objMask.removeParameter('BW');
 
                 % reroute after removing pole block
-                if obj.zc == 0
+                if (obj.zc == 0)
                     delete_line(block_name, "Coupling Zero/1", "Output Pole/1");
                     delete_line(block_name, "Output Pole/1", "out1(t)/1");
                     delete_block(block_name + "/Output Pole");
@@ -299,34 +331,10 @@ classdef PassiveAvClass < AvClass
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
             % NOTE: resistive dividers use modify_Rout_par instead
 
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if obj.BW ~= Inf
-                    % calculate new output pole
-                    s_out = 1/Rout/obj.Cout;
-                    new_BW = s_out/2/pi;
-
-                    % update simulink model
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-
-                    % update tf function
-                    if obj.zc == 0
-                        new_Cz = obj.chart.C1*Rout;
-                        obj.tf.Numerator{1} = [new_Cz 0];
-                        obj.tf.Denominator{1} = [(1/s_out) 1];
-
-                        % update simulink model with new Cz
-                        set_param(block_name, 'Cz', num2str(new_Cz));
-                    else
-                        obj.tf.Denominator{1} = [(1/s_out) 1];
-                    end
-
-                    % modify property
-                    obj.BW = new_BW;
-                elseif obj.zc == 0
+            if isvalidpos(Rout)
+                if (obj.zc == 0)
                     % calculate new Cz again
                     new_Cz = obj.chart.C1*Rout;
 
@@ -338,6 +346,22 @@ classdef PassiveAvClass < AvClass
                     set_param(block_name, 'Cz', num2str(new_Cz));
                 end
 
+                if isfinite(obj.BW)
+                    % calculate new output pole
+                    s_out = 1/Rout/obj.Cout;
+                    new_BW = s_out/2/pi;
+
+                    % update simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'BW', num2str(new_BW));
+
+                    % update tf function
+                    obj.tf.Denominator{1} = [(1/s_out) 1];
+
+                    % modify property
+                    obj.BW = new_BW;
+                end
+
                 % modify property
                 obj.Rout = Rout;
             end
@@ -347,7 +371,7 @@ classdef PassiveAvClass < AvClass
             % NOTE: only used by resistive dividers
             % modifies p, Rout, Rin, and Av
 
-            if (Rout_par ~= Inf) && (Rout_par ~= obj.Rout_par)
+            if isvalidpos(Rout_par)
                 % calculate new Rout
                 R1 = obj.chart.R1; R2 = obj.chart.R2;
                 inherent_Rout = R1*R2/(R1 + R2);
@@ -359,30 +383,24 @@ classdef PassiveAvClass < AvClass
                     new_Av = -new_Av;
                 end
 
+                % update tf object
+                if isinf(obj.zc)
+                    obj.tf.Numerator{1} = new_Av;
+                else
+                    s_zc = obj.zc*2*pi;
+                    obj.tf.Numerator{1} = new_Av.*[1/s_zc 1];
+                end
+
                 % update simulink model
                 block_name = obj.path + "/" + obj.unique_name;
                 set_param(block_name, 'Av', num2str(new_Av));
 
-                if obj.BW == Inf
-                    % update tf object
-                    if isinf(obj.zc)
-                        obj.tf.Numerator{1} = new_Av;
-                    else
-                        s_zc = obj.zc*2*pi;
-                        obj.tf.Numerator{1} = new_Av.*[1/s_zc 1];
-                    end
-                else
+                if isfinite(obj.BW) && (obj.Cout > 0)
                     % calculate new output pole
                     s_out = 1/new_Rout/obj.Cout;
                     new_BW = s_out/2/pi;
-
-                    % update tf object
-                    if isinf(obj.zc)
-                        obj.tf.Numerator{1} = new_Av;
-                    else
-                        s_zc = obj.zc*2*pi;
-                        obj.tf.Numerator{1} = new_Av.*[1/s_zc 1];
-                    end
+                   
+                    % modify tf object
                     obj.tf.Denominator{1} = [(1/s_out) 1];
                     
                     % update simulink model for new BW
@@ -434,112 +452,101 @@ classdef PassiveAvClass < AvClass
 
         function modify_Rin_par(obj, Rin_par, ~)
             % NOTE: only used by resistive dividers
-            % modifies Rin, VICM
 
-            if (Rin_par ~= Inf) && (Rin_par ~= obj.Rin_par)
-                % modify Rin
-                new_Rin = eval_parallel([Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, obj.Rout_par])]); 
+            % modify Rin
+            new_Rin = eval_parallel([Rin_par, obj.chart.R1 + eval_parallel([obj.chart.R2, obj.Rout_par])]); 
 
-                % modify property
-                obj.Rin_par = Rin_par;
-                obj.Rin = new_Rin;
-            end
+            % modify property
+            obj.Rin_par = Rin_par;
+            obj.Rin = new_Rin;
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
             % NOTE: capacitive dividers use modify_Cout_par instead
 
             % modify output pole if it exists
-            if (Cout ~= obj.Cout)
-                if obj.BW ~= Inf
-                    % calculate output pole
-                    s_out = 1/obj.Rout/Cout; 
-                    new_BW = s_out/2/pi; % calculate output pole in Hz/s
-    
-                    % modify transfer function
-                    obj.tf.Denominator{1} = [(1/s_out) 1];
-                    
-                    % update simulink parameter
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-    
-                    % modify property
-                    obj.BW = new_BW;
-                end
-    
-                % modify properties
-                obj.Cout = Cout;
+            if isfinite(obj.BW) && (Cout > 0) && isvalidpos(obj.Rout)
+                % calculate output pole
+                s_out = 1/obj.Rout/Cout; 
+                new_BW = s_out/2/pi; % calculate output pole in Hz/s
+
+                % modify transfer function
+                obj.tf.Denominator{1} = [(1/s_out) 1];
+                
+                % update simulink parameter
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'BW', num2str(new_BW));
+
+                % modify property
+                obj.BW = new_BW;
             end
+
+            % modify properties
+            obj.Cout = Cout;
         end
 
         function modify_Cout_par(obj, Cout_par, ~)
             % NOTE: only used by capacitive dividers
             % modifies p, Cout, Cin, and Av
 
-            if (Cout_par ~= 0) && (Cout_par ~= obj.Cout_par)
-                % calculate new Cout
-                C1 = obj.chart.C1; C2 = obj.chart.C2;
-                new_Cout = Cout_par + C1 + C2;
+            % calculate new Cout
+            C1 = obj.chart.C1; C2 = obj.chart.C2;
+            new_Cout = Cout_par + C1 + C2;
 
-                if (obj.BW ~= Inf)
-                    % calculate new output pole
-                    s_out = 1/new_Rout/obj.Cout;
-                    new_BW = s_out/2/pi;
+            if isfinite(obj.BW) && isvalidpos(obj.Rout)
+                % calculate new output pole
+                s_out = 1/obj.Rout/new_Cout;
+                new_BW = s_out/2/pi;
 
-                    % update tf object
-                    obj.tf.Denominator{1} = [(1/s_out) 1];
+                % update tf object
+                obj.tf.Denominator{1} = [(1/s_out) 1];
 
-                    % update simulink model for new BW
-                    block_name = obj.path + "/" + obj.unique_name;
-                    set_param(block_name, 'BW', num2str(new_BW));
-
-                    if (obj.zc ~= 0)
-                        % calculate new Av
-                        new_Av = C1/new_Cout;
-                        if obj.Av < 0
-                            new_Av = -new_Av;
-                        end
-
-                        % update tf model
-                        obj.tf.Numerator{1} = new_Av;
-
-                        % update simulink model
-                        set_param(block_name, 'Av', num2str(new_Av));
-                        
-                        % modify property
-                        obj.Av = new_Av;
-                    end
-
-                    % modify property
-                    obj.BW = new_BW;
-                end
-
-                % modify Cin
-                new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + Cout_par]) + obj.Cin_par; 
-
-                % refresh Cin node
-                obj.reload_Cin(new_Cin);
+                % update simulink model for new BW
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'BW', num2str(new_BW));
 
                 % modify property
-                obj.Cout = new_Cout;
-                obj.Cout_par = Cout_par;
-                obj.Cin = new_Cin;
+                obj.BW = new_BW;
             end
+
+            if (obj.zc > 0)
+                % calculate new Av
+                new_Av = C1/new_Cout;
+                if obj.Av < 0
+                    new_Av = -new_Av;
+                end
+
+                % update tf model
+                obj.tf.Numerator{1} = new_Av;
+
+                % update simulink model
+                set_param(block_name, 'Av', num2str(new_Av));
+                
+                % modify property
+                obj.Av = new_Av;
+            end
+
+            % modify Cin
+            new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + Cout_par]) + obj.Cin_par; 
+
+            % refresh Cin node
+            obj.reload_Cin(new_Cin);
+
+            % modify property
+            obj.Cout = new_Cout;
+            obj.Cout_par = Cout_par;
+            obj.Cin = new_Cin;
         end
 
         function modify_Cin_par(obj, Cin_par, ~)
             % NOTE: only used by capacitive dividers
-            % modifies Cin
 
-            if (Cin_par ~= 0) && (Cin_par ~= obj.Cin_par)
-                % modify Cin
-                new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + obj.Cout_par]) + Cin_par; 
+            % modify Cin
+            new_Cin = eval_parallel([obj.chart.C1, obj.chart.C2 + obj.Cout_par]) + Cin_par; 
 
-                % modify property
-                obj.Cin_par = Cin_par;
-                obj.Cin = new_Cin;
-            end
+            % modify property
+            obj.Cin_par = Cin_par;
+            obj.Cin = new_Cin;
         end
 
         %% modify set_VICM & set_VOCM 

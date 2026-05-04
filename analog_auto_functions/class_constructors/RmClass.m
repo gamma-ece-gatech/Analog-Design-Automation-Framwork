@@ -102,52 +102,65 @@ classdef RmClass < SISOCellClass
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % parasitic Rp is now part of the FB loop
-            % new_Rout = eval_parallel([obj.Rout*obj.LG, Rp])/obj.LG;
-            new_Rout = eval_parallel([obj.Rout, Rp]);
-            
-            obj.modify_Rout(new_Rout);
 
-            % % modify dst_block's Rin, as it is now part of the -FB loop
-            % dest = obj.dst_blocks{1};
-            % if ~isempty(dest.block)
-            %     dest_num = length(dest.block);
-            %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-            %         dest_cell = dest.block{g};
-            %         dest_Rin = dest_cell.Rin(dest.port(g))/obj.LG;
-            %         try
-            %             dest_cell.modify_Rin(new_Rout, dest.port(i));
-            %         catch
-            %             % calculate new Rin_par from new_Rout
-            %             new_Rin_par = extract_parallel(dest_cell.inherent_Rin(dest.port(i)), new_Rout);
-            %             dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
-            %         end
-            %     end
-            % end
+            if isfinite(Rp)
+                % calcualte new Rout
+                % new_Rout = eval_parallel([obj.Rout*obj.LG, Rp])/obj.LG;
+                new_Rout = eval_parallel([obj.Rout, Rp]);
+                
+                % update Rout
+                obj.modify_Rout(new_Rout);
+
+                % reload Rout
+                obj.reload_Rout(new_Rout);
+    
+                % % modify dst_block's Rin, as it is now part of the -FB loop
+                % dest = obj.dst_blocks{1};
+                % if ~isempty(dest.block)
+                %     dest_num = length(dest.block);
+                %     for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                %         dest_cell = dest.block{g};
+                %         dest_Rin = dest_cell.Rin(dest.port(g))/obj.LG;
+                %         try
+                %             dest_cell.modify_Rin(new_Rout, dest.port(i));
+                %         catch
+                %             % calculate new Rin_par from new_Rout
+                %             new_Rin_par = extract_parallel(dest_cell.inherent_Rin(dest.port(i)), new_Rout);
+                %             dest_cell.modify_Rin_par(new_Rin_par, dest.port(i));
+                %         end
+                %     end
+                % end
+            end
         end
 
         function load_Rin(obj, Rp, ~)
             % parasitic Rp is now part of the FB loop
-            % new_Rin = eval_parallel([obj.Rin*obj.LG, Rp])/obj.LG;
-            new_Rin = eval_parallel([obj.Rin, Rp]);
 
-            obj.modify_Rin(new_Rin);
-
-            % % modify src_block's Rin, as it is now part of the -FB loop
-            % src = obj.src_blocks{1};
-            % if ~isempty(src.block)
-            %     src_cell = src.block{1};
-            %     src_Rout = src_cell.Rout(src.port)/obj.LG;
-            %     try
-            %         src_cell.modify_Rout(src_Rout, src.port);
-            %     catch
-            %         % calculate new Rout_par from src_Rout
-            %         new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), src_Rout);
-            %         src_cell.modify_Rout_par(new_Rout_par, src.port);
-            %     end
-            % 
-            %     % modify src_cell's other dst_blocks
-            %     src_cell.reload_Rout(src_Rout);
-            % end
+            if isfinite(Rp)
+                % calculate new Rin
+                % new_Rin = eval_parallel([obj.Rin*obj.LG, Rp])/obj.LG;
+                new_Rin = eval_parallel([obj.Rin, Rp]);
+    
+                % update Rin
+                obj.modify_Rin(new_Rin);
+    
+                % % modify src_block's Rin, as it is now part of the -FB loop
+                % src = obj.src_blocks{1};
+                % if ~isempty(src.block)
+                %     src_cell = src.block{1};
+                %     src_Rout = src_cell.Rout(src.port)/obj.LG;
+                %     try
+                %         src_cell.modify_Rout(src_Rout, src.port);
+                %     catch
+                %         % calculate new Rout_par from src_Rout
+                %         new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), src_Rout);
+                %         src_cell.modify_Rout_par(new_Rout_par, src.port);
+                %     end
+                % 
+                %     % modify src_cell's other dst_blocks
+                %     src_cell.reload_Rout(src_Rout);
+                % end
+            end
         end
 
         function unload_Cout(obj, ~)
@@ -155,7 +168,7 @@ classdef RmClass < SISOCellClass
             % integrator cell
 
             % remove output pole if it exists
-            if obj.fout ~= Inf
+            if isfinite(obj.fout)
                 % modify tf model
                 s_fs = obj.fs*2*pi;
                 obj.tf.Denominator{1} = [1/s_fs 1];
@@ -176,7 +189,7 @@ classdef RmClass < SISOCellClass
                 Simulink.BlockDiagram.arrangeSystem(block_name);
 
                 % reset property
-                obj.fs = Inf;
+                obj.fout = Inf;
             end
 
             % set unload_flag = 1
@@ -185,16 +198,12 @@ classdef RmClass < SISOCellClass
 
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
-            
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                % Rout changes fout
-                new_fout = 1/Rout/obj.Cout/2/pi;
-                obj.set_fout(new_fout);
+            % Rout changes fout
+            new_fout = 1/Rout/obj.Cout/2/pi;
+            obj.set_fout(new_fout);
 
-                % modify property
-                obj.Rout = Rout;
-            end
+            % modify property
+            obj.Rout = Rout;
         end
 
         function modify_Cout(obj, Cout, ~)
@@ -236,47 +245,62 @@ classdef RmClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Rm(obj, Rm)
-            if Rm > 0
-                error("Rm must be negative!");
+            if isvalid(Rm)
+                if Rm > 0
+                    error("Rm must be negative!");
+                end
+    
+                % update tf model
+                obj.tf.Numerator{1} = Rm; 
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'Rm', num2str(Rm));
+                
+                % modify parameters
+                obj.Rm = Rm;
+            else
+                error("Invalid Rm :(");
             end
-
-            % update tf model
-            obj.tf.Numerator{1} = Rm; 
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(Rm));
-            
-            % modify parameters
-            obj.Rm = Rm;
         end
 
         function set_fs(obj, fs)
-            % modify tf model
-            s_fs = fs*2*pi;
-            s_fout = obj.fout*2*pi;
-            obj.tf.Denominator{1} = [1/s_fs/s_fout 1/(s_fs + s_fout) 1];
-
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fs', num2str(fs));
-
-            % modify properties
-            obj.fs = fs;
+            % NOTE: always has fs
+            if isvalidpos(fs)
+                % modify tf model
+                s_fs = fs*2*pi;
+                s_fout = obj.fout*2*pi;
+                obj.tf.Denominator{1} = [1/s_fs/s_fout 1/(s_fs + s_fout) 1];
+    
+                % modify simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'fs', num2str(fs));
+    
+                % modify properties
+                obj.fs = fs;
+            else
+                error("Invalid fs :(");
+            end
         end
 
         function set_fout(obj, fout)
-            % modify tf model
-            s_fs = obj.fs*2*pi;
-            s_fout = fout*2*pi;
-            obj.tf.Denominator{1} = [1/s_fs/s_fout 1/(s_fs + s_fout) 1];
-
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fout', num2str(fout));
-
-            % modify properties
-            obj.fout = fout;
+            if isfinite(obj.fout)
+                if isvalidpos(fout)
+                    % modify tf model
+                    s_fs = obj.fs*2*pi;
+                    s_fout = fout*2*pi;
+                    obj.tf.Denominator{1} = [1/s_fs/s_fout 1/(s_fs + s_fout) 1];
+        
+                    % modify simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'fout', num2str(fout));
+        
+                    % modify properties
+                    obj.fout = fout;
+                else
+                    error("Invalid fout :(");
+                end
+            end
         end
     end
 end
