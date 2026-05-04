@@ -91,6 +91,56 @@ classdef SISOCellClass < SoftCellClass
             obj.VOCM = VOCM;
         end
 
+        %% BACK-ANNOTATION
+        function backannotate_Rout(obj, Rout)
+            % modify Rout after all routing & initial simulation is
+            % completed in order to improve model
+
+            % Rout input here is the actual Rout of the soft cell simulated
+            % in cadence. Thus it considers all impedances at that node
+            % already.
+
+            % change soft cell's output impedance
+            obj.modify_Rout(Rout);
+
+            % update node impedance of connecting cells
+            obj.reload_Rout(Rout);
+        end
+
+        function backannotate_inherent_Cin(obj, new_inherent_Cin)
+            % updates the inherent Cin of this soft cell
+
+            % calculate parasitic capacitance
+            Cin_par = obj.Cin - obj.inherent_Cin;
+
+            % update new Cin
+            new_Cin = new_inherent_Cin + Cin_par;
+            obj.modify_Cin(new_Cin);
+
+            % reload source of this soft cell
+            obj.reload_Cin(new_Cin);
+
+            % update properties
+            obj.inherent_Cin = new_inherent_Cin;
+        end
+
+        function backannotate_inherent_Cout(obj, new_inherent_Cout)
+            % updates the inherent Cout of this soft cell
+
+            % calculate parasitic capacitance
+            Cout_par = obj.Cout - obj.inherent_Cout;
+
+            % update new Cout
+            new_Cout = new_inherent_Cout + Cout_par;
+            obj.modify_Cout(new_Cout);
+
+            % reload any destination cells of this soft cell 
+            obj.reload_Cout(new_Cout);
+
+            % update properties
+            obj.inherent_Cout = new_inherent_Cout;
+        end
+
         %% MODEL TRANSIENT DC BEHAVIOR
         function add_slewing(obj)
             % converts Simulink soft cell model into full signal version
@@ -354,7 +404,12 @@ classdef SISOCellClass < SoftCellClass
             % load parasitic Rp to output node
             new_Rout = eval_parallel([obj.Rout, Rp]);
 
-            obj.modify_Rout(new_Rout);
+            if (obj.Rout ~= new_Rout)
+                obj.modify_Rout(new_Rout);
+    
+                % ensure all other dst blocks receive updated Rout
+                obj.reload_Rout(new_Rout);
+            end
         end
 
         function load_Rin(obj, Rp, ~)
@@ -375,7 +430,12 @@ classdef SISOCellClass < SoftCellClass
             % load parasitic Cp to output node
             new_Cout = obj.Cout + Cp;
 
-            obj.modify_Cout(new_Cout);
+            if (obj.Cout ~= new_Cout)
+                obj.modify_Cout(new_Cout);
+    
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
+            end
         end
 
         function unload_Cout(obj, ~)
@@ -409,17 +469,23 @@ classdef SISOCellClass < SoftCellClass
             % Cout = obj.Cout + Cload;
 
             % modify properties
-            obj.Cout = Cout;
+            obj.Cout = Cout;   
         end
 
         %% reload the impedances of adjacent cells
+        % NOTE: series_route() adds a loading src/dst cell to
+        % src_blocks/dst_blocks AFTER the RC loading operations, which mean
+        % that we are not reloading the new load port here
         function reload_Rin(obj, new_Rin)
             % after updating the soft cell's input impedance
             % now, reload output of all cells that this cell feeds to keep
             % node impedances consistent
+            
             src = obj.src_blocks{1};
             if ~isempty(src.block)
                 src_cell = src.block{1};
+                fprintf("%s: Reloading Rout at %s's port %d...\tnew_Rout = %sOhms\tRout_dst = %sOhms\n", ...
+                    obj.unique_name, src_cell.unique_name, src.port, num2spectre(new_Rin), num2spectre(src_cell.Rout(src.port)));
                 try
                     src_cell.modify_Rout(new_Rin, src.port);
                 catch
@@ -437,6 +503,8 @@ classdef SISOCellClass < SoftCellClass
             src = obj.src_blocks{1};
             if ~isempty(src.block)
                 src_cell = src.block{1};
+                fprintf("%s: Reloading Cout at %s's port %d...\tnew_Cout = %sF\tCout_dst = %sF\n", ...
+                    obj.unique_name, src_cell.unique_name, src.port, num2spectre(new_Cin), num2spectre(src_cell.Cout(src.port)));
                 try
                     src_cell.modify_Cout(new_Cin, src.port);
                 catch
@@ -455,6 +523,8 @@ classdef SISOCellClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
+                    fprintf("%s: Reloading Rin at %s's port %d...\tnew_Rin = %sOhms\tRin_dst = %sOhms\n", ...
+                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Rout), num2spectre(dest_cell.Rin(dest.port(i))));
                     try
                         dest_cell.modify_Rin(new_Rout, dest.port(i));
                     catch
@@ -475,6 +545,8 @@ classdef SISOCellClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
+                    fprintf("%s: Reloading Cin at %s's port %d...\tnew_Cin = %sF\tCin_dst = %sF\n", ...
+                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Cout), num2spectre(dest_cell.Cin(dest.port(i))));
                     try
                         dest_cell.modify_Cin(new_Cout, dest.port(i));
                     catch

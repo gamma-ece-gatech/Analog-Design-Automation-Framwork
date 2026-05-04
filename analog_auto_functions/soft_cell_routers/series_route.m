@@ -47,13 +47,16 @@ function series_route(in, in_num, out, out_num, path)
     end
 
     % make sure the node impedance is updated for all cells sourced by in
-    dest = in.dst_blocks{in_num};
-    if ~isempty(dest)
-        dest_num = length(dest.block);
-        for g = 1:1:dest_num % immediently exit if dst_blocks is empty
-            dest_cell = dest.block{g};
-            dest_cell.load_Rin(out_Rin, dest.port(g));
-            dest_cell.load_Cin(out_Cin, dest.port(g));
+    % unless in is a source cell
+    if ~contains(class(in), 'Source')
+        dest = in.dst_blocks{in_num};
+        if ~isempty(dest)
+            dest_num = length(dest.block);
+            for g = 1:1:dest_num % immediently exit if dst_blocks is empty
+                dest_cell = dest.block{g};
+                dest_cell.load_Rin(out_Rin, dest.port(g));
+                dest_cell.load_Cin(out_Cin, dest.port(g));
+            end
         end
     end
 

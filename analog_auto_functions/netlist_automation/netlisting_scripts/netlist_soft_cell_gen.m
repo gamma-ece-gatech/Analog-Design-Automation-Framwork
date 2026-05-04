@@ -109,16 +109,16 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
         fid_toplvl = fopen(top_level_netlist, 'at+');
         fprintf(fid_toplvl, '// load\n');
         if soft_cell.differential
-            fprintf(fid_toplvl, 'CLp (%sp %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
-            fprintf(fid_toplvl, 'CLm (%sm %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CLp_%s (%sp %s) capacitor c=%s\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CLm_%s (%sm %s) capacitor c=%s\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
             if isfinite(soft_cell.RL)
-                fprintf(fid_toplvl, 'RLp (%sp %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
-                fprintf(fid_toplvl, 'RLm (%sm %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RLp_%s (%sp %s) resistor r=%s c=0\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RLm_%s (%sm %s) resistor r=%s c=0\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
             end
         else
-            fprintf(fid_toplvl, 'CL (%s %s) capacitor c=%s\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
+            fprintf(fid_toplvl, 'CL_%s (%s %s) capacitor c=%s\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.CL));
             if isfinite(soft_cell.RL)
-                fprintf(fid_toplvl, 'RL (%s %s) resistor r=%s c=0\n', soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
+                fprintf(fid_toplvl, 'RL_%s (%s %s) resistor r=%s c=0\n', soft_cell.unique_name, soft_cell.tf.InputName{1}, VSS, num2spectre(soft_cell.RL));
             end
         end
         fprintf(fid_toplvl, '\n');

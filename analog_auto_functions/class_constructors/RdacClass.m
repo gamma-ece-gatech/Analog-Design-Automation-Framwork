@@ -1,5 +1,5 @@
-classdef RdacClass < ThermoSumClass
-    % This is a subclass of ThermoSumClass for a resistor DAC (RDAC) with
+classdef RdacClass < DacClass
+    % This is a subclass of DacClass for a resistor DAC (RDAC) with
     % thermometer-coded weights. Actual tp, etc. are determined by the
     % hardware implementation of the system.
 
@@ -34,8 +34,8 @@ classdef RdacClass < ThermoSumClass
         %% CLASS CONSTRUCTOR
         function rdac = RdacClass(unique_name, B, FSR, Rout_total, differential, path) 
             % user may choose minimum specifications
-
-            rdac@ThermoSumClass(unique_name, B, path);
+            
+            rdac@DacClass(unique_name, B, "thermometer", path);
             
             % size RDAC with methodology
             sizing_chart = evaluate_rdac_thermo(B, Rout_total, rdac.PDK);
@@ -95,52 +95,65 @@ classdef RdacClass < ThermoSumClass
         %% LOAD NODE IMPEDANCES
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
-            new_Rout = obj.Rout + Rp; 
 
-            obj.modify_Rout(new_Rout);
+            if isfinite(Rp)
+                % calculate new Rout
+                new_Rout = obj.Rout + Rp; 
+    
+                % update Rout
+                obj.modify_Rout(new_Rout);
+
+                % reload Rout
+                obj.reload_Rout(new_Rout);
+            end
         end
         
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
 
-            new_Cout = obj.Cout + Cp;
-
-            if (obj.BW == Inf) && (new_Cout > 0) && ~obj.unload_flag
-                % load output pole if one doesn't exist already
-
+            if (Cp > 0)
+                % calculate new Cout
+                new_Cout = obj.Cout + Cp;
+    
                 % calculate new output pole
                 s_BW = 1/obj.Rout/new_Cout; 
                 new_BW = s_BW/2/pi; 
-
-                % modify tf model
-                for i = 1:1:obj.N
-                    obj.tf.Denominator{i} = [1/s_BW 1];
+    
+                if isinf(obj.BW) && ~obj.unload_flag && isvalidpos(new_BW)
+                    % load output pole if one doesn't exist already
+                    % modify tf model
+                    for i = 1:1:obj.N
+                        obj.tf.Denominator{i} = [1/s_BW 1];
+                    end
+    
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'BW');
+                    
+                    % route pole block
+                    delete_line(block_name, "Main Sum/1", "out1(t)/1");
+                    add_line(block_name, "Main Sum/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                    % modify properties
+                    obj.BW = new_BW;
+                    obj.Cout = new_Cout;
+                else
+                    obj.modify_Cout(new_Cout);
                 end
 
-                % add loading pole to Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
-    
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add pole to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                set_param(block_name + "/Output Pole", 'p', 'BW');
-                
-                % route pole block
-                delete_line(block_name, "Main Sum/1", "out1(t)/1");
-                add_line(block_name, "Main Sum/1", "Output Pole/1");
-                add_line(block_name, "Output Pole/1", "out1(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                % modify properties
-                obj.BW = new_BW;
-                obj.Cout = new_Cout;
-            else
-                obj.modify_Cout(new_Cout);
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
             end
         end
 
@@ -149,7 +162,7 @@ classdef RdacClass < ThermoSumClass
             % integrator cell
 
             % remove BW if it exists
-            if obj.BW ~= Inf
+            if isfinite(obj.BW)
                 % return tf model to original form
                 for i = 1:1:obj.N
                     obj.tf.Denominator{i} = 1;
@@ -180,64 +193,62 @@ classdef RdacClass < ThermoSumClass
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
-            
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if (obj.BW ~= Inf)
-                    % if Rdac has a finite bandwidth, then Rout changes BW
-                    new_BW = 1/Rout/obj.Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
+            % if Rdac has a finite bandwidth, then Rout changes BW
+            new_BW = 1/Rout/obj.Cout/2/pi;
+            obj.set_BW(new_BW);
 
-                % modify property
-                obj.Rout = Rout;
+            % modify property
+            obj.Rout = Rout;
 
-                % update gains
-                [~, new_Avs] = obj.eval_rdac_gain;
-                obj.set_Av_all(new_Avs);
-            end
+            % update gains
+            [~, new_Avs] = obj.eval_rdac_gain;
+            obj.set_Av_all(new_Avs);
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = Cload + obj.Cout;
+            % calculate new output pole
+            new_BW = 1/obj.Rout/Cout/2/pi;
+            obj.set_BW(new_BW);
 
-            if (Cout ~= obj.Cout)
-                if obj.BW ~= Inf
-                    % calculate new output pole
-                    new_BW = 1/obj.Rout/Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
-    
-                % modify properties
-                obj.Cout = Cout;
-            end
+            % modify property
+            obj.Cout = Cout;
         end
 
         %% set model parameters
         function set_Fs(obj, Fs)
-            % set the sampling frequency
-            
-            % % modify simulink model
-            % block_name = obj.path + "/" + obj.unique_name;
-            % set_param(block_name, "Fs", num2str(Fs));
-
-            % modify parameters
-            obj.Fs = Fs;
+            if isvalidpos(Fs)
+                % set the sampling frequency
+                
+                % % modify simulink model
+                % block_name = obj.path + "/" + obj.unique_name;
+                % set_param(block_name, "Fs", num2str(Fs));
+    
+                % modify parameters
+                obj.Fs = Fs;
+            else
+                error("Fs must be a positive and finite value!");
+            end
         end
 
         function set_BW(obj, BW)
-            % modify tf model
-            s_BW = BW*2*pi;
-            for i = 1:1:obj.N
-                obj.tf.Denominator{i} = [(1/s_BW) 1];
+            if isfinite(obj.BW)
+                if isvalidpos(BW)
+                    % modify tf model
+                    s_BW = BW*2*pi;
+                    for i = 1:1:obj.N
+                        obj.tf.Denominator{i} = [(1/s_BW) 1];
+                    end
+        
+                    % modify simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'BW', num2str(BW));
+        
+                    % modify properties
+                    obj.BW = BW;
+                else
+                    error("Invalid BW :(");
+                end
             end
-
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify properties
-            obj.BW = BW;
         end
 
         function enable_tpp_tpm(obj)
@@ -254,13 +265,13 @@ classdef RdacClass < ThermoSumClass
         end
 
         function set_tpp_tpm(obj, tpp, tpm)
-            % set the comparator delay
-            % CURRENTLY DOESN'T SUPPORT SEPARATE TPM/TPP (FIX LATER)
-            
-            % calculate tp
-            tp = (tpp + tpm)/2;
-
-            if tp > 0
+            if isvalidpos([tpp, tpm])
+                % set the comparator delay
+                % CURRENTLY DOESN'T SUPPORT SEPARATE TPM/TPP (FIX LATER)
+                
+                % calculate tp
+                tp = (tpp + tpm)/2;
+    
                 % modify tf function
                 obj.tf.OutputDelay = tp;
 
@@ -304,11 +315,13 @@ classdef RdacClass < ThermoSumClass
                 add_line(block_name, delay_block + "/1", "out1(t)/1");
 
                 Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                % modify parameters
+                obj.tpp = tpp;
+                obj.tpm = tpm;
+            else
+                error("tpp & tpm must be a positive and finite values!")
             end
-
-            % modify parameters
-            obj.tpp = tpp;
-            obj.tpm = tpm;
         end
     end
 end

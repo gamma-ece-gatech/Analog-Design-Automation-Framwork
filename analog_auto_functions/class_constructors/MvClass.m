@@ -42,15 +42,7 @@ classdef MvClass < SumFBClass
         function Mv = MvClass(unique_name, Av_min, GBW_min, fnd_min, expected_CL, path) 
             % user may choose minimum (magnitude) specifications
 
-            % create sumblk expression
-            in1_route = unique_name + "_in1";
-            in2_route = unique_name + "_in2";
-            out_route = unique_name + "_out";
-            sumblk_expression = out_route + " = " + in1_route + " - " + in2_route;
-            sum_tf = sumblk(sumblk_expression);
-
-            Mv@SumFBClass(unique_name, sum_tf, "-", path);
-            Mv.expression = sumblk_expression;
+            Mv@SumFBClass(unique_name, sum_tf, {"+", "-"}, path);
             
             % size like a two-stage op-amp
             sizing_chart = evaluate_Mv_OTA_with_CD_buffer(Av_min, GBW_min, fnd_min, expected_CL, Mv.PDK);
@@ -83,11 +75,6 @@ classdef MvClass < SumFBClass
             Mv.tf.Numerator{2} = -gain;
             Mv.tf.Denominator{2} = [1/s_BW 1];
         
-            % name tf model input and output uniquely
-            Mv.tf.InputName{1} = char(in1_route);
-            Mv.tf.InputName{2} = char(in2_route);
-            Mv.tf.OutputName = char(out_route);     
-            
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
             
@@ -156,9 +143,8 @@ classdef MvClass < SumFBClass
 
         %% BACK-ANNOTATION
         function backannotate_gm_OTA(obj, Gm)
-            if (Gm < 0)
-                error('ERROR: OTA Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
-            end
+            % correct polarity 
+            Gm = abs(Gm);
 
             % modifying Gm of an Av cell will change its gain by Gm/obj.Gm
             % also changes Cin if miller effect is present
@@ -172,44 +158,19 @@ classdef MvClass < SumFBClass
 
         function backannotate_gm_buffer(obj, gm_buffer)
             % modify Gm post-simulation
-            if (gm_buffer < 0)
-                error('ERROR: Buffer Gm is of the wrong polarity for cell %s! No back-annotation performed.', obj.unique_name);
-            end
+            % correct polarity 
+            gm_buffer = abs(gm_buffer);
 
             % NOTE: this function modifies the effects of changes in
             % gm_buffer without considering Rout, as that will be modeled
             % in backannotate_Rout. in this function then, we simply boost
             % the 2nd stage gain to compensate for the loss with
             % back-annotate
-            new_Av = obj.Av * gm_buffer/obj.gm_buffer;
+            new_Av = obj.Av*gm_buffer/obj.gm_buffer;
             obj.set_Av(new_Av);
 
             % modify parameters
             obj.gm_buffer = gm_buffer;
-        end
-
-        function backannotate_Rout(obj, Rout)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % Rout input here is the actual Rout of the soft cell simulated
-            % in cadence. Thus it considers all impedances at that node
-            % already.
-
-            if (Rout ~= Inf)
-                % change soft cell's output impedance
-                obj.modify_Rout(Rout);
-    
-                % now, reload input of all cells that this cell feeds
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest)
-                    dest_num = length(dest.block);
-                    for i = 1:1:dest_num
-                        dest_cell = dest.block{i};
-                        dest_cell.modify_Rin(Rout, dest.port(i));
-                    end
-                end
-            end            
         end
 
         function backannotate_Rs(obj, Rs)
@@ -229,40 +190,6 @@ classdef MvClass < SumFBClass
             obj.Rs = Rs;
         end
 
-        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin, in_num);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin(in_num) = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
-        end
-
         function backannotate_Cs(obj, new_Cs)
             % back-annotate Cs of two-stage Av cell
 
@@ -275,45 +202,50 @@ classdef MvClass < SumFBClass
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
-
-            % calculate new Cout
-            new_Cout = obj.Cout + Cp;
-
-            if (obj.fout == Inf) && ~obj.unload_flag
+            
+            if (Cp > 0)
+                % calculate new Cout
+                new_Cout = obj.Cout + Cp;
+    
                 % calculate output pole
                 s_out = 1/obj.Rout/new_Cout; 
                 new_fout = s_out/2/pi; % calculate output pole in Hz/s
-
-                % modifies the transfer function
-                tf_inputName1 = obj.tf.InputName{1};
-                tf_inputName2 = obj.tf.InputName{2};
-                obj.tf = obj.tf * tf(1, [(1/s_out) 1]);
-                obj.tf.InputName{1} = tf_inputName1;
-                obj.tf.InputName{2} = tf_inputName2;
-
-                % add loading pole to Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
     
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'fout', 'Value', num2str(new_fout), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add pole to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                set_param(block_name + "/Output Pole", 'p', 'fout');
-                
-                % route pole block
-                delete_line(block_name, "Bandwidth/1", "out1(t)/1");
-                add_line(block_name, "Bandwidth/1", "Output Pole/1");
-                add_line(block_name, "Output Pole/1", "out1(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                % modify property
-                obj.fout = new_fout;
-                obj.Cout = new_Cout;
-            else
-                obj.modify_Cout(new_Cout);
+                if isvalidpos(new_fout) && isinf(obj.fout) && ~obj.unload_flag
+                    % modifies the transfer function
+                    tf_inputName1 = obj.tf.InputName{1};
+                    tf_inputName2 = obj.tf.InputName{2};
+                    obj.tf = obj.tf * tf(1, [(1/s_out) 1]);
+                    obj.tf.InputName{1} = tf_inputName1;
+                    obj.tf.InputName{2} = tf_inputName2;
+    
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'fout', 'Value', num2str(new_fout), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'fout');
+                    
+                    % route pole block
+                    delete_line(block_name, "Bandwidth/1", "out1(t)/1");
+                    add_line(block_name, "Bandwidth/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                    % modify property
+                    obj.fout = new_fout;
+                    obj.Cout = new_Cout;
+                else
+                    obj.modify_Cout(new_Cout);
+                end
+    
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
             end
         end
 
@@ -322,7 +254,7 @@ classdef MvClass < SumFBClass
             % integrator cell
 
             % remove fout if it exists
-            if obj.fout ~= Inf
+            if isfinite(obj.fout)
                 % return tf model to original form
                 s_BW = obj.fs*2*pi;
                 if obj.enable_mirror_pz
@@ -357,29 +289,18 @@ classdef MvClass < SumFBClass
             
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
+            % calculate new output pole
+            new_fout = 1/Rout/obj.Cout/2/pi;
+            obj.set_fout(new_fout);
 
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if obj.fout ~= Inf
-                    % calculate new output pole
-                    new_fout = 1/Rout/obj.Cout/2/pi;
-                    obj.set_fout(new_fout);
-                end
-
-                % modify property
-                obj.Rout = Rout;
-            end
+            % modify property
+            obj.Rout = Rout;
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
-
-            % modify output pole if it exists
-            if obj.fout ~= Inf
-                % calculate output pole
-                new_fout = 1/obj.Rout/Cout/2/pi;
-                obj.set_fout(new_fout);
-            end
+            % calculate output pole
+            new_fout = 1/obj.Rout/Cout/2/pi;
+            obj.set_fout(new_fout);
 
             % modify properties
             obj.Cout = Cout;
@@ -387,11 +308,10 @@ classdef MvClass < SumFBClass
 
         function modify_Cs(obj, Cs)
             % update BW if it exists
-            if obj.fs ~= Inf
-                % calculate new BW
-                new_fs = 1/Cs/obj.Rs/2/pi;
-                obj.set_fs(new_fs);
-            end
+
+            % calculate new BW
+            new_fs = 1/Cs/obj.Rs/2/pi;
+            obj.set_fs(new_fs);
 
             % modify property
             obj.Cs = Cs;
@@ -421,80 +341,95 @@ classdef MvClass < SumFBClass
         % update both MATLAB & Simulink models at once
 
         function set_Av(obj, Av)
-            % update tf model
-            obj.tf.Numerator{1} = obj.tf.Numerator{1}.*Av./(obj.Av);
-            obj.tf.Numerator{2} = -1*abs(obj.tf.Numerator{2}.*Av./(obj.Av)); % ensure Av2 < 0
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "Av", num2str(abs(Av)));
-            
-            % modify parameters
-            obj.Av = Av;
+            if isvalid(Av)
+                % update tf model
+                obj.tf.Numerator{1} = obj.tf.Numerator{1}.*Av./(obj.Av);
+                obj.tf.Numerator{2} = -1*abs(obj.tf.Numerator{2}.*Av./(obj.Av)); % ensure Av2 < 0
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, "Av", num2str(abs(Av)));
+                
+                % modify parameters
+                obj.Av = Av;
+            else
+                error("Invalid Av :(");
+            end
         end
 
         function set_fs(obj, fs)
-            % update tf model
-            s_BW = fs*2*pi;
-            if obj.enable_mirror_pz
-                s_pm = obj.pm*2*pi;
-                if isinf(obj.fout)
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
+            % NOTE: always has fs
+            if isvalidpos(fs)
+                % update tf model
+                s_BW = fs*2*pi;
+                if obj.enable_mirror_pz
+                    s_pm = obj.pm*2*pi;
+                    if isinf(obj.fout)
+                        obj.tf.Denominator{1} = [1/(s_BW*s_pm) (1/s_BW + 1/s_pm) 1];
+                        obj.tf.Denominator{2} = [1/s_BW 1];
+                    else
+                        s_out = obj.fout*2*pi;
+                        obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                        obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    end
                 else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    if isinf(obj.fout)
+                        obj.tf.Denominator{1} = [1/s_BW 1];
+                        obj.tf.Denominator{2} = [1/s_BW 1];
+                    else
+                        s_out = obj.fout*2*pi;
+                        obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                        obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    end
                 end
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'BW', num2str(fs));
+    
+                % modify property
+                obj.fs = fs;
             else
-                if isinf(obj.fout)
-                    obj.tf.Denominator{1} = [1/s_BW 1];
-                    obj.tf.Denominator{2} = [1/s_BW 1];
-                else
-                    s_out = obj.fout*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
+                error("Invalid fs :(");
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(fs));
-
-            % modify property
-            obj.fs = fs;
         end
 
         function set_fout(obj, fout)
-            % update tf model
-            s_out = fout*2*pi;
-            if obj.enable_mirror_pz
-                s_pm = obj.pm*2*pi;
-                if isinf(obj.fs)
-                    obj.tf.Denominator{1} = [1/(s_out*s_pm) (1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/s_out 1];
+            if isfinite(obj.fout)
+                if isvalidpos(fout)
+                    % update tf model
+                    s_out = fout*2*pi;
+                    if obj.enable_mirror_pz
+                        s_pm = obj.pm*2*pi;
+                        if isinf(obj.fs)
+                            obj.tf.Denominator{1} = [1/(s_out*s_pm) (1/s_out + 1/s_pm) 1];
+                            obj.tf.Denominator{2} = [1/s_out 1];
+                        else
+                            s_BW = obj.fs*2*pi;
+                            obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
+                            obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                        end
+                    else
+                        if isinf(obj.fs)
+                            obj.tf.Denominator{1} = [1/s_out 1];
+                            obj.tf.Denominator{2} = [1/s_out 1];
+                        else
+                            s_BW = obj.fs*2*pi;
+                            obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                            obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                        end
+                    end
+        
+                    % update simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'fout', num2str(fout));
+        
+                    % modify property
+                    obj.fout = fout;
                 else
-                    s_BW = obj.fs*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_pm*s_out) (1/(s_BW*s_out) + 1/(s_BW*s_pm) + 1/(s_out*s_pm)) (1/s_BW + 1/s_out + 1/s_pm) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                end
-            else
-                if isinf(obj.fs)
-                    obj.tf.Denominator{1} = [1/s_out 1];
-                    obj.tf.Denominator{2} = [1/s_out 1];
-                else
-                    s_BW = obj.fs*2*pi;
-                    obj.tf.Denominator{1} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
-                    obj.tf.Denominator{2} = [1/(s_BW*s_out) (1/s_BW + 1/s_out) 1];
+                    error("Invalid fout :(");
                 end
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fout', num2str(fout));
-
-            % modify property
-            obj.fout = fout;
         end
     end
 end

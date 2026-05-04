@@ -51,14 +51,25 @@ classdef IVSink < SinkClass
             obj.VICM = VICM;
         end
 
+        %% IMPEDANCE LOADING FUNCTIONS
         function load_Rin(obj, Rp, ~)
-            new_Rin = 1/((1/obj.Rin) + (1/Rp));
-            obj.modify_Rin(new_Rin);
+            if isfinite(Rp)
+                % calculate new Rin
+                new_Rin = 1/((1/obj.Rin) + (1/Rp));
+    
+                % update Rin
+                obj.modify_Rin(new_Rin);
+            end
         end
 
         function load_Cin(obj, Cp, ~)
-            new_Cin = obj.Cin + Cp;
-            obj.modify_Cin(new_Cin);
+            if (Cp > 0)
+                % calculate new Cin
+                new_Cin = obj.Cin + Cp;
+    
+                % update Cin
+                obj.modify_Cin(new_Cin);
+            end
         end
 
         function modify_Rin(obj, Rin, ~)
@@ -87,6 +98,40 @@ classdef IVSink < SinkClass
 
         function loading_Cin = get_Cin(obj, ~)
             loading_Cin = obj.Cin;
+        end
+
+        % reloading functions
+        function reload_Rin(obj, new_Rin)
+            % after updating the soft cell's input impedance
+            % now, reload output of all cells that this cell feeds to keep
+            % node impedances consistent
+            src = obj.src_blocks{1};
+            if ~isempty(src.block)
+                src_cell = src.block{1};
+                try
+                    src_cell.modify_Rout(new_Rin, src.port);
+                catch
+                    % calculate new Rout_par from new_Rin
+                    new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), new_Rin);
+                    src_cell.modify_Rout_par(new_Rout_par, src.port);
+                end
+            end
+        end
+
+        function reload_Cin(obj, new_Cin)
+            % after updating the soft cell's input impedance
+            % now, reload output of all cells that this cell feeds to keep
+            % node impedances consistent
+            src = obj.src_blocks{1};
+            if ~isempty(src.block)
+                src_cell = src.block{1};
+                try
+                    src_cell.modify_Cout(new_Cin, src.port);
+                catch
+                    new_Cout_par = new_Cin - obj.inherent_Cin(src.port);
+                    src_cell.modify_Cout_par(new_Cout_par, src.port);
+                end
+            end
         end
     end
 end

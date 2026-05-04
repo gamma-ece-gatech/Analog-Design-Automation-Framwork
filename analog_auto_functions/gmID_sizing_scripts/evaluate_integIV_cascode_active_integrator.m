@@ -74,6 +74,12 @@ function sizing_chart = evaluate_integIV_cascode_active_integrator(K, Av, p_out,
     end
    
     %% GM/ID METHODOLOGY
+    % calculate miller capacitance
+    Cc = 1/K;
+    if (Cc > Cmax) || (Cc < Cmin)
+        error("Miller capacitance Cc (%sF) is out of range! Please adjust K and gain specifications.", num2spectre(Cc));
+    end
+    
     % write gm/ID parameter equations
     gm_min = p_out*2*pi*CL; % BW (non-dom pole) = gm/(2pi*CL)
     Rz = 1/gm_min;
@@ -174,12 +180,6 @@ function sizing_chart = evaluate_integIV_cascode_active_integrator(K, Av, p_out,
     rout_gm = gm*ro_gm^2;
     rout_load = gm_load*ro_load^2;
     Rout = 1/(1/rout_gm + 1/rout_load);
-
-    % calculate miller capacitance
-    Cc = 1/K/(gm*Rout + 1);
-    if (Cc > Cmax) || (Cc < Cmin)
-        error("Miller capacitance Cc (%sF) is out of range! Please adjust K and gain specifications.", num2spectre(Cc));
-    end
     
     if ~N_type
         % calculate Cin & Cout

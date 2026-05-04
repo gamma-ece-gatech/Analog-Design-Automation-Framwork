@@ -5,7 +5,7 @@ function [H, L, soft_cell_array] = generate_rauch_filter(fo, G, Q, GBW, type, in
     % cells used in the model.
 
     % Inputs:
-    %   omega_p: target corner frequency for closed-loop response of filter
+    %   fo: target corner frequency for closed-loop response of filter
     %   G: target filter DC gain at omega_p
     %   Q: target filter quality factor
     %   GBW: target GBW of op-amps used in TT biquad

@@ -4,7 +4,7 @@ classdef SumClass < SoftCellClass
     % Properties:
     %   operation [cell array]: cell array containing singular string
     %       element, either "+" to indicate addition operation, or "-"
-    %       to indicate subtraction
+    %       to indicate subtraction for each input arm
     %   input_type [str]: input signal type definition
     %   output_type [str]: output signal type definition
     %   Rin [num array]: node resistances for each input branch (Ohms)
@@ -44,18 +44,21 @@ classdef SumClass < SoftCellClass
     %       assumed responsibility of modeling that interstage pole
     %   differential [bool]: if true, build this soft cell in a
     %       differential manner
+    %
+    %   expression [str]: stores the sumblk expression that represents the
+    %       tf model
 
     properties
         % offset {mustBeNumeric} = 0;
-        operation = {"+"} % must be either "+" or "-"
+        operation = {"+", "+"} % each entry must be either "+" or "-"
         input_type string = "none" 
         output_type string = "none"
     end
 
     properties (Hidden = true)
-        Rin {mustBeNumeric} = [0,0]
-        Rout {mustBeNumeric} = 0
-        Cin {mustBeNumeric} = [0,0]
+        Rin {mustBeNumeric} = [Inf, Inf]
+        Rout {mustBeNumeric} = Inf
+        Cin {mustBeNumeric} = [0, 0]
         Cout {mustBeNumeric} = 0
         
         VICM {mustBeNumeric} = [NaN, NaN]
@@ -68,25 +71,52 @@ classdef SumClass < SoftCellClass
         chart = struct()
         
         % inherent impedances (come from soft cell's own hardware)
-        inherent_Rin {mustBeNumeric}
-        inherent_Rout {mustBeNumeric}
-        inherent_Cin {mustBeNumeric}
-        inherent_Cout {mustBeNumeric}
+        inherent_Rin {mustBeNumeric} = [Inf, Inf]
+        inherent_Rout {mustBeNumeric} = Inf
+        inherent_Cin {mustBeNumeric} = [0, 0]
+        inherent_Cout {mustBeNumeric} = 0
 
         % flag to indictate that the output pole is 'unloaded'
         unload_flag logical = 0
         differential logical = 0
+
+        % sumblk expression used to create the tf object
+        expression string = ""
     end
 
     methods     
         %% CLASS CONSTRUCTOR
-        function sum = SumClass(unique_name, sum_tf, operation, sys_path)
-            % sum_tf depends on inputs/outputs of summer block: needs to be
-            % constructed in sumblk_route()
+        function sum = SumClass(unique_name, operation, sys_path)
+            % create sum_tf from operation
+            N = length(operation);
+
+            % create sumblk expression & extend src_blocks
+            expression = sprintf("%s_out = %s %s_in1", unique_name, operation{1}, unique_name);
+            src_blocks = cell(1, N);
+            src_blocks{1, 1} = struct('block', {[]}, 'port', [], 'net', {[]});
+            for i = 2:1:N
+                % extend expression
+                expression = sprintf("%s %s %s_in%d", expression, operation{i}, unique_name, i);
+
+                % modify input src_blocks count
+                src_blocks{1, i} = src_blocks{1, 1};
+            end
+            sum_tf = sumblk(expression);
+
+            % instantiate soft cell
             sum@SoftCellClass(unique_name, sum_tf, sys_path);
     
             % set property values
-            sum.operation{1} = operation;
+            sum.operation = operation;
+            sum.expression = expression;
+            sum.src_blocks = src_blocks;
+
+            % based on arm_num length, adjust properties
+            sum.Rin = inf(1, N);
+            sum.Cin = zeros(1, N);
+            sum.inherent_Rin = zeros(1, N);
+            sum.inherent_Cin = zeros(1, N);
+            sum.VICM = NaN(1, N);
         end
 
         %% SET VICM & VOCM
@@ -100,33 +130,109 @@ classdef SumClass < SoftCellClass
             obj.VOCM = VOCM;
         end
 
+        %% BACK-ANNOTATION
+        function backannotate_Rout(obj, Rout)
+            % modify Rout after all routing & initial simulation is
+            % completed in order to improve model
+
+            % Rout input here is the actual Rout of the soft cell simulated
+            % in cadence. Thus it considers all impedances at that node
+            % already.
+
+            % change soft cell's output impedance
+            obj.modify_Rout(Rout);
+
+            % update node impedance of connecting cells
+            obj.reload_Rout(Rout);
+        end
+
+        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
+            % updates the inherent Cin of this soft cell
+
+            % calculate parasitic capacitance
+            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
+
+            % update new Cin
+            new_Cin = new_inherent_Cin + Cin_par;
+            obj.modify_Cin(new_Cin, in_num);
+
+            % reload source of this soft cell
+            obj.reload_Cin(in_num, new_Cin);
+
+            % update properties
+            obj.inherent_Cin(in_num) = new_inherent_Cin;
+        end
+
+        function backannotate_inherent_Cout(obj, new_inherent_Cout)
+            % updates the inherent Cout of this soft cell
+
+            % calculate parasitic capacitance
+            Cout_par = obj.Cout - obj.inherent_Cout;
+
+            % update new Cout
+            new_Cout = new_inherent_Cout + Cout_par;
+            obj.modify_Cout(new_Cout);
+
+            % reload any destination cells of this soft cell 
+            obj.reload_Cout(new_Cout);
+
+            % update properties
+            obj.inherent_Cout = new_inherent_Cout;
+        end
+
         %% impedance loading functions
         function load_Rout(obj, Rp, ~)
             % load parasitic Rp to output node
-            new_Rout = eval_parallel([obj.Rout, Rp]);
 
-            obj.modify_Rout(new_Rout);
+            if isfinite(Rp)
+                % calculate new Rout
+                new_Rout = eval_parallel([obj.Rout, Rp]);
+
+                % update Rout
+                obj.modify_Rout(new_Rout);
+    
+                % ensure all other dst blocks receive updated Rout
+                obj.reload_Rout(new_Rout);
+            end
         end
 
         function load_Rin(obj, Rp, in_num)
             % load parasitic Rp to input node
-            new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
 
-            obj.modify_Rin(new_Rin, in_num);
+            if isfinite(Rp)
+                % calculate new Rin
+                new_Rin = eval_parallel([obj.Rin(in_num), Rp]);
+
+                % update Rin
+                obj.modify_Rin(new_Rin, in_num);
+            end
         end
 
         function load_Cin(obj, Cp, in_num)
-            % load parasitic Cp to input node            
-            new_Cin = obj.Cin(in_num) + Cp;
+            % load parasitic Cp to input node    
 
-            obj.modify_Cin(new_Cin, in_num);
+            if (Cp > 0)
+                % calculate new Cin
+                new_Cin = obj.Cin(in_num) + Cp;
+    
+                % update Cin
+                obj.modify_Cin(new_Cin, in_num);
+            end
         end
 
         function load_Cout(obj, Cp, ~)
             % load parasitic Cp to output node
-            new_Cout = obj.Cout + Cp;
 
-            obj.modify_Cout(new_Cout);
+            if (Cp > 0)
+                % calculate new Cout
+                new_Cout = obj.Cout + Cp;
+
+                % update Cout
+                obj.modify_Cout(new_Cout);
+    
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
+            end
         end
 
         function unload_Cout(obj, ~)
@@ -138,8 +244,6 @@ classdef SumClass < SoftCellClass
 
         %% modify impedance functions
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
-        
             % modify property
             obj.Rout = Rout;
         end
@@ -157,8 +261,6 @@ classdef SumClass < SoftCellClass
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
-
             % modify properties
             obj.Cout = Cout;
         end
@@ -188,6 +290,9 @@ classdef SumClass < SoftCellClass
         end
 
         %% reload the impedances of adjacent cells
+        % NOTE: series_route() adds a loading src/dst cell to
+        % src_blocks/dst_blocks AFTER the RC loading operations, which mean
+        % that we are not reloading the new load port here
         function reload_Rin(obj, new_Rin, in_num)
             % after updating the soft cell's input impedance
             % now, reload output of all cells that this cell feeds to keep
@@ -197,6 +302,8 @@ classdef SumClass < SoftCellClass
                 src_cell = src.block{1};
                 try
                     src_cell.modify_Rout(new_Rin, src.port);
+                    fprintf("%s at port %d: Reloading Rout at %s's port %d...\tnew_Rout = %sOhms\tRout_dst = %sOhms\n", ...
+                        obj.unique_name, src_cell.unique_name, src.port, num2spectre(new_Rin), num2spectre(src_cell.Rout(src.port)));
                 catch
                     % calculate new Rout_par from new_Rin
                     new_Rout_par = extract_parallel(src_cell.inherent_Rout(src.port), new_Rin);
@@ -214,13 +321,15 @@ classdef SumClass < SoftCellClass
                 src_cell = src.block{1};
                 try
                     src_cell.modify_Cout(new_Cin, src.port);
+                    fprintf("%s at port %d: Reloading Cout at %s's port %d...\tnew_Cout = %sF\tCout_dst = %sF\n", ...
+                        obj.unique_name, src_cell.unique_name, src.port, num2spectre(new_Cin), num2spectre(src_cell.Cout(src.port)));
                 catch
                     new_Cout_par = new_Cin - obj.inherent_Cin(src.port);
                     src_cell.modify_Cout_par(new_Cout_par, src.port);
                 end
             end
         end
-
+        
         function reload_Rout(obj, new_Rout)
             % after updating the soft cell's output impedance
             % now, reload input of all cells that this cell feeds to keep
@@ -230,6 +339,8 @@ classdef SumClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
+                    fprintf("%s: Reloading Rin at %s's port %d...\tnew_Rin = %sOhms\tRin_dst = %sOhms\n", ...
+                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Rout), num2spectre(dest_cell.Rint(dest.port(i))));
                     try
                         dest_cell.modify_Rin(new_Rout, dest.port(i));
                     catch
@@ -250,6 +361,8 @@ classdef SumClass < SoftCellClass
                 dest_num = length(dest.block);
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
+                    fprintf("%s: Reloading Cin at %s's port %d...\tnew_Cin = %sF\tCin_dst = %sF\n", ...
+                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Cout), num2spectre(dest_cell.Cin(dest.port(i))));
                     try
                         dest_cell.modify_Cin(new_Cout, dest.port(i));
                     catch

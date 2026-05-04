@@ -103,64 +103,15 @@ classdef GmClass < SISOCellClass
 
         %% BACK-ANNOTATION
         function backannotate_Gm(obj, Gm)
-            % modify Gm post-simulation
-            if Gm*obj.Gm < 0
-                error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
+            % correct polarity
+            if obj.Gm >= 0
+                Gm = abs(Gm);
+            else
+                Gm = -abs(Gm);
             end
 
             % update Gm
             obj.set_Gm(Gm);
-        end
-
-        function backannotate_Rout(obj, Rout)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % Rout input here is the actual Rout of the soft cell simulated
-            % in cadence. Thus it considers all impedances at that node
-            % already.
-
-            if (Rout ~= Inf)
-                % change soft cell's output impedance
-                obj.modify_Rout(Rout);
-
-                % update node impedance of connecting cells
-                obj.reload_Rout(Rout);
-            end
-        end
-
-        function backannotate_inherent_Cin(obj, new_inherent_Cin)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin - obj.inherent_Cin;
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
         end
 
         %% MODEL TRANSIENT DC BEHAVIOR
@@ -176,41 +127,47 @@ classdef GmClass < SISOCellClass
             % load parasitic Cp to output node
             % add output pole if one doesn't exist already
 
-            new_Cout = obj.Cout + Cp;
-
-            if (obj.BW == Inf) && ~obj.unload_flag
-                % load output pole if one doesn't exist already
-
+            if (Cp > 0)
+                % calculate new Cout
+                new_Cout = obj.Cout + Cp;
+    
                 % calculate new output pole
                 s_BW = 1/obj.Rout/new_Cout; 
-                new_BW = s_BW/2/pi; 
-
-                % modifies the transfer function as if we loaded Cout
-                obj.tf.Denominator{1} = [(1/s_BW) 1];
-
-                % add loading pole to Simulink model
-                block_name = obj.path + "/" + obj.unique_name;
+                new_BW = s_BW/2/pi;
     
-                % add BW as mask parameter
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
-
-                % add pole to Simulink model
-                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                set_param(block_name + "/Output Pole", 'p', 'BW');
-                
-                % route pole block
-                delete_line(block_name, "Gm/1", "out1(t)/1");
-                add_line(block_name, "Gm/1", "Output Pole/1");
-                add_line(block_name, "Output Pole/1", "out1(t)/1");
-
-                Simulink.BlockDiagram.arrangeSystem(block_name);
-
-                % modify properties
-                obj.BW = new_BW;
-                obj.Cout = new_Cout;
-            else
-                obj.modify_Cout(new_Cout);
+                if isvalidpos(new_BW) && isinf(obj.BW) && ~obj.unload_flag
+                    % load output pole if one doesn't exist already
+    
+                    % modifies the transfer function as if we loaded Cout
+                    obj.tf.Denominator{1} = [(1/s_BW) 1];
+    
+                    % add loading pole to Simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+        
+                    % add BW as mask parameter
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+    
+                    % add pole to Simulink model
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'BW');
+                    
+                    % route pole block
+                    delete_line(block_name, "Gm/1", "out1(t)/1");
+                    add_line(block_name, "Gm/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
+    
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+    
+                    % modify properties
+                    obj.BW = new_BW;
+                    obj.Cout = new_Cout;
+                else
+                    obj.modify_Cout(new_Cout);
+                end
+            
+                % ensure all other dst blocks receive updated Cout
+                obj.reload_Cout(new_Cout);
             end
         end
 
@@ -219,7 +176,7 @@ classdef GmClass < SISOCellClass
             % integrator cell
 
             % remove BW if it exists
-            if obj.BW ~= Inf
+            if isfinite(obj.BW)
                 % return tf model to original form
                 obj.tf.Denominator{1} = 1;
 
@@ -248,33 +205,21 @@ classdef GmClass < SISOCellClass
 
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
-            
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if (obj.BW ~= Inf)
-                    % if Gm has a finite bandwidth, then Rout changes BW
-                    new_BW = 1/Rout/obj.Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
+            % Rout changes BW
+            new_BW = 1/Rout/obj.Cout/2/pi;
+            obj.set_BW(new_BW);
 
-                % modify property
-                obj.Rout = Rout;
-            end
+            % modify property
+            obj.Rout = Rout;
         end
         
         function modify_Cout(obj, Cout, ~)
-            % Cout = Cload + obj.Cout;
+            % calculate new output pole
+            new_BW = 1/obj.Rout/Cout/2/pi;
+            obj.set_BW(new_BW);
 
-            if (Cout ~= obj.Cout)
-                if obj.BW ~= Inf
-                    % calculate new output pole
-                    new_BW = 1/obj.Rout/Cout/2/pi;
-                    obj.set_BW(new_BW);
-                end
-    
-                % modify properties
-                obj.Cout = Cout;
-            end
+            % modify properties
+            obj.Cout = Cout;
         end
 
         %% modify set_VICM to finish calculating VOL if VOL = f(VICM)
@@ -282,7 +227,7 @@ classdef GmClass < SISOCellClass
             % set the input common-mode level
 
             % if VOL is unset, use VICM to finish calculating VOL
-            if obj.VOL == -Inf
+            if (obj.VOL == -Inf)
                 obj.VOL = obj.chart.VOL_minus_VICM + VICM;
             end
             set_VICM@SISOCellClass(obj, VICM);
@@ -291,28 +236,38 @@ classdef GmClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Gm(obj, Gm)
-            % update tf model
-            obj.tf.Numerator{1} = Gm; 
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Gm', num2str(Gm));
-            
-            % modify parameters
-            obj.Gm = Gm;
+            if isvalid(Gm)
+                % update tf model
+                obj.tf.Numerator{1} = Gm; 
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'Gm', num2str(Gm));
+                
+                % modify parameters
+                obj.Gm = Gm;
+            else
+                error("Invalid Gm :(");
+            end
         end
 
         function set_BW(obj, BW)
-            % modify tf model
-            s_BW = BW*2*pi;
-            obj.tf.Denominator{1} = [(1/s_BW) 1];
-
-            % modify simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify properties
-            obj.BW = BW;
+            if isfinite(obj.BW)
+                if isvalidpos(BW)
+                    % modify tf model
+                    s_BW = BW*2*pi;
+                    obj.tf.Denominator{1} = [(1/s_BW) 1];
+        
+                    % modify simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'BW', num2str(BW));
+        
+                    % modify properties
+                    obj.BW = BW;
+                else
+                    error("Invalid BW :(");
+                end
+            end
         end
     end
 end

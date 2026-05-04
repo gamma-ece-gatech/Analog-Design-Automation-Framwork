@@ -28,7 +28,7 @@ function [H, L] = connect_route_with_openloop(cell_array, input, input_port, out
     %   L: H's open loop response
 
     % check validity of VICM/VOCM at each relevant port
-    tf_array = check_VICM_VOCM(cell_array);
+    tf_array = check_VICM_VOCM(cell_array, 1);
     
     % call connect to route tf model together (including loop_opening_point)
     inputName = input.tf.InputName{input_port};

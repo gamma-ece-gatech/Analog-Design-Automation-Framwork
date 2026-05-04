@@ -143,8 +143,11 @@ classdef diffVVClass < SISOCellClass
 
         %% BACK-ANNOTATION
         function backannotate_gm_OTA(obj, Gm)
-            if Gm < 0
-                error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
+            % correct polarity
+            if obj.Gm >= 0
+                Gm = abs(Gm);
+            else
+                Gm = -abs(Gm);
             end
 
             % modify Gm post-simulation
@@ -152,25 +155,15 @@ classdef diffVVClass < SISOCellClass
             new_Av = obj.Av*Gm/obj.gm_OTA;
             new_K = obj.K*(1 + abs(obj.Av))/abs(obj.Av)*abs(new_Av)/(1 + abs(new_Av));
             new_BW = obj.BW/(1 + abs(obj.Av))*(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
             new_fnd = obj.fnd;
-            s_fnd = new_fnd*2*pi; 
-
-            % update tf model
-            obj.tf.Numerator{1} = [new_K 0];
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'K', num2str(new_K));
-            set_param(block_name, 'BW', num2str(new_BW));
-            set_param(block_name, 'fnd', num2str(new_fnd));
+            
+            % update model
+            obj.set_K(new_K);
+            obj.set_BW(new_BW);
+            obj.set_fnd(new_fnd);
 
             % modify property
             obj.gm_OTA = Gm;
-            obj.K = new_K;
-            obj.BW = new_BW;
-            obj.fnd = new_fnd;
             obj.Av = new_Av;
         end
 
@@ -214,27 +207,10 @@ classdef diffVVClass < SISOCellClass
             obj.modify_Cin(new_Cin);
 
             % reload source of this soft cell
-            obj.reload_inherent_Cin(new_Cin, new_inherent_Cin);
+            obj.reload_Cin(new_Cin);
 
             % update properties
             obj.inherent_Cin = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
         end
 
         %% MODIFY NODE IMPEDANCES
@@ -278,49 +254,63 @@ classdef diffVVClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_K(obj, K)
-            % update tf model
-            obj.tf.Numerator{1} = [K 0];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "K", num2str(K));
-            
-            % modify parameters
-            obj.K = K;
+            if isvalid(K)
+                % update tf model
+                obj.tf.Numerator{1} = [K 0];
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, "K", num2str(K));
+                
+                % modify parameters
+                obj.K = K;
+            else
+                error("Invalid K :(");
+            end
         end
 
         function set_BW(obj, BW)
-            % update tf model
-            s_BW = BW*2*pi;
-            if isfinite(obj.fnd)
+            % NOTE: always has BW (R/C node)
+            if isvalidpos(BW)
                 % update tf model
-                s_fnd = obj.fnd*2*pi;
-                obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+                s_BW = BW*2*pi;
+                if isfinite(obj.fnd)
+                    % update tf model
+                    s_fnd = obj.fnd*2*pi;
+                    obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+                else
+                    % update tf model
+                    obj.tf.Denominator = [1/s_BW 1];
+                end
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'BW', num2str(BW));
+    
+                % modify property
+                obj.BW = BW;
             else
-                % update tf model
-                obj.tf.Denominator = [1/s_BW 1];
+                error("Invalid BW :(");
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify property
-            obj.BW = BW;
         end
 
-        function set_fnd(obj, fnd)                    
-            % update tf model
-            s_BW = obj.BW*2*pi;
-            s_fnd = fnd*2*pi;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fnd', num2str(fnd));
-
-            % modify property
-            obj.fnd = fnd;
+        function set_fnd(obj, fnd)          
+            % NOTE: always has fnd (Rs/Cs node)
+            if isvalidpos(fnd)
+                % update tf model
+                s_BW = obj.BW*2*pi;
+                s_fnd = fnd*2*pi;
+                obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'fnd', num2str(fnd));
+    
+                % modify property
+                obj.fnd = fnd;
+            else
+                error("Invalid fnd :(");
+            end
         end
     end
 end

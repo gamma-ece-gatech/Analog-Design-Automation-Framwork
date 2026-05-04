@@ -30,7 +30,7 @@ end
 Fs = 100e6;
 amplitude = 1.8;
 QTZ_b = 1;
-netlist_only = 0;
+netlist_only = 1;
 
 N = 2^10; % number of samples
 Mn = 7;

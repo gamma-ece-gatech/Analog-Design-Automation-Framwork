@@ -74,7 +74,14 @@ function sizing_chart = evaluate_integIV_CS_active_integrator(K, Av, p_out, CL, 
     end
     
     %% GM/ID METHODOLOGY
+    Cc = 1/K;
+    % check that Cc is permittable
+    if (Cc > Cmax) || (Cc < Cmin)
+        error("Miller capacitor Cc (%s) is out of range! Please adjust K or gain specifications.", num2spectre(Cc));
+    end
+
     % write gm/ID parameter equations
+
     gm_min = p_out*2*pi*CL; % BW (non-dom pole) = gm/(2pi*CL)
     Rz = 1/gm_min;
     self_gain_min = 2*Av;
@@ -174,17 +181,6 @@ function sizing_chart = evaluate_integIV_CS_active_integrator(K, Av, p_out, CL, 
 
     % calculate output impedance
     Rout = 1/(1/ro_gm + 1/ro_load);
-   
-    % calculate miller capacitance
-    Cc = 1/K/(gm*Rout + 1);
-    if (Cc > Cmax) || (Cc < Cmin)
-        error("Miller capacitance Cc (%sF) is out of range! Please adjust K and gain specifications.", num2spectre(Cc));
-    end
-
-    % check that Cc is permittable
-    if (Cc > Cmax) || (Cc < Cmin)
-        error("Miller capacitor Cc (%s) is out of range! Please adjust K or gain specifications.", num2spectre(Cc));
-    end
 
     if ~N_type
         % calculate Cin & Cout

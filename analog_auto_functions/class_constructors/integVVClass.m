@@ -91,26 +91,33 @@ classdef integVVClass < SISOCellClass
             objMask.addParameter('Type', 'edit', 'Name', 'Rm', 'Value', num2str(Av), 'Prompt', 'Voltage Gain (V/V)', 'Container', 'ParameterGroupVar');
             objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(new_BW), 'Prompt', 'Miller Pole (Hz)', 'Container', 'ParameterGroupVar');
             objMask.addParameter('Type', 'edit', 'Name', 'fnd', 'Value', num2str(new_fnd), 'Prompt', 'Op-amp Pole (Hz)', 'Container', 'ParameterGroupVar');
+            objMask.removeParameter('K');
 
-            % delete original Integ response
-            delete_line(block_name, "in1(t)/1", "Integ/1");
-            delete_line(block_name, "Integ/1", "out1(t)/1")
-            delete_block(block_name + "/Integ");
+            % add pole blocks to Simulink model
+            add_block('analog_soft_cells/Pole', block_name + "/Bandwidth");
+            set_param(block_name + "/Bandwidth", 'p', 'BW');
 
-            % add finite integrator response
-            add_block('analog_soft_cells/Finite Integ', block_name + "/Integ");
-            add_line(block_name, "in1(t)/1", "Integ/1");
-            set_param(block_name + "/Integ", 'LinkStatus','none');
-
-            % add pole block to Simulink model
-            add_block('analog_soft_cells/Pole', block_name + "/Op-amp Pole");
-            set_param(block_name + "/Op-amp Pole", 'p', 'fnd');
+            add_block('analog_soft_cells/Pole', block_name + "/Non-dominant Pole");
+            set_param(block_name + "/Non-dominant Pole", 'p', 'fnd');
             
             % route pole block
-            add_line(block_name, "Integ/1", "Op-amp Pole/1");
-            add_line(block_name, "Op-amp Pole/1", "out1(t)/1");
+            delete_line(block_name, "Integ/1", "out1(t)/1");
+            add_line(block_name, "Integ/1", "Bandwidth/1");
+            add_line(block_name, "Bandwidth/1", "Non-dominant Pole/1");
+            add_line(block_name, "Non-dominant Pole/1", "out1(t)/1");
 
             Simulink.BlockDiagram.arrangeSystem(block_name);
+
+            % delete integrator from inside Integ and replace K with Rm
+            integ_block = block_name + "/Integ";
+
+            % delete integ and re-route
+            delete_line(integ_block, "DC Gain/1", "Integrator/1");
+            delete_line(integ_block, "Integrator/1", "Vout(t)/1");
+            delete_block(integ_block + "/Integrator");
+            add_line(integ_block, "DC Gain/1", "Vout(t)/1");
+
+            Simulink.BlockDiagram.arrangeSystem(integ_block);
            
             % set integ's parameters
             integ.chart = sizing_chart;
@@ -151,33 +158,26 @@ classdef integVVClass < SISOCellClass
 
         %% BACK-ANNOTATION
         function backannotate_gm_OTA(obj, Gm)
-            if Gm < 0
-                error('ERROR: Specified Gm does not match polarity of %s''s gain! No back-annotation performed.\n', obj.unique_name);
+            % correct polarity
+            if obj.Gm >= 0
+                Gm = abs(Gm);
+            else
+                Gm = -abs(Gm);
             end
 
             % modify Gm post-simulation
             % Gm affects gain (therefore also changes BW & fnd)
             new_Av = obj.Av*Gm/obj.gm_OTA;
             new_BW = obj.BW*(1 + abs(obj.Av))/(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
             new_fnd = obj.fnd/(1 + abs(obj.Av))*(1 + abs(new_Av));
-            s_fnd = new_fnd*2*pi; 
 
-            % update tf model
-            obj.tf.Numerator{1} = new_Av;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(new_Av));
-            set_param(block_name, 'BW', num2str(new_BW));
-            set_param(block_name, 'fnd', num2str(new_fnd));
+            % update model
+            obj.set_Av(new_Av);
+            obj.set_BW(new_BW);
+            obj.set_fnd(new_fnd);
 
             % modify property
             obj.gm_OTA = Gm;
-            obj.BW = new_BW;
-            obj.fnd = new_fnd;
-            obj.Av = new_Av;
         end
 
         function backannotate_Rs(obj, Rs)
@@ -189,25 +189,15 @@ classdef integVVClass < SISOCellClass
             % fnd doesn't change due to Rs cancellation in GBW term
             new_Av = obj.Av*Rs/obj.Rs;
             new_BW = obj.BW*(1 + abs(obj.Av))/(1 + abs(new_Av));
-            s_BW = new_BW*2*pi;
-            s_fnd = (1 + abs(new_Av))/Rs/obj.Cs_intentional;
-            new_fnd = s_fnd/2/pi;
+            new_fnd = (1 + abs(new_Av))/Rs/obj.Cs_intentional/2/pi;
 
-            % update tf model
-            obj.tf.Numerator{1} = new_Av;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'Rm', num2str(new_Av));
-            set_param(block_name, 'BW', num2str(new_BW));
-            set_param(block_name, 'fnd', num2str(new_fnd));
+            % update model
+            obj.set_Av(new_Av);
+            obj.set_BW(new_BW);
+            obj.set_fnd(new_fnd);
 
             % modify properties
-            obj.BW = new_BW;
-            obj.Av = new_Av;
             obj.Rs = Rs;
-            obj.fnd = new_fnd;
         end
 
         function backannotate_Cs(obj, new_Cs)
@@ -216,23 +206,6 @@ classdef integVVClass < SISOCellClass
             % since there are no other source/dest cells connected to this
             % node, just modify Cs directly
             obj.modify_Cs(new_Cs);
-        end
-
-        function backannotate_inherent_Cin(obj, new_inherent_Cin)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin - obj.inherent_Cin;
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin = new_inherent_Cin;
         end
 
         function backannotate_inherent_Cout(obj, new_inherent_Cout)
@@ -249,7 +222,7 @@ classdef integVVClass < SISOCellClass
             obj.modify_Cout(new_Cout);
 
             % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
+            obj.reload_Cout(new_Cout);
 
             % update properties
             obj.inherent_Cout = new_inherent_Cout;
@@ -270,49 +243,92 @@ classdef integVVClass < SISOCellClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_Av(obj, Av)
-            % update tf model
-            obj.tf.Numerator{1} = Av;
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, "Rm", num2str(Av));
-            
-            % modify parameters
-            obj.Av = Av;
+            if isvalid(Av)
+                % update tf model
+                obj.tf.Numerator{1} = Av;
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, "Rm", num2str(Av));
+                
+                % modify parameters
+                obj.Av = Av;
+            else
+                error("Invalid Av :(");
+            end
         end
 
         function set_BW(obj, BW)
-            % update tf model
-            s_BW = BW*2*pi;
-            if isfinite(obj.fnd)
+            % NOTE: always has BW (R/C node)
+            if isvalidpos(BW)
                 % update tf model
-                s_fnd = obj.fnd*2*pi;
-                obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+                s_BW = BW*2*pi;
+                if isfinite(obj.fnd)
+                    % update tf model
+                    s_fnd = obj.fnd*2*pi;
+                    obj.tf.Denominator = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+                else
+                    % update tf model
+                    obj.tf.Denominator = [1/s_BW 1];
+                end
+    
+                % update simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+                set_param(block_name, 'BW', num2str(BW));
+    
+                % modify property
+                obj.BW = BW;
             else
-                % update tf model
-                obj.tf.Denominator = [1/s_BW 1];
+                error("Invalid BW :(");
             end
-
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'BW', num2str(BW));
-
-            % modify property
-            obj.BW = BW;
         end
 
-        function set_fnd(obj, fnd)                    
-            % update tf model
-            s_BW = obj.BW*2*pi;
-            s_fnd = fnd*2*pi;
-            obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+        function set_fnd(obj, fnd) 
+            if isfinite(obj.fnd) % can be removed
+                if isvalidpos(fnd)
+                    % update tf model
+                    s_BW = obj.BW*2*pi;
+                    s_fnd = fnd*2*pi;
+                    obj.tf.Denominator{1} = [1/(s_BW*s_fnd) (1/s_BW + 1/s_fnd) 1];
+        
+                    % update simulink model
+                    block_name = obj.path + "/" + obj.unique_name;
+                    set_param(block_name, 'fnd', num2str(fnd));
+        
+                    % modify property
+                    obj.fnd = fnd;
+                else
+                    error("Invalid fnd :(");
+                end
+            end
+        end
 
-            % update simulink model
-            block_name = obj.path + "/" + obj.unique_name;
-            set_param(block_name, 'fnd', num2str(fnd));
+        function ignore_fnd(obj)     
+            % remove fnd if it exists
+            
+            if isfinite(obj.fnd)
+                % restore tf model to original form
+                s_BW = obj.BW*2*pi;
+                obj.tf.Denominator{1} = [1/s_BW 1];
 
-            % modify property
-            obj.fnd = fnd;
+                % remove loading pole from Simulink model
+                block_name = obj.path + "/" + obj.unique_name;
+    
+                % remove BW from mask parameters
+                objMask = Simulink.Mask.get(block_name);
+                objMask.removeParameter('fnd');
+
+                % reroute after removing pole block
+                delete_line(block_name, "Bandwidth/1", "Non-dominant Pole/1");
+                delete_line(block_name, "Non-dominant Pole/1", "out1(t)/1");
+                delete_block(block_name + "/Non-dominant Pole");
+                add_line(block_name, "Bandwidth/1", "out1(t)/1");
+               
+                Simulink.BlockDiagram.arrangeSystem(block_name);
+
+                % reset property
+                obj.fnd = Inf;
+            end
         end
     end
 end

@@ -106,6 +106,7 @@ function sizing_chart = evaluate_Av_OTA_with_CD_buffer(Av, GBW, Cs, CL, NP, PDK)
     % pick arbitrary self gain minimum
     self_gain_min = 10; % doesn't need that much accuracy
     fT_min = 10*GBW;
+    fnd = 3*GBW;
     gm_min = fnd*2*pi*CL;
 
     % size OTA

@@ -34,15 +34,10 @@ classdef CompClass < SumFBClass
         function comp = CompClass(unique_name, tp_min, Av_min, max_offset, expected_CL, path) 
             % user may choose minimum specifications
 
-            % create sumblk expression
-            in1_route = unique_name + "_in1";
-            in2_route = unique_name + "_in2";
-            out_route = unique_name + "_out";
-            sumblk_expression = out_route + " = " + in1_route + " - " + in2_route;
-            sum_tf = sumblk(sumblk_expression);
-
-            comp@SumFBClass(unique_name, sum_tf, "-", path);
-            comp.expression = sumblk_expression;
+            comp@SumFBClass(unique_name, {"+", "-"}, path);
+            % NOTE: For CompClass, the tf is just modeled as a delay/phase
+            % shift. Based on fs/fout, set_timing() models the tf model
+            % phase shifts.
 
             % no point in inverting gain --> just flip input terminals
             if (Av_min <= 0)
@@ -110,16 +105,6 @@ classdef CompClass < SumFBClass
             s_fout = 1/rout/cout;
             fout = s_fout/2/pi;
 
-            % DEFINE TRANSFER FUNCTION
-            % NOTE: For CompClass, the tf is just modeled as a delay/phase
-            % shift. Based on fs/fout, set_timing() models the tf model
-            % phase shifts.
-        
-            % name tf model input and output uniquely
-            comp.tf.InputName{1} = char(in1_route);
-            comp.tf.InputName{2} = char(in2_route);
-            comp.tf.OutputName = char(out_route);     
-            
             % GENERATE SIMULINK MODEL
             block_name = path + "/" + unique_name;
             
@@ -177,30 +162,6 @@ classdef CompClass < SumFBClass
         end
 
         %% BACK-ANNOTATION
-        function backannotate_Rout(obj, Rout)
-            % modify Rout after all routing & initial simulation is
-            % completed in order to improve model
-
-            % Rout input here is the actual Rout of the soft cell simulated
-            % in cadence. Thus it considers all impedances at that node
-            % already.
-
-            if (Rout ~= Inf)
-                % change soft cell's output impedance
-                obj.modify_Rout(Rout);
-
-                % now, reload input of all cells that this cell feeds
-                dest = obj.dst_blocks{1};
-                if ~isempty(dest)
-                    dest_num = length(dest.block);
-                    for i = 1:1:dest_num
-                        dest_cell = dest.block{i};
-                        dest_cell.modify_Rin(Rout, dest.port(i));
-                    end
-                end
-            end            
-        end
-
         function backannotate_Rs(obj, Rs)
             % modify Rout after all routing & initial simulation is
             % completed in order to improve model
@@ -218,40 +179,6 @@ classdef CompClass < SumFBClass
 
             % modify properties
             obj.Rs = Rs;
-        end
-
-        function backannotate_inherent_Cin(obj, new_inherent_Cin, in_num)
-            % updates the inherent Cin of this soft cell
-
-            % calculate parasitic capacitance
-            Cin_par = obj.Cin(in_num) - obj.inherent_Cin(in_num);
-
-            % update new Cin
-            new_Cin = new_inherent_Cin + Cin_par;
-            obj.modify_Cin(new_Cin, in_num);
-
-            % reload source of this soft cell
-            obj.reload_inherent_Cin(in_num, new_Cin, new_inherent_Cin);
-
-            % update properties
-            obj.inherent_Cin(in_num) = new_inherent_Cin;
-        end
-
-        function backannotate_inherent_Cout(obj, new_inherent_Cout)
-            % updates the inherent Cout of this soft cell
-
-            % calculate parasitic capacitance
-            Cout_par = obj.Cout - obj.inherent_Cout;
-
-            % update new Cout
-            new_Cout = new_inherent_Cout + Cout_par;
-            obj.modify_Cout(new_Cout);
-
-            % reload any destination cells of this soft cell 
-            obj.reload_inherent_Cout(new_Cout, new_inherent_Cout);
-
-            % update properties
-            obj.inherent_Cout = new_inherent_Cout;
         end
 
         function backannotate_Cs(obj, new_Cs)
@@ -297,49 +224,35 @@ classdef CompClass < SumFBClass
 
         %% MODIFY NODE IMPEDANCES
         function modify_Rout(obj, Rout, ~)
-            % Rout = 1/(1/obj.Rout + 1/Rload);
+            % calculate new output pole
+            new_fout = 1/Rout/obj.Cout/2/pi;
+            obj.set_fout(new_fout);
 
-            if (Rout ~= Inf) && (Rout ~= obj.Rout)
-                if obj.fout ~= Inf
-                    % calculate new output pole
-                    new_fout = 1/Rout/obj.Cout/2/pi;
-                    obj.set_fout(new_fout);
-                end
+            % % calculate new gain
+            % if isnan(obj.Gm2)
+            %     new_Av = obj.Gm1*Rout;
+            % else
+            %     new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
+            % end
+            % obj.set_Av(new_Av);
 
-                % % calculate new gain
-                % if isnan(obj.Gm2)
-                %     new_Av = obj.Gm1*Rout;
-                % else
-                %     new_Av = obj.Gm1*obj.Gm2*obj.Rs*Rout;
-                % end
-                % obj.set_Av(new_Av);
-
-                % modify property
-                obj.Rout = Rout;
-            end
+            % modify property
+            obj.Rout = Rout;
         end
 
         function modify_Cout(obj, Cout, ~)
-            % Cout = obj.Cout + Cload;
-
-            % modify output pole if it exists
-            if obj.fout ~= Inf
-                % calculate output pole
-                new_fout = 1/obj.Rout/Cout/2/pi;
-                obj.set_fout(new_fout);
-            end
+            % calculate output pole
+            new_fout = 1/obj.Rout/Cout/2/pi;
+            obj.set_fout(new_fout);
 
             % modify properties
             obj.Cout = Cout;
         end
 
         function modify_Cs(obj, Cs)
-            % update BW if it exists
-            if obj.fs ~= Inf
-                % calculate new BW
-                new_fs = 1/Cs/obj.Rs/2/pi;
-                obj.set_fs(new_fs);
-            end
+            % calculate new BW
+            new_fs = 1/Cs/obj.Rs/2/pi;
+            obj.set_fs(new_fs);
 
             % modify property
             obj.Cs = Cs;
@@ -372,19 +285,27 @@ classdef CompClass < SumFBClass
         %% SET FUNCTIONS
         % update both MATLAB & Simulink models at once
         function set_fs(obj, fs)
-            % modify property
-            obj.fs = fs;
-
-            % update timing
-            obj.set_timing;
+            if isvalidpos(fs)
+                % modify property
+                obj.fs = fs;
+    
+                % update timing
+                obj.set_timing;
+            else
+                error("Invalid fs :(");
+            end 
         end
 
         function set_fout(obj, fout)
-            % modify property
-            obj.fout = fout;
-
-            % update timing
-            obj.set_timing;
+            if isvalidpos(fout)
+                % modify property
+                obj.fout = fout;
+    
+                % update timing
+                obj.set_timing;
+            else
+                error("Invalid fout :(");
+            end
         end
     end
 end
