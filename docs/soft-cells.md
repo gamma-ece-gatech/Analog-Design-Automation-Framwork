@@ -9,6 +9,7 @@ It is meant for someone who is new to the repository and wants to answer questio
 - Does it only help with behavioral modeling, or can it also generate a netlist?
 
 If you are new to the framework, read [architecture.md](architecture.md) first, then come back here.
+For diagram-heavy one-pagers, see [soft-cells/README.md](soft-cells/README.md).
 
 ## How To Read This Page
 

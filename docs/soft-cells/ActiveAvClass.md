@@ -1,0 +1,57 @@
+# `ActiveAvClass`
+
+## What It Is
+
+`ActiveAvClass` is the main active voltage-gain block in the framework.
+It behaves like an op-amp-style gain element or buffer, depending on what the sizing step can support.
+
+## Signal Picture
+
+```mermaid
+flowchart LR
+    A["Voltage Input"] --> B["ActiveAvClass"]
+    B --> C["Voltage Output"]
+```
+
+## When To Use It
+
+- You want a general-purpose voltage amplifier.
+- You are building an active filter around an op-amp-like block.
+
+## Constructor
+
+```matlab
+Av0 = ActiveAvClass("Av0", -Av_min, GBW, Csr, CL + C5r, "N", 1, mymodel);
+```
+
+## Typical Example
+
+```matlab
+Av1 = ActiveAvClass("Av1", -Av_min, GBW, Cst, C1t, "N", 1, mymodel);
+Av1.set_VOCM(VCM);
+```
+
+## Implementation Idea
+
+```mermaid
+flowchart LR
+    A["Voltage In"] --> B["Buffer If Possible"]
+    B --> C["Voltage Out"]
+    A --> D["Fallback: OTA + Buffer"]
+    D --> C
+```
+
+## Good Match
+
+- Rauch filters
+- Tow-Thomas filters
+- General voltage-domain loops
+
+## See It In A Sample Flow
+
+- [Analog_filter_sample_script.m](../../Analog_filter_sample_script.m)
+
+## Watch Out For
+
+- The requested gain and speed may force a two-stage implementation.
+- If passive attenuation is enough, `PassiveAvClass` is often simpler.

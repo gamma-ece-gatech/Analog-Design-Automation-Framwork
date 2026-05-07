@@ -1,0 +1,56 @@
+# Soft-Cell One-Pagers
+
+This folder contains one-page guides for the user-facing soft cells in the framework.
+Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use these pages when you want a more visual, example-driven explanation of a specific block.
+
+## Sources And Probes
+
+- [SineSource](SineSource.md)
+- [PulseSource](PulseSource.md)
+- [ImpulseSource](ImpulseSource.md)
+- [ConstSource](ConstSource.md)
+- [IVSink](IVSink.md)
+
+## Gain And Integrator Cells
+
+- [GmClass](GmClass.md)
+- [ActiveAvClass](ActiveAvClass.md)
+- [PassiveAvClass](PassiveAvClass.md)
+- [integIVzClass](integIVzClass.md)
+- [integIVoClass](integIVoClass.md)
+- [integVVClass](integVVClass.md)
+- [diffVVClass](diffVVClass.md)
+- [RmClass](RmClass.md)
+
+## Summing And Feedback Cells
+
+- [CurrentSumClass](CurrentSumClass.md)
+- [RCnetSumFBClass](RCnetSumFBClass.md)
+- [RCnetNSumClass](RCnetNSumClass.md)
+- [MvClass](MvClass.md)
+
+## Comparison And Data Conversion Cells
+
+- [CompClass](CompClass.md)
+- [ClkCompClass](ClkCompClass.md)
+- [RdacClass](RdacClass.md)
+
+## Specialty Pass-Element Cells
+
+- [SpClass](SpClass.md)
+- [GpClass](GpClass.md)
+- [RpvClass](RpvClass.md)
+- [integCoClass](integCoClass.md)
+
+## Suggested Reading Order
+
+If you are new to the framework, start with these first:
+
+1. [GmClass](GmClass.md)
+2. [integIVzClass](integIVzClass.md)
+3. [ActiveAvClass](ActiveAvClass.md)
+4. [integVVClass](integVVClass.md)
+5. [RCnetSumFBClass](RCnetSumFBClass.md)
+6. [CurrentSumClass](CurrentSumClass.md)
+7. [ClkCompClass](ClkCompClass.md)
+8. [RdacClass](RdacClass.md)
