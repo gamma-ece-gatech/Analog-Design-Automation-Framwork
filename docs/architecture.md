@@ -6,6 +6,8 @@ The core idea is that a design is first assembled from reusable behavioral build
 The two-stage amplifier example in [Amplifier_two_stage_sample_script.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m) is a good entry point because it exercises the main layers of the framework end to end.
 
 For a beginner-friendly catalog of the current soft cells, see [soft-cells.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md).
+For a practical map of where to start by goal, see [entry-points.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md).
+For workflow-oriented onboarding, start with [workflows/README.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md), then see [framework-workflow.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md) and the concrete [two-stage-amplifier.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md) guide.
 
 ## One-Page Flow
 
