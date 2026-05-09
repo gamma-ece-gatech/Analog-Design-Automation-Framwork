@@ -1,0 +1,668 @@
+# Soft-Cell Catalog
+
+This guide explains the soft cells that currently exist in the framework in plain language.
+It is meant for someone who is new to the repository and wants to answer questions like:
+
+- What does this soft cell represent?
+- When should I use it?
+- What signal type does it expect?
+- Does it only help with behavioral modeling, or can it also generate a netlist?
+
+If you are new to the framework, read [architecture.md](architecture.md) first, then come back here.
+For diagram-heavy one-pagers, see [soft-cells/README.md](soft-cells/README.md).
+
+## How To Read This Page
+
+Each soft cell is described using the same ideas:
+
+- `Role`: what job the block performs in a system
+- `Signal flow`: input type to output type
+- `Use it when`: the practical situation where this cell is a good fit
+- `Avoid it when`: the practical situation where another cell is usually better
+- `Behavioral model`: whether it participates in MATLAB/Simulink prediction
+- `Netlisting`: whether `netlist_soft_cell_gen` currently supports transistor-level generation
+
+## Quick Status Guide
+
+### Most established soft cells
+
+These are the easiest places to start because they appear in the sample flows and are supported by the main framework path:
+
+- `SineSource`
+- `ConstSource`
+- `ImpulseSource`
+- `IVSink`
+- `GmClass`
+- `integIVzClass`
+- `ActiveAvClass`
+- `integVVClass`
+- `RCnetSumFBClass`
+- `RCnetNSumClass`
+- `CurrentSumClass`
+- `ClkCompClass`
+- `RdacClass`
+
+### Netlist-supported design cells
+
+These currently have direct dispatch in `netlist_soft_cell_gen`:
+
+- `GmClass`
+- `integIVzClass`
+- `PassiveAvClass`
+- `ActiveAvClass`
+- `MvClass`
+- `integVVClass`
+- `diffVVClass`
+- `CompClass`
+- `ClkCompClass`
+- `RdacClass`
+- `RCnetSumFBClass`
+- `RCnetNSumClass`
+- `CurrentSumClass`
+- `integCoClass`
+- `SpClass`
+- `GpClass`
+- `RpvClass`
+
+### Important base classes that are not meant to be instantiated directly
+
+- `SoftCellClass`
+- `SISOCellClass`
+- `SourceClass`
+- `IVSource`
+- `SinkClass`
+- `SumClass`
+- `SumFBClass`
+- `AvClass`
+- `integIVClass`
+- `DacClass`
+
+Those base classes are framework plumbing. Most users should instantiate the subclasses described below instead.
+
+## Before You Pick A Soft Cell
+
+The fastest way to choose the right block is to answer two questions:
+
+1. What type of signal comes in: `voltage`, `current`, or `digital`?
+2. What type of signal should come out: `voltage`, `current`, or `digital`?
+
+That usually narrows the search immediately.
+
+## Sources And Probes
+
+### `SineSource`
+
+- `Role`: sinusoidal stimulus source
+- `Signal flow`: source only
+- `Use it when`: you want AC or transient excitation with a single tone
+- `Avoid it when`: you need a pulse, impulse, or DC level instead
+- `Behavioral model`: yes
+- `Netlisting`: top-level source support exists
+
+Constructor:
+
+```matlab
+SineSource(name, frequency, phase, amplitude, VOCM, signal_type, differential, model)
+```
+
+What to care about:
+
+- `frequency`: tone frequency in Hz
+- `phase`: phase in degrees
+- `amplitude`: amplitude in volts or amps
+- `VOCM`: common-mode level
+- `signal_type`: `"voltage"` or `"current"`
+
+Beginner tip:
+If the next block expects a current input, it is normal in this framework to scale the source amplitude so the current seen by the receiving block matches your intended voltage-domain test stimulus.
+
+### `PulseSource`
+
+- `Role`: pulsed or clock-like analog source
+- `Signal flow`: source only
+- `Use it when`: you want large-signal switching or pulsed transient tests
+- `Avoid it when`: a sine wave or ideal impulse is enough
+- `Behavioral model`: yes
+- `Netlisting`: top-level source support exists
+
+Constructor:
+
+```matlab
+PulseSource(name, frequency, delay, amplitude, duty_cycle, rise_fall_time, VOCM, signal_type, differential, model)
+```
+
+Best use:
+This is the more practical choice when you want edge-based transient behavior instead of sinusoidal response.
+
+### `ImpulseSource`
+
+- `Role`: ideal discrete-style impulse generator for impulse-response experiments
+- `Signal flow`: source only
+- `Use it when`: you want to estimate loop-filter impulse response, STF, or NTF behavior
+- `Avoid it when`: you want a physically realistic pulse shape
+- `Behavioral model`: yes
+- `Netlisting`: top-level source support exists
+
+Constructor:
+
+```matlab
+ImpulseSource(name, Fs, N, VOCM, signal_type, differential, model)
+```
+
+Best use:
+This is used in the CT delta-sigma example after the sine source is removed and replaced with an impulse.
+
+### `ConstSource`
+
+- `Role`: constant reference or bias source
+- `Signal flow`: source only
+- `Use it when`: you need a DC reference such as a comparator threshold ladder entry
+- `Avoid it when`: you need time-varying stimulus
+- `Behavioral model`: yes
+- `Netlisting`: top-level source support exists
+
+Constructor:
+
+```matlab
+ConstSource(name, VOCM, signal_type, differential, model)
+```
+
+Typical use:
+Reference generation for flash ADC style structures.
+
+### `IVSink`
+
+- `Role`: probe plus intentional load
+- `Signal flow`: sink only
+- `Use it when`: you want to observe a node and optionally attach resistive or capacitive loading
+- `Avoid it when`: the node should stay completely ideal and unloaded
+- `Behavioral model`: yes
+- `Netlisting`: top-level sink support exists
+
+Constructor:
+
+```matlab
+IVSink(name, signal_type, Rload, Cload, differential, model)
+```
+
+What makes it important:
+This is more than a waveform probe. In this framework it is also the normal way to tell upstream blocks what final load they must drive.
+
+## Core Gain And Integrator Cells
+
+### `GmClass`
+
+- `Role`: transconductance stage, usually the first stage of an OTA-like chain
+- `Signal flow`: `voltage -> current`
+- `Use it when`: you need a V-to-I gain element, especially as a front stage before a current-input integrator
+- `Avoid it when`: you need voltage output directly
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+GmClass(name, Gm_min, Av_min, BW_min, expected_CL, model)
+```
+
+What the arguments really mean:
+
+- `Gm_min`: minimum transconductance you need
+- `Av_min`: minimum DC gain target
+- `BW_min`: only matters when gain is not the main sizing target
+- `expected_CL`: the load you expect the stage to see
+
+How it chooses hardware:
+It tries a `5T OTA`, then `telescopic OTA`, then `folded cascode OTA`, and keeps the simplest one that satisfies the request.
+
+Use this first if:
+You are building a two-stage amplifier where the first stage should convert a small differential voltage into a current.
+
+### `ActiveAvClass`
+
+- `Role`: active voltage gain block
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you need an op-amp-like gain stage or buffer
+- `Avoid it when`: a passive divider is enough
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+ActiveAvClass(name, Av_min, GBW_min, Cs, expected_CL, NP, differential, model)
+```
+
+What to think about:
+
+- `Av_min`: requested gain magnitude
+- `GBW_min`: requested speed
+- `Cs`: compensation capacitor target for two-stage solutions
+- `expected_CL`: expected output load
+- `NP`: picks NMOS or PMOS flavor for the gain device family
+
+How it chooses hardware:
+
+- First it tries a simple common-drain style buffer
+- If that cannot meet the request, it falls back to an OTA plus output buffer
+
+Use this when:
+You need a general-purpose voltage amplifier in a filter or feedback loop.
+
+### `PassiveAvClass`
+
+- `Role`: passive voltage gain or attenuation block
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you want a divider, attenuator, or passive gain-shaping block
+- `Avoid it when`: you need active gain greater than what a passive network can provide
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+PassiveAvClass(name, Av_min, vocm, iQ, GBW, C_ideal, expected_CL, differential, model)
+```
+
+Practical interpretation:
+
+- If `iQ > 0`, the class treats the block as resistive
+- If `iQ == 0`, it treats the block as capacitive
+
+Why it matters:
+This is the simplest way to express passive attenuation without manually building every resistor or capacitor interaction yourself.
+
+### `integIVzClass`
+
+- `Role`: current-input, voltage-output integrator with high output impedance
+- `Signal flow`: `current -> voltage`
+- `Use it when`: the next thing is mainly a capacitive load, or when you want the classic second stage in a Miller-style amplifier
+- `Avoid it when`: you specifically need low output impedance
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+integIVzClass(name, K, Av_min, fnd_min, expected_CL, differential, model)
+```
+
+What the arguments mean:
+
+- `K`: integrator constant in `K/s`
+- `Av_min`: low-frequency gain target used for sizing
+- `fnd_min`: minimum non-dominant pole target
+- `expected_CL`: expected load
+
+How it chooses hardware:
+It tries a common-source active integrator first, then a cascode active integrator.
+
+Use this when:
+You want the most established current-to-voltage integrator path in the repository.
+
+### `integIVoClass`
+
+- `Role`: current-input, voltage-output integrator with low output impedance
+- `Signal flow`: `current -> voltage`
+- `Use it when`: the output must drive something less ideal than a pure capacitor
+- `Avoid it when`: the simpler `integIVzClass` is enough
+- `Behavioral model`: yes
+- `Netlisting`: no direct dispatch today
+
+Constructor:
+
+```matlab
+integIVoClass(name, K, Av_min, GBW_min, Cs, expected_CL, differential, model)
+```
+
+Practical note:
+The code comments explicitly position this as the “stronger driver” version of the IV integrator.
+
+### `integVVClass`
+
+- `Role`: op-amp RC integrator
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you want a closed-loop voltage-domain integrator, especially for filters
+- `Avoid it when`: the signal naturally lives as current between stages
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+integVVClass(name, K, C_ideal, Av_min, GBW_min, Cs, expected_CL, differential, model)
+```
+
+What to care about:
+
+- `K`: desired integrator scaling
+- `C_ideal`: target integrating capacitor value
+- `Av_min` and `GBW_min`: internal op-amp requirements
+- `Cs`: compensation hint
+
+Use this when:
+You are building active filters in a voltage-domain style.
+
+### `diffVVClass`
+
+- `Role`: differentiator implemented with a voltage-domain active network
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you need differentiating behavior rather than integration
+- `Avoid it when`: noise amplification from differentiation is undesirable
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+diffVVClass(name, K, C_ideal, Av_min, GBW_min, Cs, CL, differential, model)
+```
+
+Practical note:
+This is a specialty block. It is useful, but it is not as central to the current sample flows as `GmClass`, `ActiveAvClass`, `integIVzClass`, or `integVVClass`.
+
+### `RmClass`
+
+- `Role`: transimpedance amplifier
+- `Signal flow`: `current -> voltage`
+- `Use it when`: you want current sensing or current-to-voltage conversion with active feedback
+- `Avoid it when`: a pure integrator or simple resistor is enough
+- `Behavioral model`: yes
+- `Netlisting`: no direct dispatch today
+
+Constructor:
+
+```matlab
+RmClass(name, Rm_min, Av_min, BW_min, Cs, expected_CL, differential, model)
+```
+
+Important gotcha:
+This class only supports negative transimpedance. The constructor rejects positive `Rm_min`.
+
+## Summing, Mixing, And Feedback Network Cells
+
+### `CurrentSumClass`
+
+- `Role`: current summer or current subtractor
+- `Signal flow`: `current + current -> current`
+- `Use it when`: you need to add an input current and a feedback current at a loop summing node
+- `Avoid it when`: your summation is naturally voltage-domain
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+CurrentSumClass(name, R1, R2, differential, model)
+```
+
+Best example:
+This is the summing block used in the CT-MOD1 loop where the input and DAC feedback are combined.
+
+### `RCnetSumFBClass`
+
+- `Role`: two-input RC summing network meant for direct feedback
+- `Signal flow`: usually `voltage + voltage -> voltage` or `current`
+- `Use it when`: you want a compact block for a two-arm active-filter feedback network
+- `Avoid it when`: you need more than two input arms
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+RCnetSumFBClass(name, op_array, R_array, C_array, RL, CL, output_type, differential, model)
+```
+
+What makes it special:
+
+- Each input arm can have its own `R` and `C`
+- It is explicitly meant for direct feedback paths
+- It can create feed-forward zeros and output poles automatically
+
+Use this when:
+You are synthesizing Rauch-style or similar feedback filters.
+
+### `RCnetNSumClass`
+
+- `Role`: N-input RC summing network for direct feedback
+- `Signal flow`: multi-input `voltage -> voltage` or `current`
+- `Use it when`: you need the same idea as `RCnetSumFBClass` but with three or more arms
+- `Avoid it when`: only two arms are needed and a simpler specialized model is enough
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+RCnetNSumClass(name, op_array, R_array, C_array, output_type, differential, model)
+```
+
+Best example:
+This is the natural fit for Tow-Thomas style summing nodes with more than two feedback or feedforward paths.
+
+### `MvClass`
+
+- `Role`: differential-to-single-ended voltage mixer
+- `Signal flow`: `voltage, voltage -> voltage`
+- `Use it when`: you want differential subtraction plus active gain in one block
+- `Avoid it when`: a plain comparator or summer is a better conceptual match
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+MvClass(name, Av_min, GBW_min, fnd_min, expected_CL, model)
+```
+
+Practical note:
+This is a more specialized gain/mixing block. It includes mirror pole/zero behavior on one side of the signal path.
+
+## Data Conversion And Comparison Cells
+
+### `CompClass`
+
+- `Role`: continuous-time comparator
+- `Signal flow`: differential `voltage, voltage -> voltage`
+- `Use it when`: you need analog comparison behavior without explicit clocked regeneration
+- `Avoid it when`: the architecture is sampled and should use a clocked comparator
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+CompClass(name, tp_min, Av_min, max_offset, expected_CL, model)
+```
+
+What it optimizes:
+It tries several comparator topologies and chooses the one with the best internal figure of merit, currently based mainly on quiescent current.
+
+### `ClkCompClass`
+
+- `Role`: clocked comparator, typically for flash or sampled-data front ends
+- `Signal flow`: differential `voltage, voltage -> digital`
+- `Use it when`: the comparator should reset and decide on clock edges
+- `Avoid it when`: you need a continuous-time comparator
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+ClkCompClass(name, tp_min, max_offset, expected_CL, differential, model)
+```
+
+One extra step:
+After construction, call:
+
+```matlab
+comp.set_Fs(Fs);
+```
+
+Best example:
+This is what `generate_nbit_flash` uses to build the flash ADC in the CT-MOD1 flow.
+
+### `RdacClass`
+
+- `Role`: resistor-string style DAC with thermometer-coded inputs
+- `Signal flow`: `digital -> current`
+- `Use it when`: you need a simple feedback DAC for a modulator or quantizer loop
+- `Avoid it when`: you need a binary-weighted or capacitor-based DAC model
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+RdacClass(name, B, FSR, Rout_total, differential, model)
+```
+
+What to care about:
+
+- `B`: bit count
+- `FSR`: full-scale range
+- `Rout_total`: target total output resistance
+
+Best example:
+This is the DAC block used in the CT-MOD1 example.
+
+## Specialty Conductance And Pass-Element Cells
+
+These are useful, but they are more specialized than the core amplifier, filter, and modulator blocks above.
+
+### `SpClass`
+
+- `Role`: tunable PMOS conductance or divider primitive
+- `Signal flow`: two-input voltage-controlled element
+- `Use it when`: you want a compact PMOS pass-device behavioral abstraction
+- `Avoid it when`: a clearer high-level block already matches your design intent
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+SpClass(name, vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, model)
+```
+
+Plain-language view:
+This is the base “PMOS pass device as a soft cell” model. Most end users will prefer one of its more specific subclasses.
+
+### `GpClass`
+
+- `Role`: tunable conductance cell
+- `Signal flow`: `voltage, voltage -> current`
+- `Use it when`: you want a controllable conductance contribution at the output
+- `Avoid it when`: you need a plain resistor-like divider output instead
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+GpClass(name, vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, model)
+```
+
+Best mental model:
+This is the current-output version of the PMOS pass-element family.
+
+### `RpvClass`
+
+- `Role`: tunable impedance divider cell
+- `Signal flow`: `voltage, voltage -> voltage`
+- `Use it when`: you want pass-device-based voltage division with loading awareness
+- `Avoid it when`: a simpler passive divider or active gain block is more readable
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+RpvClass(name, vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, model)
+```
+
+Best mental model:
+This is the voltage-output version of the same PMOS pass-element family.
+
+## Output-Load Modeling Cell
+
+### `integCoClass`
+
+- `Role`: output capacitor plus ESR model
+- `Signal flow`: final-stage load element
+- `Use it when`: you want the output capacitor itself to be an explicit soft cell
+- `Avoid it when`: a simple `IVSink` capacitive load is enough
+- `Behavioral model`: yes
+- `Netlisting`: yes
+
+Constructor:
+
+```matlab
+integCoClass(name, Co, Resr, input_type, model)
+```
+
+Why it exists:
+This is not a general integrator in the usual sense. It is a special output-load model for a capacitor with ESR, intended to live at the very end of a chain.
+
+## Which Soft Cell Should I Start With?
+
+### If you are building a two-stage amplifier
+
+Start with:
+
+- `SineSource`
+- `GmClass`
+- `integIVzClass`
+- `IVSink`
+
+That is the cleanest end-to-end reference flow in the repository today.
+
+### If you are building an active filter
+
+Start with:
+
+- `SineSource`
+- `ActiveAvClass` or `integVVClass`
+- `RCnetSumFBClass` or `RCnetNSumClass`
+- `IVSink`
+
+### If you are building a CT delta-sigma loop
+
+Start with:
+
+- `SineSource`
+- `CurrentSumClass`
+- `integIVzClass`
+- `ClkCompClass`
+- `RdacClass`
+- `IVSink`
+
+## Common Beginner Mistakes
+
+- Mixing signal types accidentally. Check whether the block expects `voltage`, `current`, or `digital`.
+- Forgetting that `IVSink` also defines loading, not just measurement.
+- Picking `integIVoClass` when `integIVzClass` would be simpler and closer to the current sample flow.
+- Using `CompClass` in a sampled-data loop when `ClkCompClass` is the better conceptual match.
+- Expecting every behavioral block to have a mature netlisting path. Some do; some are better treated as modeling-only for now.
+- Instantiating base classes like `SISOCellClass` or `AvClass` directly. Those are framework scaffolding, not normal user entry points.
+
+## Related Files
+
+- Main constructors: `analog_auto_functions/class_constructors/`
+- Routing helpers: `analog_auto_functions/soft_cell_routers/`
+- Netlisting dispatch: `analog_auto_functions/netlist_automation/netlisting_scripts/netlist_soft_cell_gen.m`
+- Sample flows:
+  - `Amplifier_two_stage_sample_script.m`
+  - `Analog_filter_sample_script.m`
+  - `CTMOD1_sample_script.m`
+
+## Suggested Next Docs
+
+This catalog is the soft-cell reference.
+The next most useful companion docs would be:
+
+- a signal-type guide explaining `voltage`, `current`, and `digital` conventions
+- a routing guide for `series_route` and `connect_route`
+- a netlisting guide that explains which soft cells are safe for transistor-level generation today
