@@ -28,5 +28,11 @@ function H = connect_route(cell_array, input, input_port, output, output_port)
     H = connect(tf_array{:}, inputName, outputName);
 
     % automatically organize Simulink block diagram
-    Simulink.BlockDiagram.arrangeSystem(cell_array{1}.path);
+    try
+        Simulink.BlockDiagram.arrangeSystem(cell_array{1}.path);
+    catch ME
+        if ~contains(ME.message, "Layout has not changed since previous arrangement.")
+            rethrow(ME);
+        end
+    end
 end

@@ -29,6 +29,9 @@ classdef SoftCellClass < handle
         tf % Control Systems Toolbox tf object
         path string % path of the associated Simulink block
         unique_name string % soft cell unique name
+        hierarchy_group string = "" % slash-delimited logical hierarchy label
+        is_hierarchy_container logical = false
+        is_netlistable logical = true
     end
 
     properties (Hidden = true)
@@ -39,6 +42,7 @@ classdef SoftCellClass < handle
         VDD_net string = "VDD"
         VSS_net string = "VSS"
         real_sizing logical = true
+        parent_container = []
     end
 
     methods    
@@ -47,6 +51,7 @@ classdef SoftCellClass < handle
             obj.unique_name = unique_name;
             obj.tf = sys_tf;
             obj.path = sys_path;
+            obj.hierarchy_group = unique_name;
 
             % set supply voltages
             if matches(obj.PDK, "3400_180nm")
@@ -54,6 +59,17 @@ classdef SoftCellClass < handle
             elseif matches(obj.PDK, "FreePDK_45nm_VTG") || matches(obj.PDK, "TSMC_65nmLP_lvt")
                 obj.VDD = 1.8; obj.VSS = 0;
             end
+        end
+
+        function block_path = get_block_path(obj)
+            % returns the full Simulink path of this soft cell block
+            block_path = obj.path + "/" + obj.unique_name;
+        end
+
+        function attach_to_container(obj, container)
+            % store hierarchy metadata for a child soft cell
+            obj.parent_container = container;
+            obj.hierarchy_group = container.hierarchy_group + "/" + obj.unique_name;
         end
     end
 end
