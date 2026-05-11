@@ -83,4 +83,13 @@ function series_route(in, in_num, out, out_num, path)
     % add in to the src_blocks of out
     out.src_blocks{out_num}.block = [out.src_blocks{out_num}.block, {in}];
     out.src_blocks{out_num}.port = [out.src_blocks{out_num}.port, in_num];
+
+    % mirror external hierarchy-boundary connectivity onto the child soft
+    % cells that define the hierarchy interface
+    if isa(out, "HierarchyCellClass")
+        out.mirror_external_input(in, in_num);
+    end
+    if isa(in, "HierarchyCellClass")
+        in.mirror_external_output(out, out_num);
+    end
 end

@@ -42,6 +42,10 @@ Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use the
 - [RpvClass](RpvClass.md)
 - [integCoClass](integCoClass.md)
 
+## Hierarchy And Organization Cells
+
+- [HierarchyCellClass](HierarchyCellClass.md)
+
 ## Suggested Reading Order
 
 If you are new to the framework, start with these first:

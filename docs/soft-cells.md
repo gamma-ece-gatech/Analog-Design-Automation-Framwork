@@ -41,6 +41,7 @@ These are the easiest places to start because they appear in the sample flows an
 - `CurrentSumClass`
 - `ClkCompClass`
 - `RdacClass`
+- `HierarchyCellClass`
 
 ### Netlist-supported design cells
 
@@ -78,6 +79,41 @@ These currently have direct dispatch in `netlist_soft_cell_gen`:
 - `DacClass`
 
 Those base classes are framework plumbing. Most users should instantiate the subclasses described below instead.
+
+## Hierarchy And Organization Cells
+
+### `HierarchyCellClass`
+
+- `Role`: subsystem-style container for a related group of soft cells
+- `Signal flow`: container only
+- `Use it when`: you want multiple connected soft cells to live inside one named Simulink subsystem so a larger design can be built hierarchically
+- `Avoid it when`: you need the object itself to represent an analog transfer function or transistor-level circuit
+- `Behavioral model`: no direct transfer behavior; it organizes child cells that carry the actual behavior
+- `Netlisting`: no; `netlist_soft_cell_gen` skips hierarchy containers and expects you to netlist the child soft cells instead
+
+Constructor:
+
+```matlab
+HierarchyCellClass(name, model_path, description)
+```
+
+Typical pattern:
+
+```matlab
+front_end = HierarchyCellClass("front_end", mymodel, "input gm plus integrator");
+gm1 = GmClass("gm1", Gm_min, Av_min, BW_min, expected_CL, front_end.get_child_path());
+integ1 = integIVzClass("integ1", GBW_min, DCgain_min, Pm_min, CL, front_end.get_child_path());
+front_end.register_children({gm1, integ1});
+```
+
+What it adds to every soft cell:
+
+- `hierarchy_group`: logical hierarchy label such as `front_end/gm1`
+- `is_hierarchy_container`: marks container objects
+- `is_netlistable`: lets framework code distinguish virtual containers from circuit-backed cells
+
+Important limitation:
+This first version is intentionally conservative. It creates a real Simulink `Subsystem` for hierarchical placement and metadata tracking, but it does not automatically regroup already-created top-level blocks into that subsystem. The intended workflow is to create the hierarchy container first, then instantiate child soft cells using `get_child_path()`.
 
 ## Before You Pick A Soft Cell
 
