@@ -68,4 +68,31 @@ ac_Av = dcgain(H);
 fprintf("Predicted AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
     num2spectre(ac_BW), num2spectre(ac_GBW), num2spectre(20*log10(ac_Av)));
 
+%% NETLIST GENERATION
+% Hierarchy containers are visualization-only today, so we netlist the
+% child soft cells they contain. The mirrored hierarchy-boundary routing on
+% front_end keeps the generated top-level nets consistent.
+dump = fullfile(script_dir, "dump", "hierarchy_experiment");
+if ~isfolder(dump)
+    mkdir(dump);
+end
+
+delete(fullfile(dump, "*.txt"));
+delete(fullfile(dump, "*.scs"));
+delete(fullfile(dump, "*.sp"));
+delete(fullfile(dump, "*.ocn"));
+
+netlist_top = netlist_top_level_gen(sine1.VDD, sine1.VSS, dump, sine1.PDK);
+netlist_sine1 = netlist_soft_cell_gen(sine1, netlist_top, dump); %#ok<NASGU>
+netlist_Gm1 = netlist_soft_cell_gen(Gm1, netlist_top, dump);
+netlist_integ1 = netlist_soft_cell_gen(integ1, netlist_top, dump);
+netlist_out_sink = netlist_soft_cell_gen(out_sink, netlist_top, dump); %#ok<NASGU>
+netlist_cmfb = netlist_cmfb_gen(netlist_top, Gm1, integ1.tf.OutputName{1}, -1, dump); %#ok<NASGU>
+
+[spice_top, spice_netlists] = convert_spectre_netlist_set_to_spice(netlist_top, dump);
+fprintf("Generated Spectre top-level netlist:\n%s\n\n", netlist_top);
+fprintf("Generated SPICE top-level netlist:\n%s\n\n", spice_top);
+fprintf("Generated SPICE hierarchy files:\n");
+disp(spice_netlists);
+
 close_system(mymodel, 0);
