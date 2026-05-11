@@ -33,7 +33,8 @@ If you are new to the repository, use this order:
 3. [Entry Points Guide](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md)
 4. [Workflow Guides](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md)
 5. [Environment Configuration](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md)
-6. [Two-Stage Amplifier Sample Script](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m)
+6. [Development Log](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/development-log.md)
+7. [Two-Stage Amplifier Sample Script](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m)
 
 ## Main Documentation
 
@@ -47,6 +48,8 @@ If you are new to the repository, use this order:
   workflow index and designer-centered process docs
 - [docs/environment.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md):
   committed defaults and local override points for machine-specific setup
+- [docs/development-log.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/development-log.md):
+  major milestones in the local repository history
 
 ## Main Example Entry Points
 
