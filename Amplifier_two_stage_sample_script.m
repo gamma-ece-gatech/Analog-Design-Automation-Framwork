@@ -143,6 +143,7 @@ dump = "C:\Users\sandr\OneDrive\Documents\MATLAB\dump";
 % Before generating new netlists, clear the old folder.
 delete(fullfile(dump, "*.txt"));
 delete(fullfile(dump, "*.scs"));
+delete(fullfile(dump, "*.sp"));
 delete(fullfile(dump, "*.ocn"));
 
 % Automatically generate netlists from the soft cells:
@@ -154,6 +155,9 @@ netlist_Gm1 = netlist_soft_cell_gen(Gm1, netlist_top, dump);
 netlist_integ1 = netlist_soft_cell_gen(integ1, netlist_top, dump);
 netlist_out_sink = netlist_soft_cell_gen(out_sink, netlist_top, dump);
 netlist_cmfb = netlist_cmfb_gen(netlist_top, Gm1, integ1.tf.OutputName{1}, -1, dump);
+
+% Optionally export the generated Spectre hierarchy into SPICE syntax.
+[spice_top, spice_netlists] = convert_spectre_netlist_set_to_spice(netlist_top, dump); %#ok<NASGU,ASGLU>
 
 % For the soft cells that have their own netlist files outside of the
 % top-level netlist (i.e., all netlists that are not sources or sinks),

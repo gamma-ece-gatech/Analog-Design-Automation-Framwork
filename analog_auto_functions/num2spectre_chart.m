@@ -10,20 +10,5 @@ function new_chart = num2spectre_chart(sizing_chart)
     %   new_chart: a copy of sizing_chart with all of the numerical entries
     %       converted to strings of the spectre numerical notation
 
-    fields = fieldnames(sizing_chart);
-    new_chart = sizing_chart;
-    field_num = length(fields);
-    
-    for i = 1:1:field_num
-        % get field entry
-        entry = new_chart.(fields{i});
-        if ~isnumeric(entry)
-            % skip
-        elseif entry == Inf
-            new_chart.(fields{i}) = "Inf";
-        else
-            % call subroutine num2spectre
-            new_chart.(fields{i}) = num2spectre(entry);
-        end
-    end
+    new_chart = num2netlist_chart(sizing_chart, "spectre");
 end
