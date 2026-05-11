@@ -16,7 +16,7 @@ function ssh_upload(files_cell, server_name, server_path)
     % transfer all files to target server using scp
     target_path = server_name + ":" + server_path;
     for f = 1:1:length(files_cell)
-        system(sprintf("scp %s %s", files_cell{f}, target_path));
+        system(sprintf('scp "%s" "%s"', files_cell{f}, target_path));
     end
     system('exit');
 end

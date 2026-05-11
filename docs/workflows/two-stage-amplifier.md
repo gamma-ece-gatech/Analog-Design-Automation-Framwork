@@ -22,17 +22,14 @@ The present sample script assumes:
 
 - MATLAB is available
 - Simulink is available
-- the repository path is hardcoded and must be edited locally
-- the dump/output directory is hardcoded and must be edited locally
+- the project config has been reviewed for local machine settings
 - a Cadence Spectre environment exists on a remote Linux server
 - password-less SSH and SCP are available
 - the remote host name and destination path are already known
 
 Important explicit assumptions in the script:
 
-- it changes directory with a hardcoded Windows path near the top
-- it writes generated files to a hardcoded `dump` directory
-- it uploads files using `ssh_upload(..., "gamma2", "~/analog_automation/netlist")`
+- it loads repo root, dump path, and remote target from the config layer
 - it pauses at a manual breakpoint before result download
 
 ## Worked Example Overview

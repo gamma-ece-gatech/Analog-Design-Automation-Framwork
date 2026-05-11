@@ -32,7 +32,8 @@ If you are new to the repository, use this order:
 2. [Soft-Cell Catalog](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md)
 3. [Entry Points Guide](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md)
 4. [Workflow Guides](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md)
-5. [Two-Stage Amplifier Sample Script](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m)
+5. [Environment Configuration](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md)
+6. [Two-Stage Amplifier Sample Script](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m)
 
 ## Main Documentation
 
@@ -44,6 +45,8 @@ If you are new to the repository, use this order:
   where to start by goal
 - [docs/workflows/README.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md):
   workflow index and designer-centered process docs
+- [docs/environment.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md):
+  committed defaults and local override points for machine-specific setup
 
 ## Main Example Entry Points
 
@@ -96,10 +99,13 @@ Many of the existing example flows assume:
 
 - MATLAB
 - Simulink
-- local path editing in the sample scripts
+- local machine-specific settings through the config layer
 - a Cadence Spectre environment
 - OCEAN
 - SSH/SCP access to a remote Linux execution environment
+
+The default PDK used by new soft-cell objects is also selected through the
+config layer.
 
 In other words, the main examples are best read as reference workflows for
 the current infrastructure rather than one-command portable demos.

@@ -35,14 +35,11 @@ function netlist = netlist_top_level_gen(VDD, VSS, path, PDK, simulator)
     write_lines(fid, header_lines);
 
     % initialize simulation / includes
-    if matches(PDK, "3400_180nm") && matches(simulator, "spectre")
-        fprintf(fid, '%s\n', netlist_include_line("/nethome/sli741/automation_proj/Modelfile_180n.scs", simulator));
-    elseif matches(PDK, "FreePDK_45nm_VTG")
-        fprintf(fid, '%s\n', netlist_include_line("/nethome/sli741/freepdk/FreePDK45/ncsu_basekit/models/hspice/tran_models/models_nom/PMOS_VTG.inc", simulator));
-        fprintf(fid, '%s\n', netlist_include_line("/nethome/sli741/freepdk/FreePDK45/ncsu_basekit/models/hspice/tran_models/models_nom/NMOS_VTG.inc", simulator));
-    elseif matches(PDK, "TSMC_65nmLP_lvt") && matches(simulator, "spectre")
-        fprintf(fid, 'include "/tools/tsmc/shared/tsmc65ic61/tsmcN65/../models/spectre/toplevel.scs" section=tt_lib"\n');
-    elseif matches(simulator, "spice")
+    include_lines = resolve_model_include_lines(PDK, simulator);
+    for k = 1:1:numel(include_lines)
+        fprintf(fid, '%s\n', include_lines(k));
+    end
+    if isempty(include_lines) && matches(simulator, "spice")
         warning('SPICE model include is not configured for PDK "%s". Top-level netlist was generated without model includes.', PDK);
     end
     fprintf(fid, '%s\n\n', netlist_parameter_line("temperature=27 VDD=" + num2netlist(VDD, simulator) + " VSS=" + num2netlist(VSS, simulator), simulator));
@@ -62,4 +59,15 @@ function write_lines(fid, lines)
     for k = 1:1:length(lines)
         fprintf(fid, '%s\n', lines(k));
     end
+end
+
+function include_lines = resolve_model_include_lines(PDK, simulator)
+    include_lines = strings(0, 1);
+
+    if ~matches(simulator, "spectre")
+        return
+    end
+
+    cfg = get_project_config();
+    include_lines = project_config_model_include(cfg, PDK, simulator);
 end

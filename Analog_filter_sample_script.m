@@ -17,13 +17,10 @@
 % Preparing workspace:
 clear; clc; fclose('all'); % clear workspace and close all files
 
-% Navigate into analog automation project path
-cd 'C:\Users\sandr\Dropbox\brick\Documents\MATLAB\analog_automation_project';
-
-% Add subfolders containing function definitions and Simulink library to
-% the MATLAB path as well. 
-addpath(genpath('analog_auto_functions'));
-addpath('analog_soft_cell_library');
+% Load project config and add the active code paths.
+repo_root = fileparts(mfilename('fullpath'));
+addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
+cfg = setup_project_environment(repo_root);
 
 % Only show custom warnings, which contain the label SoftCells:general
 warning('off', 'all');
@@ -226,7 +223,7 @@ hold off
 
 %% NETLIST GENERATION
 % Specify the folder to store the generated netlists:
-dump = "C:\Users\sandr\OneDrive\Documents\MATLAB\dump";
+dump = cfg.paths.dump_dir;
 
 % Before generating new netlists, clear the old folder.
 delete(fullfile(dump, "*.txt"));
@@ -301,11 +298,9 @@ netlist_cell = {net0; net0b; net1; net1b; net2; net2b; net3; net4; net5; net6; n
 ocn_cell = {ocn0; ocn0b; ocn1; ocn1b; ocn2; ocn2b; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn8b; ocn9; ocn9b; ocn10; ocn10b; ocn11; ocn12};
 myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, "", dump);
 
-% Upload all of the netlists and scripts to the linux server to run.
-% Specify the appropriate server (here, "gamma2") and the specific path
-% within that server ("~/analog_automation/netlist").
+% Upload all of the netlists and scripts to the configured remote target.
 files_cell = [subckts; unique(string(netlist_cell)); unique(string(ocn_cell)); {myshellscript}];
-ssh_upload(files_cell, "gamma2", "~/analog_automation/netlist");
+ssh_upload(files_cell, cfg.remote.server_alias, cfg.remote.netlist_dir);
 
 % Pause here. At this point, the scripts should be in linux server. The
 % instructions after this point should be run only after the spectre
@@ -315,7 +310,7 @@ ssh_upload(files_cell, "gamma2", "~/analog_automation/netlist");
 % Download the spectre results from the server:
 try
     % download files from server (requires password-less SSH)
-    system("scp gamma2:~/analog_automation/netlist/*.txt " + dump);
+    system(sprintf('scp "%s:%s/*.txt" "%s"', cfg.remote.server_alias, cfg.remote.netlist_dir, dump));
 catch
     fprintf("Downloading files from SSH failed!\n")
 end

@@ -8,6 +8,7 @@ The two-stage amplifier example in [Amplifier_two_stage_sample_script.m](/Users/
 For a beginner-friendly catalog of the current soft cells, see [soft-cells.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md).
 For a practical map of where to start by goal, see [entry-points.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md).
 For workflow-oriented onboarding, start with [workflows/README.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md), then see [framework-workflow.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md) and the concrete [two-stage-amplifier.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md) guide.
+For machine-specific setup, see [environment.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md).
 
 ## One-Page Flow
 
@@ -212,7 +213,9 @@ The amplifier example can be summarized as:
 
 ## Practical Notes
 
-The sample scripts currently contain hardcoded local paths and remote-server assumptions, so they are best treated as reference flows rather than portable turnkey demos.
+The active sample scripts now use a small project config layer for the
+default PDK, local paths, remote server aliases, and model-include paths.
+Older exploratory scripts may still contain hardcoded assumptions.
 
 As documentation improves, a useful next step will be separating:
 

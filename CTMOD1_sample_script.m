@@ -15,13 +15,10 @@
 % Preparing workspace:
 clear; clc; fclose('all'); % clear workspace and close all files
 
-% Navigate into analog automation project path
-cd 'C:\Users\sandr\Dropbox\brick\Documents\MATLAB\analog_automation_project';
-
-% Add subfolders containing function definitions and Simulink library to
-% the MATLAB path as well. 
-addpath(genpath('analog_auto_functions'));
-addpath('analog_soft_cell_library');
+% Load project config and add the active code paths.
+repo_root = fileparts(mfilename('fullpath'));
+addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
+cfg = setup_project_environment(repo_root);
 
 % Only show custom warnings, which contain the label SoftCells:general
 warning('off', 'all');

@@ -2,14 +2,9 @@
 % netlisting CT-MOD1
 
 clear; clc; fclose('all');
-cd 'C:\Users\sandr\Dropbox\brick\Documents\MATLAB\analog_automation_project';
-
-% add function/class library
-addpath(genpath('analog_auto_functions'));
-% add soft cells Simulink library
-addpath('analog_soft_cell_library');
-% add delta-sigma model path
-addpath('..\Aman_delta_sigma_models');
+repo_root = fileparts(mfilename('fullpath'));
+addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
+cfg = setup_project_environment(repo_root);
 
 % only show custom warnings
 warning('off', 'all');
@@ -17,7 +12,7 @@ warning('on', 'SoftCells:general');
 
 %% initialize testbench
 mymodel = "dsm_model";
-dump = "C:\Users\sandr\OneDrive\Documents\MATLAB\dump";
+dump = cfg.paths.dump_dir;
 try
     open_system(new_system(mymodel)); % create new simulink file programmatically
 catch
@@ -158,14 +153,14 @@ myshellscript = generate_shellscript("myshellscript", netlist_cell, ocn_cell, ""
 % move onto data processing...
 if netlist_only
     files_cell = [subckts; unique(string(netlist_cell)); unique(string(ocn_cell)); {myshellscript}];
-    ssh_upload(files_cell, "gamma2", "~/analog_automation/netlist");
+    ssh_upload(files_cell, cfg.remote.server_alias, cfg.remote.netlist_dir);
     close_system(mymodel, 0); 
     return; 
 end
 
 try
     % download files from server (requires password-less SSH)
-    system("scp gamma2:~/analog_automation/netlist/*.txt " + dump);
+    system(sprintf('scp "%s:%s/*.txt" "%s"', cfg.remote.server_alias, cfg.remote.netlist_dir, dump));
 catch
     fprintf("Downloading files from SSH failed!\n")
 end
