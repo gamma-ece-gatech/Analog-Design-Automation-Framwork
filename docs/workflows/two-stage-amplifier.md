@@ -1,9 +1,9 @@
 # Two-Stage Amplifier Workflow
 
 This guide uses
-[Amplifier_two_stage_sample_script.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m)
+[Amplifier_two_stage_sample_script.m](../../Amplifier_two_stage_sample_script.m)
 as a worked example of the designer-centered workflow described in
-[framework-workflow.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md).
+[framework-workflow.md](framework-workflow.md).
 
 The point of this page is not to say that every user must drive the flow
 through one script. The point is to show how the current two-stage OTA
@@ -124,10 +124,10 @@ The script:
 
 Key implementation files used in this stage:
 
-- [GmClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/GmClass.m)
-- [integIVzClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/integIVzClass.m)
-- [series_route.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/soft_cell_routers/series_route.m)
-- [connect_route.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/soft_cell_routers/connect_route.m)
+- [GmClass.m](../../analog_auto_functions/class_constructors/GmClass.m)
+- [integIVzClass.m](../../analog_auto_functions/class_constructors/integIVzClass.m)
+- [series_route.m](../../analog_auto_functions/soft_cell_routers/series_route.m)
+- [connect_route.m](../../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 ### Stage 1 inputs and outputs
 
@@ -185,9 +185,9 @@ The script:
 
 Key implementation files used in this stage:
 
-- [netlist_top_level_gen.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/netlisting_scripts/netlist_top_level_gen.m)
-- [generate_shellscript.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/generate_shellscript.m)
-- [ssh_upload.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/ssh_upload.m)
+- [netlist_top_level_gen.m](../../analog_auto_functions/netlist_automation/netlisting_scripts/netlist_top_level_gen.m)
+- [generate_shellscript.m](../../analog_auto_functions/netlist_automation/generate_shellscript.m)
+- [ssh_upload.m](../../analog_auto_functions/netlist_automation/ssh_upload.m)
 
 ### Stage 2 inputs and outputs
 
@@ -245,9 +245,9 @@ The script:
 
 Key implementation files used in this stage:
 
-- [post_extract_oppoint.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/post_extract_scripts/post_extract_oppoint.m)
+- [post_extract_oppoint.m](../../analog_auto_functions/netlist_automation/post_extract_scripts/post_extract_oppoint.m)
 - the other helpers under
-  [post_extract_scripts](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/post_extract_scripts)
+  [post_extract_scripts](../../analog_auto_functions/netlist_automation/post_extract_scripts)
 
 ### Stage 3 inputs and outputs
 
@@ -280,7 +280,7 @@ That is the most important conceptual output of the whole workflow:
 
 | Handoff | Exact artifact type | Current example |
 | --- | --- | --- |
-| Preparation -> Stage 1 | `.md`, `.m` | docs plus [Amplifier_two_stage_sample_script.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m) |
+| Preparation -> Stage 1 | `.md`, `.m` | docs plus [Amplifier_two_stage_sample_script.m](../../Amplifier_two_stage_sample_script.m) |
 | Stage 1 -> Stage 2 | `.m` plus in-memory MATLAB objects | `SineSource`, `Gm1`, `integ1`, sinks, routed model, transfer function `H` |
 | Optional Stage 1 side artifact | unsaved or optionally savable Simulink model | `OTA_sample_design` created with `new_system(...)` |
 | Stage 2 -> remote simulation | `.scs`, `.ocn`, `.tcsh` | generated netlists, extraction scripts, and shell script in the dump directory |

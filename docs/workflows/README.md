@@ -12,10 +12,10 @@ Use these pages when you want to understand:
 
 ## Start Here
 
-- [Framework Workflow](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md):
+- [Framework Workflow](framework-workflow.md):
   the generic designer-centered workflow across preparation, behavioral
   modeling, circuit creation, and back-annotation
-- [Two-Stage Amplifier Workflow](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md):
+- [Two-Stage Amplifier Workflow](two-stage-amplifier.md):
   a worked example showing how the current two-stage OTA sample flow maps
   onto that workflow
 
@@ -23,10 +23,10 @@ Use these pages when you want to understand:
 
 If you are new to the repository:
 
-1. read [architecture.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/architecture.md) for the big-picture structure
-2. read [soft-cells.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md) to see what blocks exist
-3. read [framework-workflow.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md) to understand the stage-based process
-4. read [two-stage-amplifier.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md) for a concrete example
+1. read [architecture.md](../architecture.md) for the big-picture structure
+2. read [soft-cells.md](../soft-cells.md) to see what blocks exist
+3. read [framework-workflow.md](framework-workflow.md) to understand the stage-based process
+4. read [two-stage-amplifier.md](two-stage-amplifier.md) for a concrete example
 
 ## Scope
 

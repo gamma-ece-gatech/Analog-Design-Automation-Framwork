@@ -7,7 +7,7 @@ It is intentionally not tied to one sample script. A script is only one
 possible way to carry state between stages.
 
 For a worked example using the current two-stage OTA sample flow, see
-[two-stage-amplifier.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md).
+[two-stage-amplifier.md](two-stage-amplifier.md).
 
 ## Designer-Centered View
 
@@ -58,7 +58,7 @@ Typical designer questions:
 
 Primary reference:
 
-- [soft-cells.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md)
+- [soft-cells.md](../soft-cells.md)
 
 Typical inputs:
 

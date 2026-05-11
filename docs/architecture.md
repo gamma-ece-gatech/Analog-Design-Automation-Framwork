@@ -3,12 +3,12 @@
 This project is an analog design automation framework built around a **soft-cell abstraction**.
 The core idea is that a design is first assembled from reusable behavioral building blocks, then translated into transistor-level netlists and simulation scripts, and finally refined through back-annotation from circuit simulation results.
 
-The two-stage amplifier example in [Amplifier_two_stage_sample_script.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m) is a good entry point because it exercises the main layers of the framework end to end.
+The two-stage amplifier example in [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m) is a good entry point because it exercises the main layers of the framework end to end.
 
-For a beginner-friendly catalog of the current soft cells, see [soft-cells.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/soft-cells.md).
-For a practical map of where to start by goal, see [entry-points.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md).
-For workflow-oriented onboarding, start with [workflows/README.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/README.md), then see [framework-workflow.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/framework-workflow.md) and the concrete [two-stage-amplifier.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/workflows/two-stage-amplifier.md) guide.
-For machine-specific setup, see [environment.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md).
+For a beginner-friendly catalog of the current soft cells, see [soft-cells.md](soft-cells.md).
+For a practical map of where to start by goal, see [entry-points.md](entry-points.md).
+For workflow-oriented onboarding, start with [workflows/README.md](workflows/README.md), then see [framework-workflow.md](workflows/framework-workflow.md) and the concrete [two-stage-amplifier.md](workflows/two-stage-amplifier.md) guide.
+For machine-specific setup, see [environment.md](environment.md).
 
 ## One-Page Flow
 
@@ -98,7 +98,7 @@ flowchart TD
 ### 1. Top-Level Script
 
 The entry script defines the design problem and drives the whole flow.
-For the two-stage OTA example, [Amplifier_two_stage_sample_script.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/Amplifier_two_stage_sample_script.m) sets amplifier specs, creates soft cells, routes them, predicts AC behavior, generates Spectre and OCEAN files, and back-annotates simulation results.
+For the two-stage OTA example, [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m) sets amplifier specs, creates soft cells, routes them, predicts AC behavior, generates Spectre and OCEAN files, and back-annotates simulation results.
 
 ### 2. Soft-Cell Classes
 
@@ -109,12 +109,12 @@ The framework represents each analog block as a MATLAB object with both:
 
 Examples used by the amplifier flow:
 
-- [SineSource.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/SineSource.m)
-- [GmClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/GmClass.m)
-- [integIVzClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/integIVzClass.m)
-- [IVSink.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/IVSink.m)
+- [SineSource.m](../analog_auto_functions/class_constructors/SineSource.m)
+- [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m)
+- [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m)
+- [IVSink.m](../analog_auto_functions/class_constructors/IVSink.m)
 
-The common modeling behavior for single-input/single-output blocks is defined in [SISOCellClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/SISOCellClass.m).
+The common modeling behavior for single-input/single-output blocks is defined in [SISOCellClass.m](../analog_auto_functions/class_constructors/SISOCellClass.m).
 
 ### 3. Sizing and Topology Selection
 
@@ -122,19 +122,19 @@ The soft-cell constructors do not just store user specifications. They actively 
 
 For example:
 
-- [GmClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/GmClass.m) tries multiple OTA topologies
-- [integIVzClass.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/class_constructors/integIVzClass.m) chooses between active-integrator options
+- [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m) tries multiple OTA topologies
+- [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m) chooses between active-integrator options
 
-These decisions are driven by gm/ID sizing routines under [analog_auto_functions/gmID_sizing_scripts](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/gmID_sizing_scripts), such as [evaluate_Gm_5T_OTA.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/gmID_sizing_scripts/evaluate_Gm_5T_OTA.m).
+These decisions are driven by gm/ID sizing routines under [analog_auto_functions/gmID_sizing_scripts](../analog_auto_functions/gmID_sizing_scripts), such as [evaluate_Gm_5T_OTA.m](../analog_auto_functions/gmID_sizing_scripts/evaluate_Gm_5T_OTA.m).
 
-Those sizing functions use characterization data stored in [gmID_automation](/Users/sli767/Documents/Analog-Design-Automation-Framwork/gmID_automation).
+Those sizing functions use characterization data stored in [gmID_automation](../gmID_automation).
 
 ### 4. Routing and System Assembly
 
 Once blocks are created, they are connected by the routing layer:
 
-- [series_route.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/soft_cell_routers/series_route.m)
-- [connect_route.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/soft_cell_routers/connect_route.m)
+- [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m)
+- [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 This layer does more than connect signals. It also:
 
@@ -164,13 +164,13 @@ The same soft-cell objects are then translated into Spectre netlists.
 
 Key files:
 
-- [netlist_top_level_gen.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/netlisting_scripts/netlist_top_level_gen.m)
-- [netlist_soft_cell_gen.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/netlisting_scripts/netlist_soft_cell_gen.m)
+- [netlist_top_level_gen.m](../analog_auto_functions/netlist_automation/netlisting_scripts/netlist_top_level_gen.m)
+- [netlist_soft_cell_gen.m](../analog_auto_functions/netlist_automation/netlisting_scripts/netlist_soft_cell_gen.m)
 
 For the amplifier example, the important cell-specific generators are:
 
-- [netlist_Gm_cell.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/netlisting_scripts/netlist_Gm_cell.m)
-- [netlist_integIVz_cell.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/netlisting_scripts/netlist_integIVz_cell.m)
+- [netlist_Gm_cell.m](../analog_auto_functions/netlist_automation/netlisting_scripts/netlist_Gm_cell.m)
+- [netlist_integIVz_cell.m](../analog_auto_functions/netlist_automation/netlisting_scripts/netlist_integIVz_cell.m)
 
 These functions turn selected topologies into transistor-level subcircuits with device sizes, biasing, and compensation elements.
 
@@ -178,12 +178,12 @@ These functions turn selected topologies into transistor-level subcircuits with 
 
 After netlisting, the framework generates OCEAN scripts and a batch shell script to run Spectre and extract metrics.
 
-One of the main helpers is [generate_shellscript.m](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/generate_shellscript.m).
+One of the main helpers is [generate_shellscript.m](../analog_auto_functions/netlist_automation/generate_shellscript.m).
 
 The broader simulation and extraction flow lives under:
 
-- [analog_auto_functions/netlist_automation/simulation_scripts](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/simulation_scripts)
-- [analog_auto_functions/netlist_automation/post_extract_scripts](/Users/sli767/Documents/Analog-Design-Automation-Framwork/analog_auto_functions/netlist_automation/post_extract_scripts)
+- [analog_auto_functions/netlist_automation/simulation_scripts](../analog_auto_functions/netlist_automation/simulation_scripts)
+- [analog_auto_functions/netlist_automation/post_extract_scripts](../analog_auto_functions/netlist_automation/post_extract_scripts)
 
 The current scripts assume a remote execution flow using SSH and a Cadence environment.
 
