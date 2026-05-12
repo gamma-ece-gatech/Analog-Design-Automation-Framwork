@@ -15,6 +15,9 @@ Use these pages when you want to understand:
 - [Framework Workflow](framework-workflow.md):
   the generic designer-centered workflow across preparation, behavioral
   modeling, circuit creation, and back-annotation
+- [Sketch-First Mode](sketch-first-mode.md):
+  optional Simulink-first entry path that imports a sketch into a MATLAB
+  script scaffold
 - [Two-Stage Amplifier Workflow](two-stage-amplifier.md):
   a worked example showing how the current two-stage OTA sample flow maps
   onto that workflow

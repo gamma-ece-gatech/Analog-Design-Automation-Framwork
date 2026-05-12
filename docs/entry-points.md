@@ -17,6 +17,8 @@ If your goal is:
   [soft-cells.md](soft-cells.md)
 - understand the designer workflow and stage handoffs:
   [workflows/README.md](workflows/README.md)
+- start from a Simulink sketch and generate a script scaffold:
+  [workflows/sketch-first-mode.md](workflows/sketch-first-mode.md)
 - study the main two-stage amplifier example:
   [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
 - study an active filter example:
@@ -67,6 +69,8 @@ top-level examples.
   soft-cell catalog
 - [workflows/README.md](workflows/README.md):
   workflow index
+- [workflows/sketch-first-mode.md](workflows/sketch-first-mode.md):
+  optional sketch-to-script import flow
 
 ### Soft-Cell Definition Layer
 
@@ -80,6 +84,9 @@ Useful first files:
 - [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m)
 - [ActiveAvClass.m](../analog_auto_functions/class_constructors/ActiveAvClass.m)
 - [CurrentSumClass.m](../analog_auto_functions/class_constructors/CurrentSumClass.m)
+- [import_simulink_softcell_sketch.m](../analog_auto_functions/sketch_first/import_simulink_softcell_sketch.m)
+- [generate_route_plan_from_spec.m](../analog_auto_functions/sketch_first/generate_route_plan_from_spec.m)
+- [generate_connect_plan_from_spec.m](../analog_auto_functions/sketch_first/generate_connect_plan_from_spec.m)
 
 ### Routing And System Assembly Layer
 

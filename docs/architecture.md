@@ -3,6 +3,11 @@
 This project is an analog design automation framework built around a **soft-cell abstraction**.
 The core idea is that a design is first assembled from reusable behavioral building blocks, then translated into transistor-level netlists and simulation scripts, and finally refined through back-annotation from circuit simulation results.
 
+The primary active implementation is still script-first, but the framework
+now also has an optional sketch-first import path that can translate a
+Simulink sketch into a MATLAB script scaffold before rejoining the same
+downstream flow.
+
 The two-stage amplifier example in [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m) is a good entry point because it exercises the main layers of the framework end to end.
 
 For a beginner-friendly catalog of the current soft cells, see [soft-cells.md](soft-cells.md).
@@ -92,6 +97,74 @@ flowchart TD
     improved H(s)
     model vs. circuit comparison"]
 ```
+
+## Entry Variants
+
+The framework now supports two high-level entry styles that converge on the
+same behavioral-routing-netlisting stack.
+
+```mermaid
+flowchart LR
+    A["Script-First
+    MATLAB script defines specs
+    constructors create blocks"] --> C["Shared Core
+    soft-cell objects
+    series_route
+    connect_route
+    netlisting"]
+    B["Sketch-First
+    Simulink sketch defines topology
+    importer derives script scaffold"] --> C
+```
+
+The practical difference is where the first explicit design artifact comes
+from:
+
+- script-first starts from a handwritten `.m` workflow
+- sketch-first starts from a Simulink sketch and turns it into a generated
+  `.m` workflow scaffold
+
+After that point, both flows rely on the same constructors, routing
+helpers, transfer-function assembly, and netlisting layers.
+
+## Sketch-First Import Layer
+
+The sketch-first path is not a separate simulator stack. It is a thin
+import-and-planning layer in front of the existing framework.
+
+```mermaid
+flowchart TD
+    A["Simulink Sketch
+    user places soft-cell blocks"] --> B["extract_softcell_graph
+    recover supported blocks
+    hierarchy
+    raw connections"]
+    B --> C["generate_route_plan_from_spec
+    static series_route plan"]
+    B --> D["generate_connect_plan_from_spec
+    active connect_route plan"]
+    C --> E["generate_m_script_from_spec
+    MATLAB scaffold"]
+    D --> E
+    E --> E2["sync_soft_cells_to_sketch_model
+    optional push-back to sketch"]
+    E2 --> A
+    E --> F["Normal framework execution
+    routing
+    AC prediction
+    netlisting
+    back-annotation"]
+```
+
+This boundary is important for maintainability:
+
+- the sketch is treated as a topology and parameter seed
+- the generated MATLAB script is the artifact that rejoins the main flow
+- the script can optionally push resolved supported values back into the
+  original sketch model
+- runtime routing still uses the standard helpers
+  [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m)
+  and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 ## Layer Summary
 
