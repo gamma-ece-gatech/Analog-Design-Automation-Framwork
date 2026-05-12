@@ -93,6 +93,15 @@ The most concrete worked example is the two-stage OTA flow documented in:
 - [docs/workflows/framework-workflow.md](docs/workflows/framework-workflow.md)
 - [docs/workflows/two-stage-amplifier.md](docs/workflows/two-stage-amplifier.md)
 
+There is also an optional sketch-first onboarding path documented in:
+
+- [docs/workflows/sketch-first-mode.md](docs/workflows/sketch-first-mode.md)
+
+That path starts from a Simulink sketch, imports it into a design spec,
+derives routing and `connect_route(...)` scaffolds, and writes a MATLAB
+script the user can run directly. The generated script can also optionally
+push resolved supported values back into the original sketch model.
+
 ## Environment Assumptions
 
 This repository should currently be treated as an active research/design

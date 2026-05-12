@@ -22,6 +22,12 @@ once. The more natural order is:
 6. generate the circuit implementation
 7. back-annotate circuit results into the model
 
+That ordering can start from either of these active entry styles:
+
+- script-first: write the MATLAB workflow script directly
+- sketch-first: draw or edit a Simulink model first, then import it into a
+  MATLAB script scaffold
+
 That sequence leads to three major working stages, plus one preparation
 step.
 
@@ -42,6 +48,25 @@ flowchart TD
     Back-annotate and refine"]
     F --> G["Updated behavioral model
     ready for another iteration"]
+```
+
+## Entry Styles
+
+The same three-stage framework can now be entered in two different ways.
+
+```mermaid
+flowchart LR
+    A["Script-First Entry
+    user writes MATLAB workflow script"] --> C["Stage 1
+    behavioral model assembly"]
+    B["Sketch-First Entry
+    user draws Simulink sketch"] --> B2["import_simulink_softcell_sketch
+    -> design spec
+    -> generated MATLAB scaffold"] --> C
+    C --> D["Stage 2
+    circuit-level artifacts"]
+    D --> E["Stage 3
+    back-annotate and refine"]
 ```
 
 ## Preparation: Explore The Library
@@ -141,6 +166,50 @@ Important note:
 These artifacts do not have to live in one monolithic script. In the
 current repository, they often live in MATLAB objects created by a script,
 but the conceptual contract is broader than that.
+
+In the newer sketch-first mode, Stage 1 can also begin as a top-level
+Simulink diagram that is imported into a generated script scaffold before
+the rest of the active flow continues.
+
+The important boundary is that the imported model is a seed artifact, while
+the generated `.m` script remains the main handoff into the established
+behavioral, routing, and netlisting flow.
+
+For supported blocks, the generated script can also push resolved values
+back into the original sketch model after construction and routing. That
+gives the sketch-first path a partial round-trip, even though the script
+still remains the main editable workflow artifact.
+
+### Sketch-First Stage 1 Subflow
+
+For sketch-first use, the Stage 1 handoff is more explicit than the older
+object-only description:
+
+```mermaid
+flowchart TD
+    A["Simulink Sketch
+    block placement
+    hierarchy
+    probes
+    rough connectivity"] --> B["extract_softcell_graph
+    normalized spec"]
+    B --> C["generate_route_plan_from_spec
+    series_route plan
+    hierarchy interface plan"]
+    B --> D["generate_connect_plan_from_spec
+    active AC path plan"]
+    C --> E["generate_m_script_from_spec"]
+    D --> E
+    E --> F["Generated MATLAB Script
+    constructors
+    route scaffold
+    connect_route scaffold"]
+    F --> F2["Optional push-back sync
+    sync_soft_cells_to_sketch_model"]
+    F2 --> A
+    F --> G["User fills in unresolved specs
+    and continues through the normal flow"]
+```
 
 ## Stage 2: Create Circuit-Level Artifacts
 

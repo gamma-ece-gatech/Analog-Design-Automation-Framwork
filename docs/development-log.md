@@ -147,6 +147,17 @@ Representative commits:
 - `ce9ba21` on `2026-05-11`: `Add SPICE export to hierarchy experiment`
 - `96d2ca3` on `2026-05-11`: `Add project config layer for PDK and environment setup`
 
+### 2026-05-11: Sketch-first import mode
+
+The next workflow-oriented step added an optional sketch-first entry path.
+
+Main themes:
+
+- Simulink sketch import helpers
+- sketch-to-script scaffold generation
+- explicit documentation that this mode augments, rather than replaces,
+  the existing script-first flow
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -166,6 +177,7 @@ Representative commits:
 | `2026-05-10` | `f6ab31c` | hierarchical soft-cell container experiment added |
 | `2026-05-11` | `710db9c` | SPICE export helpers added |
 | `2026-05-11` | `96d2ca3` | project config layer and explicit PDK/environment setup added |
+| `2026-05-11` | `working tree` | sketch-first Simulink import mode added |
 
 ## How To Maintain This Log
 
