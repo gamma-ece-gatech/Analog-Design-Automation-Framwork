@@ -1,4 +1,6 @@
-# Analog Design Automation Framework
+# GAMMA-Flow
+
+`GAMMA-Flow` is the dedicated name for this analog design automation framework.
 
 This repository is an analog design automation framework built around a
 soft-cell abstraction.

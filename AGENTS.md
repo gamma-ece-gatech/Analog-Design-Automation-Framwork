@@ -2,7 +2,7 @@
 
 ## Objective
 
-This repository is an **analog design automation framework**.
+This repository is **GAMMA-Flow**, an **analog design automation framework**.
 The main goal is to improve its **documentation, structure, and usability** so the codebase is easier to understand and use.
 
 ## Priorities

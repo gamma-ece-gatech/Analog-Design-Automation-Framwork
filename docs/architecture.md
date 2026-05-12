@@ -1,6 +1,6 @@
 # Architecture Overview
 
-This project is an analog design automation framework built around a **soft-cell abstraction**.
+`GAMMA-Flow` is an analog design automation framework built around a **soft-cell abstraction**.
 The core idea is that a design is first assembled from reusable behavioral building blocks, then translated into transistor-level netlists and simulation scripts, and finally refined through back-annotation from circuit simulation results.
 
 The primary active implementation is still script-first, but the framework

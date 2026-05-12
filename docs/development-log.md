@@ -5,7 +5,7 @@ the repository was created.
 
 Scope notes:
 
-- this log is based on local git history through `2026-05-11`
+- this log is based on local git history through `2026-05-12`
 - it focuses on major project changes, not every intermediate commit
 - merge commits are generally omitted unless they mark a visible milestone
 
@@ -118,6 +118,18 @@ Main themes:
 - soft-cell catalog
 - one-page soft-cell docs
 - workflow guides
+
+### 2026-05-12: Sketch-first flow and project naming
+
+The framework gained an optional sketch-first path and a dedicated project
+name: `GAMMA-Flow`.
+
+Main themes:
+
+- Simulink sketch import into MATLAB script scaffolds
+- validated flat and hierarchical OTA sketch-first examples
+- optional push-back sync from resolved script objects into the original sketch
+- documentation updates positioning the project as `GAMMA-Flow`
 - entry-point guidance
 - repository README
 
