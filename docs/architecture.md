@@ -218,6 +218,26 @@ This layer does more than connect signals. It also:
 
 This is where isolated block models become a full amplifier system model.
 
+#### Interstage loading convention
+
+The active framework now follows a simple modeling rule for where loading
+effects should be represented:
+
+- voltage-node loading effects should be modeled in the upstream block
+- current-type loading effects should be modeled in the downstream block
+
+In practice, this means:
+
+- if a downstream block loads an upstream voltage-like node, the upstream
+  block should absorb the resulting gain, impedance, or pole change
+- if a current-output stage drives a downstream block and the receiving
+  block's finite input impedance causes current splitting or loaded
+  current-to-voltage conversion changes, that effect should be represented
+  in the downstream block
+
+This convention is meant to keep interstage modeling consistent and avoid
+splitting the same loading effect across both sides of a connection.
+
 ### 5. Behavioral Prediction
 
 After routing, the framework uses MATLAB control models and Simulink to predict behavior before transistor-level simulation.

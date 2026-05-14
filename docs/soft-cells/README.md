@@ -21,6 +21,8 @@ Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use the
 - [integVVClass](integVVClass.md)
 - [diffVVClass](diffVVClass.md)
 - [RmClass](RmClass.md)
+- [TheveninClass](TheveninClass.md)
+- [NortonClass](NortonClass.md)
 
 ## Summing And Feedback Cells
 

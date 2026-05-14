@@ -179,6 +179,10 @@ function lines = local_block_scaffold(block_spec)
             lines(end + 1) = v + "_BW_min = inf; % TODO";
             lines(end + 1) = v + "_expected_CL = 0; % TODO";
             lines(end + 1) = v + " = GmClass(""" + n + """, " + v + "_Gm_min, " + v + "_Av_min, " + v + "_BW_min, " + v + "_expected_CL, " + local_sys_path_expr(block_spec) + ");";
+        case "NortonClass"
+            lines(end + 1) = v + " = NortonClass(""" + n + """, " + local_sys_path_expr(block_spec) + ");";
+        case "TheveninClass"
+            lines(end + 1) = v + " = TheveninClass(""" + n + """, " + local_sys_path_expr(block_spec) + ");";
         case "integIVzClass"
             k_seed = local_default(block_spec.seed_parameters, 'K_seed', "1");
             lines(end + 1) = v + "_K = " + k_seed + "; % imported seed";

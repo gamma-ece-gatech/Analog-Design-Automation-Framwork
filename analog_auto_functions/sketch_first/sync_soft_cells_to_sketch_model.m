@@ -66,6 +66,10 @@ function local_sync_one_block(block_path, cell_obj)
             local_sync_const(block_path, cell_obj);
         case "GmClass"
             local_sync_gm(block_path, cell_obj);
+        case "NortonClass"
+            local_sync_norton(block_path, cell_obj);
+        case "TheveninClass"
+            local_sync_thevenin(block_path, cell_obj);
         case {"integIVClass", "integIVzClass", "integIVoClass"}
             local_sync_integ(block_path, cell_obj);
         case "RmClass"
@@ -99,6 +103,15 @@ function local_sync_gm(block_path, obj)
     if ~local_set_param_if_exists(block_path, "Gm", obj.Gm)
         local_set_param_if_exists(block_path + "/Gm/DC Gain", "Gain", obj.Gm);
     end
+    local_set_param_if_exists(block_path, "BW", obj.BW);
+end
+
+function local_sync_norton(block_path, obj)
+    local_set_param_if_exists(block_path, "Gm", obj.Gm);
+end
+
+function local_sync_thevenin(block_path, obj)
+    local_set_param_if_exists(block_path, "Av", obj.Rm);
     local_set_param_if_exists(block_path, "BW", obj.BW);
 end
 

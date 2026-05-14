@@ -213,7 +213,7 @@ function port_num = local_dst_port_number(raw_port, fallback)
 end
 
 function port_num = local_normalized_output_port(block_spec, raw_port)
-    if ismember(block_spec.class_name, ["SineSource", "ConstSource", "GmClass", "integIVzClass", "RmClass", "HierarchyCellClass"])
+    if ismember(block_spec.class_name, ["SineSource", "ConstSource", "GmClass", "NortonClass", "integIVzClass", "RmClass", "TheveninClass", "HierarchyCellClass"])
         port_num = 1;
     else
         port_num = raw_port;
@@ -221,7 +221,7 @@ function port_num = local_normalized_output_port(block_spec, raw_port)
 end
 
 function port_num = local_normalized_input_port(block_spec, raw_port)
-    if ismember(block_spec.class_name, ["GmClass", "integIVzClass", "RmClass", "IVSink", "HierarchyCellClass"])
+    if ismember(block_spec.class_name, ["GmClass", "NortonClass", "integIVzClass", "RmClass", "TheveninClass", "IVSink", "HierarchyCellClass"])
         port_num = 1;
     else
         port_num = raw_port;

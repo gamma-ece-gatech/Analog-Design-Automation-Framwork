@@ -415,6 +415,48 @@ RmClass(name, Rm_min, Av_min, BW_min, Cs, expected_CL, differential, model)
 Important gotcha:
 This class only supports negative transimpedance. The constructor rejects positive `Rm_min`.
 
+### `TheveninClass`
+
+- `Role`: Norton-to-Thevenin behavioral adapter
+- `Signal flow`: `current -> voltage`
+- `Use it when`: you want to reinterpret a current-output stage as a voltage-output stage by reusing the preceding stage's `Rout` as the conversion resistance
+- `Avoid it when`: you need a sized active transimpedance circuit with its own topology and internal poles
+- `Behavioral model`: yes
+- `Netlisting`: no direct support today
+
+Constructor:
+
+```matlab
+TheveninClass(name, model)
+```
+
+What it does:
+
+- Leaves the previous current-output stage effectively unloaded on the input side
+- Copies the previous stage's output resistance into its own transimpedance gain and output resistance
+- Forms the output pole from that propagated resistance and the next stage's `Cin`
+
+### `NortonClass`
+
+- `Role`: Thevenin-to-Norton behavioral adapter
+- `Signal flow`: `voltage -> current`
+- `Use it when`: you want to reinterpret a voltage-output stage as a current-output stage by reusing the preceding stage's `Rout` as the Norton shunt resistance
+- `Avoid it when`: you need a sized transconductor or a block that explicitly models downstream current splitting internally
+- `Behavioral model`: yes
+- `Netlisting`: no direct support today
+
+Constructor:
+
+```matlab
+NortonClass(name, model)
+```
+
+What it does:
+
+- Leaves voltage-node loading to the upstream stage
+- Copies the previous stage's output resistance into its own Norton resistance and output resistance
+- Converts the incoming voltage to current with `Gm = 1 / Rn`
+
 ## Summing, Mixing, And Feedback Network Cells
 
 ### `CurrentSumClass`

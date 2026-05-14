@@ -170,6 +170,17 @@ Main themes:
 - explicit documentation that this mode augments, rather than replaces,
   the existing script-first flow
 
+### 2026-05-14: Interstage loading convention clarified
+
+The working tree now documents an explicit soft-cell modeling convention
+for interstage loading:
+
+- voltage-node loading effects should be modeled in the upstream block
+- current-type loading effects should be modeled in the downstream block
+
+This gives the routing and behavioral-model layers a clearer rule for
+deciding where gain, attenuation, and current-splitting effects belong.
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -190,6 +201,7 @@ Main themes:
 | `2026-05-11` | `710db9c` | SPICE export helpers added |
 | `2026-05-11` | `96d2ca3` | project config layer and explicit PDK/environment setup added |
 | `2026-05-11` | `working tree` | sketch-first Simulink import mode added |
+| `2026-05-14` | `working tree` | interstage loading convention documented |
 
 ## How To Maintain This Log
 

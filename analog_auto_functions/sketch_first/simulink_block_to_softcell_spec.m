@@ -257,6 +257,22 @@ function [class_name, constructor_args, seed_parameters, supported, notes] = loc
     supported = false;
 
     switch explicit_class
+        case "NortonClass"
+            class_name = "NortonClass";
+            constructor_args = { ...
+                "unique_name", ...
+                "sys_path"};
+            seed_parameters = struct();
+            supported = true;
+            notes(end + 1) = "Imported " + block_spec.name + " through Tag override as NortonClass.";
+        case "TheveninClass"
+            class_name = "TheveninClass";
+            constructor_args = { ...
+                "unique_name", ...
+                "sys_path"};
+            seed_parameters = struct();
+            supported = true;
+            notes(end + 1) = "Imported " + block_spec.name + " through Tag override as TheveninClass.";
         case "integIVzClass"
             k_seed = local_try_get_param(block_spec.path, 'K');
             class_name = "integIVzClass";
