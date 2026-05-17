@@ -64,13 +64,15 @@ function local_sync_one_block(block_path, cell_obj)
             local_sync_sine(block_path, cell_obj);
         case "ConstSource"
             local_sync_const(block_path, cell_obj);
-        case "GmClass"
+        case {"ActiveAvClass", "PassiveAvClass", "IdealAvClass"}
+            local_sync_av(block_path, cell_obj);
+        case {"GmClass", "IdealGmClass"}
             local_sync_gm(block_path, cell_obj);
         case "NortonClass"
             local_sync_norton(block_path, cell_obj);
         case "TheveninClass"
             local_sync_thevenin(block_path, cell_obj);
-        case {"integIVClass", "integIVzClass", "integIVoClass"}
+        case {"integIVClass", "integIVzClass", "integIVoClass", "IdealintegIVClass"}
             local_sync_integ(block_path, cell_obj);
         case "RmClass"
             local_sync_rm(block_path, cell_obj);
@@ -81,6 +83,13 @@ function local_sync_one_block(block_path, cell_obj)
         otherwise
             warning('SoftCells:general', ...
                 'Sketch sync does not yet support class %s at %s.', cls, block_path);
+    end
+end
+
+function local_sync_av(block_path, obj)
+    if ~local_set_param_if_exists(block_path, "Av", obj.Av)
+        local_set_param_if_exists(block_path + "/Av", "Gain", obj.Av);
+        local_set_param_if_exists(block_path + "/DC Gain", "Gain", obj.Av);
     end
 end
 

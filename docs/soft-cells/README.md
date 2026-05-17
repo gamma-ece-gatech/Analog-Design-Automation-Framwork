@@ -14,8 +14,11 @@ Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use the
 ## Gain And Integrator Cells
 
 - [GmClass](GmClass.md)
+- [IdealGmClass](IdealGmClass.md)
 - [ActiveAvClass](ActiveAvClass.md)
+- [IdealAvClass](IdealAvClass.md)
 - [PassiveAvClass](PassiveAvClass.md)
+- [IdealintegIVClass](IdealintegIVClass.md)
 - [integIVzClass](integIVzClass.md)
 - [integIVoClass](integIVoClass.md)
 - [integVVClass](integVVClass.md)

@@ -80,6 +80,14 @@ These currently have direct dispatch in `netlist_soft_cell_gen`:
 
 Those base classes are framework plumbing. Most users should instantiate the subclasses described below instead.
 
+### Behavioral-only soft cells
+
+These are useful for system modeling, but they are intentionally excluded from transistor-level netlisting:
+
+- `IdealGmClass`
+- `IdealAvClass`
+- `IdealintegIVClass`
+
 ## Hierarchy And Organization Cells
 
 ### `HierarchyCellClass`
@@ -254,6 +262,32 @@ It tries a `5T OTA`, then `telescopic OTA`, then `folded cascode OTA`, and keeps
 Use this first if:
 You are building a two-stage amplifier where the first stage should convert a small differential voltage into a current.
 
+### `IdealGmClass`
+
+- `Role`: ideal behavioral transconductance block with explicit output loading
+- `Signal flow`: `voltage -> current`
+- `Use it when`: you want a fixed `Gm` placeholder without synthesis
+- `Avoid it when`: you need a realizable OTA implementation or transistor-level netlist
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+IdealGmClass(name, Gm, Rout, CL, model)
+```
+
+What it assumes:
+
+- `Rin = Inf`
+- `Cin = 0`
+- `Rout` is the assigned output impedance facing downstream
+- `Cout = CL`
+- transfer function is `Gm`, with an output pole derived from `Rout * CL` when both are finite
+
+Why it matters:
+This is the cleanest way to place an ideal transconductor into a larger behavioral model when you want explicit output loading but do not want the sizing flow or OTA topology selection involved.
+
 ### `ActiveAvClass`
 
 - `Role`: active voltage gain block
@@ -284,6 +318,59 @@ How it chooses hardware:
 
 Use this when:
 You need a general-purpose voltage amplifier in a filter or feedback loop.
+
+### `IdealAvClass`
+
+- `Role`: ideal behavioral voltage gain block with explicit output loading
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you want a fixed-gain amplifier placeholder without synthesis
+- `Avoid it when`: you need a realizable active implementation or transistor-level netlist
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+IdealAvClass(name, gain, Rout, CL, differential, model)
+```
+
+What it assumes:
+
+- `Rin = Inf`
+- `Cin = 0`
+- `Rout` is the assigned output impedance facing downstream
+- `Cout = CL`
+- transfer function is just the constant gain
+
+Why it matters:
+This is the cleanest way to drop an op-amp abstraction into a larger system model when you already know the gain and output loading assumptions and do not want the sizing flow involved.
+
+### `IdealintegIVClass`
+
+- `Role`: ideal behavioral current-input integrator with explicit output loading
+- `Signal flow`: `current -> voltage`
+- `Use it when`: you want a fixed integrator placeholder without synthesis
+- `Avoid it when`: you need a realizable active integrator or transistor-level netlist
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+IdealintegIVClass(name, Cint, Rout, CL, differential, model)
+```
+
+What it assumes:
+
+- `K = 1 / Cint`
+- `Rin = Inf`
+- `Cin = 0`
+- `Rout` is the assigned output impedance facing downstream
+- `Cout = CL`
+- transfer function is `K / s`, with an output pole derived from `Rout * CL` when both are finite
+
+Why it matters:
+This is the cleanest way to place an ideal current-input integrator into a larger behavioral model when you want no upstream loading, a simple mock integration capacitor, and explicit output loading assumptions.
 
 ### `PassiveAvClass`
 

@@ -14,7 +14,13 @@ function netlist = netlist_soft_cell_gen(soft_cell, top_level_netlist, path)
     % Outputs:
     %   netlist [str]: returns path to netlist
 
-    if isa(soft_cell, "HierarchyCellClass")
+    if ~soft_cell.is_netlistable
+        warning('SoftCells:general', ...
+            "WARNING: %s (%s) is marked non-netlistable. Netlisting is skipped.", ...
+            soft_cell.unique_name, class(soft_cell));
+        netlist = top_level_netlist;
+
+    elseif isa(soft_cell, "HierarchyCellClass")
         warning('SoftCells:general', ...
             "WARNING: %s is a hierarchy-only container soft cell. Netlisting is skipped; netlist its child soft cells individually.", ...
             soft_cell.unique_name);
