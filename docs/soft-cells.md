@@ -37,6 +37,7 @@ These are the easiest places to start because they appear in the sample flows an
 - `ActiveAvClass`
 - `integVVClass`
 - `RCnetSumFBClass`
+- `RCFBVoltageGainShellClass`
 - `RCnetNSumClass`
 - `CurrentSumClass`
 - `ClkCompClass`
@@ -587,6 +588,32 @@ What makes it special:
 
 Use this when:
 You are synthesizing Rauch-style or similar feedback filters.
+
+### `RCFBVoltageGainShellClass`
+
+- `Role`: behavioral shell that collapses an `RCnetSumFBClass` loop around a downstream voltage-gain chain
+- `Signal flow`: `voltage -> voltage`
+- `Use it when`: you want a compact approximation of an RC feedback loop whose output drives one or more voltage gain blocks before feeding back into RC arm 2
+- `Avoid it when`: you need the original internal soft cells to remain explicit for detailed loading, routing, or netlisting
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+RCFBVoltageGainShellClass(name, upstream_Rout, R_array, C_array, chain_dc_gain, chain_gbw, model)
+```
+
+What makes it special:
+
+- It keeps the shell input open so it does not load the upstream block.
+- It uses a Miller-style approximation on RC arm 2 using the negative-feedback factor `1 + |A0|`.
+- It multiplies the RC input transfer function by the downstream chain DC gain.
+- It adds a second pole at the detected gain-chain GBW.
+
+See also:
+
+- [soft-cells/RCFBVoltageGainShellClass.md](soft-cells/RCFBVoltageGainShellClass.md)
 
 ### `RCnetNSumClass`
 

@@ -31,6 +31,7 @@ Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use the
 
 - [CurrentSumClass](CurrentSumClass.md)
 - [RCnetSumFBClass](RCnetSumFBClass.md)
+- [RCFBVoltageGainShellClass](RCFBVoltageGainShellClass.md)
 - [RCnetNSumClass](RCnetNSumClass.md)
 - [MvClass](MvClass.md)
 

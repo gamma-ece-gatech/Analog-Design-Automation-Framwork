@@ -181,6 +181,19 @@ for interstage loading:
 This gives the routing and behavioral-model layers a clearer rule for
 deciding where gain, attenuation, and current-splitting effects belong.
 
+### 2026-05-18: RC feedback shell experiment added
+
+The working tree now includes a dedicated behavioral reduction experiment
+for RC feedback wrapped around a voltage-gain chain.
+
+Main themes:
+
+- detect `RCnetSumFBClass` plus downstream `AvClass` feedback motifs in a routed model
+- collapse that loop into a new `RCFBVoltageGainShellClass`
+- approximate the loop with a Miller-based RC input transfer function,
+  chain DC gain, and a second pole at the detected chain GBW
+- keep the shell input unloaded and the shell output idealized for now
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -202,6 +215,7 @@ deciding where gain, attenuation, and current-splitting effects belong.
 | `2026-05-11` | `96d2ca3` | project config layer and explicit PDK/environment setup added |
 | `2026-05-11` | `working tree` | sketch-first Simulink import mode added |
 | `2026-05-14` | `working tree` | interstage loading convention documented |
+| `2026-05-18` | `working tree` | RC feedback shell experiment and wrapper class added |
 
 ## How To Maintain This Log
 
