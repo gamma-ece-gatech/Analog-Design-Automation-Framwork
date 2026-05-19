@@ -37,6 +37,7 @@ These are the easiest places to start because they appear in the sample flows an
 - `ActiveAvClass`
 - `integVVClass`
 - `RCnetSumFBClass`
+- `RCFBShuntShuntClass`
 - `RCFBVoltageGainShellClass`
 - `RCnetNSumClass`
 - `CurrentSumClass`
@@ -588,6 +589,28 @@ What makes it special:
 
 Use this when:
 You are synthesizing Rauch-style or similar feedback filters.
+
+### `RCFBShuntShuntClass`
+
+- `Role`: behavioral two-input shunt-shunt RC feedback shell
+- `Signal flow`: `voltage + voltage -> voltage`
+- `Use it when`: you want port 1 to inherit the previous stage's `Rout` as a series source resistance while port 2 remains a real shunt-loaded feedback arm
+- `Avoid it when`: you need explicit downstream output loading or transistor-level netlisting
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+RCFBShuntShuntClass(name, op_array, R_array, C_array, RL, CL, "voltage", differential, model)
+```
+
+What makes it special:
+
+- Port 1 is intentionally open at the interface, so it does not shunt-load the upstream block.
+- Port 1 still uses the propagated upstream `Rout` inside the shell transfer function.
+- Port 2 loads its source with `R2 || C2`.
+- The shell implements `Vout/V1 = Zx/Zs` and `Vout/V2 = Zx/Z2`.
 
 ### `RCFBVoltageGainShellClass`
 
