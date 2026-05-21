@@ -340,7 +340,7 @@ classdef SumClass < SoftCellClass
                 for i = 1:1:dest_num
                     dest_cell = dest.block{i};
                     fprintf("%s: Reloading Rin at %s's port %d...\tnew_Rin = %sOhms\tRin_dst = %sOhms\n", ...
-                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Rout), num2spectre(dest_cell.Rint(dest.port(i))));
+                        obj.unique_name, dest_cell.unique_name, dest.port(i), num2spectre(new_Rout), num2spectre(dest_cell.Rin(dest.port(i))));
                     try
                         dest_cell.modify_Rin(new_Rout, dest.port(i));
                     catch

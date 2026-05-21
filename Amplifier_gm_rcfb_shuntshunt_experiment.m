@@ -20,7 +20,7 @@ Fin = 10e3;
 VCM = 0.9;
 CL = 1e-12;
 
-GBW = 10e6;
+GBW = 50e6;
 Cc = 1e-12;
 
 Gm_min = GBW * 2 * pi * Cc;

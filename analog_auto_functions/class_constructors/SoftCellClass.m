@@ -37,6 +37,7 @@ classdef SoftCellClass < handle
     properties (Hidden = true)
         PDK string % choose out of [3400_180nm, TSMC_65nmLP_lvt, or FreePDK_45nm_VTG]
         feedback_sumblks = struct('sumblk', {[]}, 'loopgain', [], 'mixing_type', {[]})
+        feedback_loading_applied logical = false
         VDD {mustBeNumeric}
         VSS {mustBeNumeric}
         VDD_net string = "VDD"
