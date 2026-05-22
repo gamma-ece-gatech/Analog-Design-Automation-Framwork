@@ -57,6 +57,7 @@ classdef RCFBShuntShuntClass < SumFBClass
 
             obj.input_type = "voltage";
             obj.output_type = "voltage";
+            obj.queries_upstream_output_impedance = true;
             obj.differential = differential;
             obj.is_netlistable = false;
 

@@ -32,6 +32,7 @@ classdef TheveninClass < SISOCellClass
             obj.tf = base_tf;
             obj.input_type = "current";
             obj.output_type = "voltage";
+            obj.queries_upstream_output_impedance = true;
 
             % The input is intentionally open-circuit so upstream Rout is
             % propagated into this block instead of being shunted away.

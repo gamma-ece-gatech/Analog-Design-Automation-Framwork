@@ -32,6 +32,7 @@ classdef SoftCellClass < handle
         hierarchy_group string = "" % slash-delimited logical hierarchy label
         is_hierarchy_container logical = false
         is_netlistable logical = true
+        queries_upstream_output_impedance logical = false
     end
 
     properties (Hidden = true)
@@ -75,6 +76,24 @@ classdef SoftCellClass < handle
             % store hierarchy metadata for a child soft cell
             obj.parent_container = container;
             obj.hierarchy_group = container.hierarchy_group + "/" + obj.unique_name;
+        end
+
+        function loading_Rout = get_export_Rout(obj, out_num)
+            % Return the output resistance exported to downstream blocks.
+            % By default this matches the block's routed output impedance.
+            if nargin < 2
+                out_num = 1;
+            end
+            loading_Rout = obj.get_Rout(out_num);
+        end
+
+        function loading_Cout = get_export_Cout(obj, out_num)
+            % Return the output capacitance exported to downstream blocks.
+            % By default this matches the block's routed output capacitance.
+            if nargin < 2
+                out_num = 1;
+            end
+            loading_Cout = obj.get_Cout(out_num);
         end
     end
 end

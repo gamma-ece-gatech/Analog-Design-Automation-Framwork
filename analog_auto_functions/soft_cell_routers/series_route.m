@@ -26,16 +26,25 @@ function series_route(in, in_num, out, out_num, path)
     % connect Simulink blocks
     add_line(path, in.unique_name + "/" + num2str(in_num), out.unique_name + "/" + num2str(out_num));
 
+    downstream_queries_upstream = false;
+    if isprop(out, "queries_upstream_output_impedance")
+        downstream_queries_upstream = out.queries_upstream_output_impedance;
+    end
+
     % load cells with the resistances
     out_Rin = out.get_Rin(out_num); 
-    in_Rout = in.get_Rout(in_num);
-    in.load_Rout(out_Rin, in_num);
+    in_Rout = in.get_export_Rout(in_num);
+    if ~downstream_queries_upstream
+        in.load_Rout(out_Rin, in_num);
+    end
     out.load_Rin(in_Rout, out_num);
 
     % load cells with capacitances
-    in_Cout = in.get_Cout(in_num); 
+    in_Cout = in.get_export_Cout(in_num); 
     out_Cin = out.get_Cin(out_num);
-    in.load_Cout(out_Cin, in_num);
+    if ~downstream_queries_upstream
+        in.load_Cout(out_Cin, in_num);
+    end
     out.load_Cin(in_Cout, out_num);
 
     if contains(class(out), 'integIV') || contains(class(out), 'integCo')

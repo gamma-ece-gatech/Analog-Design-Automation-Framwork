@@ -30,6 +30,7 @@ classdef NortonClass < SISOCellClass
             obj.tf = base_tf;
             obj.input_type = "voltage";
             obj.output_type = "current";
+            obj.queries_upstream_output_impedance = true;
 
             % Voltage-node loading should be handled in the upstream block,
             % so this adapter presents an open input.
