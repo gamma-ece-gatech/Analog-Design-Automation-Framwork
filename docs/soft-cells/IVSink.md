@@ -31,6 +31,22 @@ out_sink = IVSink("out_sink", "voltage", Inf, 10e-12, 1, mymodel);
 series_route(integ1, 1, out_sink, 1, mymodel);
 ```
 
+## Transfer Function
+
+For AC transfer-function assembly, `IVSink` is modeled as:
+
+```text
+H(s) = 1
+```
+
+Its real mathematical effect comes from loading:
+
+- `Rload` contributes output-side resistive loading to the driving cell
+- `Cload` contributes output-side capacitive loading to the driving cell
+
+So the sink is unity as a transfer block, but it changes the upstream
+cell's transfer function through loading.
+
 ## Good Match
 
 - Output observation

@@ -39,6 +39,17 @@ sine1 = SineSource("sine1", 10e3, 0, 0.9, 0.9, "voltage", 1, mymodel);
 series_route(sine1, 1, Gm1, 1, mymodel);
 ```
 
+## Transfer Function
+
+For AC transfer-function assembly, `SineSource` is modeled as:
+
+```text
+H(s) = 1
+```
+
+The sinusoidal waveform itself belongs to the time-domain source model.
+In the routed small-signal graph, this block is a unity injection point.
+
 ## Good Match
 
 - OTA examples

@@ -38,13 +38,20 @@ CL = 1e-12;
 av = IdealAvClass("av", 20, 100e3, CL, 1, mymodel);
 ```
 
-## Behavior Summary
+## Transfer Function
+
+The ideal voltage-gain law is:
+
+```text
+H(s) = A0
+```
+
+This class also assumes:
 
 - `Rin = Inf`
 - `Cin = 0`
 - `Rout` is the assigned output impedance facing downstream
 - `Cout = CL`
-- transfer function is just the constant gain `Av`
 
 ## Watch Out For
 

@@ -30,6 +30,19 @@ rm = RmClass(name, Rm_min, Av_min, BW_min, Cs, expected_CL, differential, mymode
 rm = RmClass("rm1", -10e3, 50, 10e6, 100e-15, 2e-12, 1, mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = Rm / ((1 + s/omega_fs) * (1 + s/omega_out))
+omega_fs  = 2*pi*fs
+omega_out = 2*pi*fout
+```
+
+So `RmClass` is modeled as an inverting current-to-voltage stage with two
+finite poles: one internal op-amp pole and one output pole.
+
 ## Good Match
 
 - Sensor-front-end concepts

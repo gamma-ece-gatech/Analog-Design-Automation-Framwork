@@ -39,6 +39,14 @@ the shell uses:
 When `RL = inf` and `CL = 0`, this reduces to the exact shunt-shunt form
 you described.
 
+In signal-flow form, the shell output is:
+
+```text
+Vout(s) = sign1 * (Zx/Zs) * V1(s) + sign2 * (Zx/Z2) * V2(s)
+```
+
+where the signs come from `op_array`.
+
 ## Constructor
 
 ```matlab

@@ -31,6 +31,29 @@ comp = CompClass(name, tp_min, Av_min, max_offset, expected_CL, mymodel);
 comp = CompClass("comp1", 2e-9, 50, 10e-3, 1e-12, mymodel);
 ```
 
+## Transfer Function
+
+`CompClass` is not best understood as one detailed linear gain formula.
+Its behavioral abstraction is:
+
+- differential input summation
+- internal pole-derived timing estimates
+- output decision behavior represented mainly by propagation delay
+
+The final delay is set from the larger of:
+
+```text
+tp_SR  = (VOH - VOL) / (2 * SR)
+tp_lin = 1 / (omega_fs * sqrt(fout/fs))
+tpp    = max(tp_SR, tp_lin)
+```
+
+and the transfer object is updated with:
+
+```text
+IODelay = tpp
+```
+
 ## Good Match
 
 - Continuous-time comparison stages

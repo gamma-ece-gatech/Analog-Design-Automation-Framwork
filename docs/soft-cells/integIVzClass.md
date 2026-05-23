@@ -31,6 +31,24 @@ integ1 = integIVzClass("integ1", 1/Cc, Av2_min, fnd_min, CL, 1, mymodel);
 series_route(Gm1, 1, integ1, 1, mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = K / s
+```
+
+If output loading creates the non-dominant pole, the model becomes:
+
+```text
+H(s) = K / (s * (1 + s/omega_fnd))
+omega_fnd = |gm| / Cout
+```
+
+So `integIVzClass` is an ideal current-to-voltage integrator at low
+frequency, with one extra high-frequency pole when loaded.
+
 ## Good Match
 
 - Two-stage amplifiers

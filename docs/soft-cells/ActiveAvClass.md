@@ -31,6 +31,31 @@ Av1 = ActiveAvClass("Av1", -Av_min, GBW, Cst, C1t, "N", 1, mymodel);
 Av1.set_VOCM(VCM);
 ```
 
+## Transfer Function
+
+There are two constructor-level cases.
+
+Single-stage or buffer-like case:
+
+```text
+H(s) = A0
+```
+
+Two-stage case with compensation pole:
+
+```text
+H(s) = A0 / (1 + s/omega_fs)
+omega_fs = 1 / (Rs * Cs)
+```
+
+If output loading later creates a finite output pole, the effective model
+is multiplied by:
+
+```text
+1 / (1 + s/omega_out)
+omega_out = 1 / (Rout * Cout)
+```
+
 ## Implementation Idea
 
 ```mermaid

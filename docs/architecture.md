@@ -180,6 +180,15 @@ The framework represents each analog block as a MATLAB object with both:
 - a transfer-function model for fast system prediction
 - a matching Simulink block for time-domain modeling
 
+That transfer-function layer is not uniform across all classes:
+
+- some cells use direct SISO `tf(...)` models
+- some use multi-input `sumblk(...)` models
+- some utility blocks use identity placeholders or delay-only behavior
+
+For the math-first family-by-family breakdown, see
+[soft-cell-transfer-functions.md](soft-cell-transfer-functions.md).
+
 Examples used by the amplifier flow:
 
 - [SineSource.m](../analog_auto_functions/class_constructors/SineSource.m)

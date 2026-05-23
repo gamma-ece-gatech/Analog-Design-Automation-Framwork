@@ -45,6 +45,20 @@ series_route(n1, 1, sum1, 1, mymodel);
 - The voltage-to-current conversion gain becomes:
   `Gm = 1 / Rn`
 
+## Transfer Function
+
+The adapter law is:
+
+```text
+H(s) = gm_N = 1 / Rn
+```
+
+where `Rn` is the propagated upstream output resistance.
+
+`NortonClass` does not add its own pole in the constructor. By framework
+convention, output-side current loading is handled in the downstream
+receiving block instead.
+
 ## Good Match
 
 - Voltage-output stages that need to hand off into a current-input block

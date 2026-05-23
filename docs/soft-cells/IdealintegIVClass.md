@@ -37,14 +37,28 @@ integ = IdealintegIVClass(name, Cint, Rout, CL, differential, mymodel);
 integ = IdealintegIVClass("integ1", 100e-15, 100e3, 1e-12, 1, mymodel);
 ```
 
-## Behavior Summary
+## Transfer Function
 
-- `K = 1 / Cint`
+The ideal current-input integrator law is:
+
+```text
+H(s) = K / s
+K = 1 / Cint
+```
+
+When `Rout` and `CL` are both finite, the class adds:
+
+```text
+H(s) = K / (s * (1 + s/omega_fnd))
+omega_fnd = 1 / (Rout * CL)
+```
+
+This class also assumes:
+
 - `Rin = Inf`
 - `Cin = 0`
 - `Rout` is the assigned output impedance facing downstream
 - `Cout = CL`
-- transfer function is `K / s`, with an added output pole at `1 / (2*pi*Rout*CL)` when both `Rout` and `CL` are finite
 
 ## Watch Out For
 

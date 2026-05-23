@@ -33,6 +33,17 @@ comp{i} = ClkCompClass(sprintf("comp%d", i), comp_tp, comp_offset, CL, 1, mymode
 comp{i}.set_Fs(Fs);
 ```
 
+## Transfer Function
+
+`ClkCompClass` is modeled mainly as a comparison interface plus a delay:
+
+```text
+IODelay = tp
+```
+
+So the key mathematical quantity is propagation delay, not a standalone
+small-signal gain formula.
+
 ## Good Match
 
 - Flash ADC synthesis

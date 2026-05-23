@@ -31,6 +31,28 @@ mv = MvClass(name, Av_min, GBW_min, fnd_min, expected_CL, mymodel);
 mv = MvClass("mv1", 20, 10e6, 30e6, 2e-12, mymodel);
 ```
 
+## Transfer Function
+
+`MvClass` has asymmetric differential input paths.
+
+Positive-side arm:
+
+```text
+H1(s) = A0 * (1 + s/omega_zmx) / ((1 + s/omega_fs) * (1 + s/omega_pm))
+```
+
+Negative-side arm:
+
+```text
+H2(s) = -A0 / (1 + s/omega_fs)
+```
+
+If output loading creates another pole, both arms are multiplied by:
+
+```text
+1 / (1 + s/omega_out)
+```
+
 ## Good Match
 
 - Differential signal-path cleanup

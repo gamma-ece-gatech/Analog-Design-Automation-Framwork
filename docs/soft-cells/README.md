@@ -2,6 +2,9 @@
 
 This folder contains one-page guides for the user-facing soft cells in the framework.
 Use [../soft-cells.md](../soft-cells.md) as the high-level catalog, then use these pages when you want a more visual, example-driven explanation of a specific block.
+For the math-first reference for how the library's behavioral transfer
+functions are defined,
+see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 
 ## Sources And Probes
 

@@ -31,6 +31,17 @@ sine1 = ImpulseSource("sine1", Fs, N, VCM, "current", 1, mymodel);
 series_route(sine1, 1, sum1, 1, mymodel);
 ```
 
+## Transfer Function
+
+For AC transfer-function assembly, `ImpulseSource` is modeled as:
+
+```text
+H(s) = 1
+```
+
+The impulse behavior is part of the time-domain excitation model. In the
+routed small-signal graph, the source is a unity entry point.
+
 ## Good Match
 
 - Delta-sigma loop studies

@@ -30,6 +30,25 @@ diff = diffVVClass(name, K, C_ideal, Av_min, GBW_min, Cs, CL, differential, mymo
 diff = diffVVClass("diff1", 1e6, 1e-12, 50, 10e6, 100e-15, 1e-12, 1, mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = K_eff * s / ((1 + s/omega_BW) * (1 + s/omega_fnd))
+```
+
+with the realized differentiator scale and poles computed as:
+
+```text
+K_eff     = A0 * R * C / (1 + A0)
+omega_BW  = (1 + A0) / (R * C)
+omega_fnd = 1 / (Rs * Cs)
+```
+
+So `diffVVClass` is the differentiator counterpart of `integVVClass`,
+with a zero at the origin and two finite poles.
+
 ## Good Match
 
 - Control or filter concepts that explicitly need differentiation

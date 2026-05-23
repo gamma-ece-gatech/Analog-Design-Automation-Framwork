@@ -45,6 +45,26 @@ series_route(th1, 1, load1, 1, mymodel);
 - When the next stage contributes `Cin`, `TheveninClass` uses that capacitance with the propagated output resistance to create its output pole:
   `BW = 1 / (2*pi*Rout*Cout)`
 
+## Transfer Function
+
+The current-to-voltage gain is the propagated effective Thevenin
+resistance:
+
+```text
+H(s) = Rth_eff
+```
+
+If output loading creates a pole, the model becomes:
+
+```text
+H(s) = Rth_eff / (1 + s/omega_p)
+omega_p = 1 / (Rth_eff * Cout)
+```
+
+The key point is that `Rth_eff` is not a fixed constructor argument. It is
+resolved from the upstream stage's exported `Rout` and any parallel output
+loading seen after the adapter.
+
 ## Good Match
 
 - Current-output OTA stages that need to hand off into a voltage-input block

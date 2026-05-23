@@ -31,6 +31,28 @@ rdac = RdacClass("rdac", QTZ_b, FSR, Rsum, 1, mymodel);
 series_route(rdac, 1, sum1, 2, mymodel);
 ```
 
+## Transfer Function
+
+`RdacClass` is a weighted multi-input DAC:
+
+```text
+y(s) = sum_{i=1..N} A_i * d_i(s)
+```
+
+where each `d_i` is one thermometer arm input.
+
+For the implemented thermometer case, the arm gains are calibrated from:
+
+```text
+A_i = (FSR/2) * (R_i / (R_u * N * Rout))
+```
+
+If output loading creates a pole, every arm is multiplied by:
+
+```text
+1 / (1 + s/omega_BW)
+```
+
 ## Good Match
 
 - CT delta-sigma feedback paths

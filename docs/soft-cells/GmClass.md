@@ -48,6 +48,24 @@ series_route(sine1, 1, Gm1, 1, mymodel);
 series_route(Gm1, 1, integ1, 1, mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = gm
+```
+
+If output loading creates a finite output pole, the model becomes:
+
+```text
+H(s) = gm / (1 + s/omega_p)
+omega_p = 1 / (Rout * Cout)
+```
+
+So `GmClass` is a transconductance with an optional first-order output
+pole set by the resolved output loading.
+
 ## Implementation Idea
 
 ```mermaid

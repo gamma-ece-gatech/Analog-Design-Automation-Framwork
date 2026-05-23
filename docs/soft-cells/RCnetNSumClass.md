@@ -32,6 +32,26 @@ sumN = RCnetNSumClass(name, op_array, R_array, C_array, output_type, differentia
 sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R1t R3t R2t], [0 C1t 0], "voltage", 1, mymodel);
 ```
 
+## Transfer Function
+
+`RCnetNSumClass` generalizes the two-arm RC sum to `N` inputs:
+
+```text
+y(s) = sum_{i=1..N} H_i(s) * u_i(s)
+```
+
+Each arm takes one of these forms:
+
+- `H_i(s) = A_i`
+- `H_i(s) = A_i * s`
+- `H_i(s) = A_i * (1 + s/omega_zi)`
+
+and all arms may share the output-pole factor:
+
+```text
+1 / (1 + s/omega_BW)
+```
+
 ## Good Match
 
 - Tow-Thomas filters

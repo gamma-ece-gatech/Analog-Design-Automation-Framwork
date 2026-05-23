@@ -30,6 +30,26 @@ co = integCoClass(name, Co, Resr, input_type, mymodel);
 co = integCoClass("co1", 10e-12, 1, "voltage", mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = 1 + s/omega_zco
+omega_zco = 1 / (Resr * Co)
+```
+
+As output loading is resolved, the class may also add:
+
+- a capacitor pole from the resolved parallel output resistance
+- a further loading pole from added downstream capacitance
+
+So the loaded form is approximately:
+
+```text
+H(s) ~ (1 + s/omega_zco) / ((1 + s/omega_fo) * (1 + s/omega_fld))
+```
+
 ## Good Match
 
 - Output-stage load modeling

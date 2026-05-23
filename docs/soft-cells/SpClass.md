@@ -31,6 +31,23 @@ sp = SpClass(name, vdo, io_nom, io_max, Rpo_max, Gpo_min, VGS_max, mymodel);
 sp = SpClass("sp1", 0.2, 10e-6, 20e-6, 50e3, 1e-3, 0.6, mymodel);
 ```
 
+## Transfer Function
+
+`SpClass` is a two-arm pass-element family block:
+
+```text
+y(s) = H1(s) * u1(s) + H2(s) * u2(s)
+```
+
+Its subclasses define the exact arm gains, but the common loading pattern
+is a shared output pole:
+
+```text
+1 / (1 + s/omega_BW)
+```
+
+and a bypass zero on arm 1 controlled by `zby`.
+
 ## Good Match
 
 - Specialized conductance studies

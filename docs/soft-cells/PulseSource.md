@@ -30,6 +30,17 @@ src = PulseSource("src", frequency, delay, amplitude, duty_cycle, rise_fall_time
 clk = PulseSource("clk", 10e6, 0, 0.9, 0.5, 1e-9, 0.9, "voltage", 0, mymodel);
 ```
 
+## Transfer Function
+
+For AC transfer-function assembly, `PulseSource` is also modeled as:
+
+```text
+H(s) = 1
+```
+
+Its edge timing and waveform shape matter in Simulink transient
+simulation, not in the small-signal transfer-function graph.
+
 ## Good Match
 
 - Slewing experiments

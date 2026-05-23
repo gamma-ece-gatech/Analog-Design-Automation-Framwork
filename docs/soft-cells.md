@@ -10,6 +10,9 @@ It is meant for someone who is new to the repository and wants to answer questio
 
 If you are new to the framework, read [architecture.md](architecture.md) first, then come back here.
 For diagram-heavy one-pagers, see [soft-cells/README.md](soft-cells/README.md).
+For the math-first reference for how each soft cell's behavioral transfer
+function is defined, see
+[soft-cell-transfer-functions.md](soft-cell-transfer-functions.md).
 
 ## How To Read This Page
 
@@ -21,6 +24,24 @@ Each soft cell is described using the same ideas:
 - `Avoid it when`: the practical situation where another cell is usually better
 - `Behavioral model`: whether it participates in MATLAB/Simulink prediction
 - `Netlisting`: whether `netlist_soft_cell_gen` currently supports transistor-level generation
+
+## Transfer-Function Contract
+
+At the framework level, every soft cell carries a behavioral model, but
+the mathematical form is not the same for every class.
+
+- many analog blocks are straightforward SISO gain, pole, zero, or
+  integrator models
+- sum-family blocks are multi-input weighted sums with one transfer path
+  per arm
+- sources, sinks, and hierarchy helpers are usually modeled as unity
+  placeholders for AC assembly
+- comparator families are modeled mainly through input summation plus
+  propagation delay
+
+That distinction matters when you are auditing or extending the library.
+Use the dedicated reference page for the actual formulas:
+[soft-cell-transfer-functions.md](soft-cell-transfer-functions.md).
 
 ## Quick Status Guide
 

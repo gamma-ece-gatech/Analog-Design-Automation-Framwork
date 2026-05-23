@@ -31,6 +31,17 @@ vref{i} = ConstSource(sprintf("vref%d", i), 2*i*VCM/(M + 1), "voltage", 1, mymod
 series_route(vref{i}, 1, comp{i}, 2, mymodel);
 ```
 
+## Transfer Function
+
+For AC transfer-function assembly, `ConstSource` is modeled as:
+
+```text
+H(s) = 1
+```
+
+Its job in the transfer-function graph is to provide a fixed named source
+node, not to add its own poles or zeros.
+
 ## Good Match
 
 - Flash ADC reference ladders

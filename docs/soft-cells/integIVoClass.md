@@ -30,6 +30,18 @@ integ = integIVoClass(name, K, Av_min, GBW_min, Cs, expected_CL, differential, m
 integ = integIVoClass("integ", -1e6, 100, 10e6, 100e-15, 2e-12, 1, mymodel);
 ```
 
+## Transfer Function
+
+Constructor-level model:
+
+```text
+H(s) = K / (s * (1 + s/omega_fnd))
+omega_fnd = (1 + |A0|) / (Rs * Cs)
+```
+
+Compared with `integIVzClass`, this version starts with the non-dominant
+pole already included in the constructor model.
+
 ## Good Match
 
 - Current-to-voltage integrators with more explicit output-drive needs

@@ -46,6 +46,17 @@ That gives you:
 - child soft cells created inside that subsystem
 - hierarchy metadata on each child such as `hierarchy_group`
 
+## Transfer Function
+
+`HierarchyCellClass` has no intrinsic analog transfer behavior:
+
+```text
+H(s) = 1
+```
+
+It is a container only. The child soft cells inside the subsystem carry
+the real poles, zeros, gains, and loading behavior.
+
 ## Important Notes
 
 - This class is intentionally virtual. It is not circuit-backed.

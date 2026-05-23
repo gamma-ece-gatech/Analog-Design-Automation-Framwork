@@ -37,13 +37,27 @@ gm = IdealGmClass(name, Gm, Rout, CL, mymodel);
 gm = IdealGmClass("gm1", 1e-3, 100e3, 1e-12, mymodel);
 ```
 
-## Behavior Summary
+## Transfer Function
+
+The ideal transconductance law is:
+
+```text
+H(s) = gm
+```
+
+When both `Rout` and `CL` are finite, the class adds the output pole:
+
+```text
+H(s) = gm / (1 + s/omega_p)
+omega_p = 1 / (Rout * CL)
+```
+
+This class also assumes:
 
 - `Rin = Inf`
 - `Cin = 0`
 - `Rout` is the assigned output impedance facing downstream
 - `Cout = CL`
-- transfer function is `Gm`, with an output pole at `1 / (2*pi*Rout*CL)` when both `Rout` and `CL` are finite
 
 ## Watch Out For
 

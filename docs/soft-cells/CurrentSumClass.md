@@ -33,6 +33,24 @@ series_route(sine1, 1, sum1, 1, mymodel);
 series_route(rdac, 1, sum1, 2, mymodel);
 ```
 
+## Transfer Function
+
+`CurrentSumClass` is a two-input current combiner:
+
+```text
+y(s) = Ai1 * i1(s) + Ai2 * i2(s)
+```
+
+If output loading creates a pole, the loaded form becomes:
+
+```text
+y(s) = (Ai1 * i1(s) + Ai2 * i2(s)) / (1 + s/omega_p)
+omega_p = 1 / (Rout * Cout)
+```
+
+As virtual-ground loading is resolved, the arm gains are re-scaled from
+the effective output resistance seen at the summing node.
+
 ## Good Match
 
 - Loop-filter summation
