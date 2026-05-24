@@ -205,6 +205,46 @@ Why this variant exists:
 - it gives a current active example of overlapping feedback metadata in
   the routing layer
 
+### Nested-Loop Tracing Note
+
+The current loop-gain tracer can usually identify both feedback closures in
+Design 4 because the inner and outer loops close around different
+`SumFBClass` objects.
+
+For this sample, that means:
+
+- the inner loop is traced around `sum_fb_23`
+- the outer loop is traced around `sum_fb_12`
+
+The important modeling convention is that the two extracted loop gains are
+not symmetric.
+
+For the inner loop, the tracer follows the local closure:
+
+```text
+sum_fb_23 -> gm3 -> gm3_bridge -> sum_fb_23
+```
+
+So the reported inner-loop gain does not include the outer shell or the
+`gm2` stage.
+
+For the outer loop, the tracer follows the longer embedded path:
+
+```text
+sum_fb_12 -> gm2 -> gm2_bridge -> sum_fb_23 -> gm3 -> gm3_bridge -> sum_fb_12
+```
+
+So the reported outer-loop gain keeps the inner loop active in the traced
+forward path rather than explicitly opening it first.
+
+This is useful for compensation-oriented design work, but it is not a full
+multiloop return-ratio extraction. In other words:
+
+- inner-loop LG is effectively local, with the outer loop absent from the
+  traced path
+- outer-loop LG is evaluated with the inner loop still embedded in the
+  path
+
 ## What The Script Produces
 
 The script:

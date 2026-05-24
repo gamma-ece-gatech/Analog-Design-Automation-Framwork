@@ -218,6 +218,24 @@ The working tree now documents how the soft-cell library actually defines
 behavioral transfer functions across the active class families.
 
 Main themes:
+- per-cell transfer-function math added to the soft-cell one-pagers
+- a shared transfer-function reference added for cross-library behavior
+
+### 2026-05-24: Nested Miller loop-gain tracing behavior documented
+
+The working tree now documents how the current loop-gain tracer behaves in
+the active nested-Miller `3 GM + 2 RCFB` workflow.
+
+Main themes:
+
+- explicit note that the tracer can identify separate inner and outer loop
+  closures when they terminate at different `SumFBClass` shells
+- clarification that the inner-loop gain is traced locally around its own
+  closure
+- clarification that the outer-loop gain is traced with the inner loop
+  still embedded in the forward path
+- documentation positioning this as a practical design-oriented convention,
+  not a formal multiloop return-ratio extraction
 
 - explicit formulas for SISO gain and integrator cells, multi-arm RC and
   DAC cells, and delay-driven comparator models

@@ -89,3 +89,7 @@ is omitted and the shell reduces to `H_in(s) * A0`.
 - This is a behavioral-only approximation.
 - It is meant for the specific two-arm `RCnetSumFBClass` feedback motif.
 - It does not yet participate in transistor-level netlisting.
+- More generally, the routing-layer loop-gain tracer is sum-cell centric:
+  in nested-loop topologies it can identify separate inner and outer
+  closures, but the outer-loop trace keeps the inner loop embedded in the
+  forward path instead of explicitly opening it first.

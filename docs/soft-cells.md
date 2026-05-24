@@ -632,6 +632,7 @@ What makes it special:
 - Port 1 still uses the propagated upstream `Rout` inside the shell transfer function.
 - Port 2 loads its source with `R2 || C2`.
 - The shell implements `Vout/V1 = Zx/Zs` and `Vout/V2 = Zx/Z2`.
+- In nested-shell topologies, the current loop tracer can report both inner and outer loop gains, but the outer-loop trace keeps the inner shell embedded in the forward path.
 
 ### `RCFBVoltageGainShellClass`
 

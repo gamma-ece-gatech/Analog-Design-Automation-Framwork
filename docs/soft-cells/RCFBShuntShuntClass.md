@@ -67,3 +67,23 @@ sumfb = RCFBShuntShuntClass(name, op_array, R_array, C_array, RL, CL, "voltage",
 - It keeps the output idealized, so downstream loading is intentionally
   left outside the shell model.
 - It is specialized for exactly two input arms.
+- When several `SumFBClass` shells are nested, the current loop-gain
+  tracer treats each shell as its own closure point. That usually lets it
+  report both an inner and outer loop gain, but the outer loop is traced
+  with the inner shell still embedded in the forward path rather than
+  explicitly opened first.
+
+## Nested-Loop Note
+
+In the current nested-Miller workflow, two `RCFBShuntShuntClass` blocks
+can coexist in one routed signal chain.
+
+The loop tracer handles that case pragmatically:
+
+- the inner shell gets a local loop-gain trace around its own closure
+- the outer shell gets a longer loop-gain trace that still passes through
+  the inner shell
+
+That behavior is intentional for the current design workflow because it
+gives a useful compensation-oriented view, even though it is not a formal
+multiloop return-ratio decomposition.
