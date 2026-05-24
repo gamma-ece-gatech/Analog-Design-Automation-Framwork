@@ -32,11 +32,12 @@ If you are new to the repository, use this order:
 
 1. [Architecture Overview](docs/architecture.md)
 2. [Soft-Cell Catalog](docs/soft-cells.md)
-3. [Entry Points Guide](docs/entry-points.md)
-4. [Workflow Guides](docs/workflows/README.md)
-5. [Environment Configuration](docs/environment.md)
-6. [Development Log](docs/development-log.md)
-7. [Two-Stage Amplifier Sample Script](Amplifier_two_stage_sample_script.m)
+3. [Soft-Cell Transfer-Function Math Reference](docs/soft-cell-transfer-functions.md)
+4. [Entry Points Guide](docs/entry-points.md)
+5. [Workflow Guides](docs/workflows/README.md)
+6. [Environment Configuration](docs/environment.md)
+7. [Development Log](docs/development-log.md)
+8. [Two-Stage Amplifier Sample Script](Amplifier_two_stage_sample_script.m)
 
 ## Main Documentation
 
@@ -44,6 +45,9 @@ If you are new to the repository, use this order:
   high-level framework structure and main layers
 - [docs/soft-cells.md](docs/soft-cells.md):
   current soft-cell catalog and usage guidance
+- [docs/soft-cell-transfer-functions.md](docs/soft-cell-transfer-functions.md):
+  math-first reference for how each soft cell's behavioral transfer
+  function is defined
 - [docs/entry-points.md](docs/entry-points.md):
   where to start by goal
 - [docs/workflows/README.md](docs/workflows/README.md):
@@ -79,6 +83,9 @@ If you are new to the repository, use this order:
   Simulink soft-cell library
 - [gmID_automation](gmID_automation):
   characterization data and related automation support
+- [examples](examples):
+  supporting experiments, testbenches, and sketch models that do not need
+  to live at the repository root
 - [docs](docs):
   documentation
 
@@ -90,10 +97,11 @@ The active documentation now describes the framework in three major stages:
 2. create circuit-level artifacts
 3. back-annotate and refine
 
-The most concrete worked example is the two-stage OTA flow documented in:
+The most concrete worked examples are the OTA flows documented in:
 
 - [docs/workflows/framework-workflow.md](docs/workflows/framework-workflow.md)
 - [docs/workflows/two-stage-amplifier.md](docs/workflows/two-stage-amplifier.md)
+- [docs/workflows/miller-ota-family.md](docs/workflows/miller-ota-family.md)
 
 There is also an optional sketch-first onboarding path documented in:
 
@@ -133,5 +141,7 @@ These are usually not the best first stops for onboarding:
 - [mask_icons](mask_icons)
 - [local_xterm](local_xterm)
 
-The dated `testbench_*.m` scripts are also better treated as reference or
-exploratory material than as the primary entry path.
+The dated scripts under [examples/testbenches](examples/testbenches) and
+the supporting experiments under [examples/experiments](examples/experiments)
+are also better treated as reference material than as the primary entry
+path.

@@ -6,8 +6,9 @@ naturally works through a design problem.
 It is intentionally not tied to one sample script. A script is only one
 possible way to carry state between stages.
 
-For a worked example using the current two-stage OTA sample flow, see
-[two-stage-amplifier.md](two-stage-amplifier.md).
+For worked examples using the current OTA sample flows, see
+[two-stage-amplifier.md](two-stage-amplifier.md) and
+[miller-ota-family.md](miller-ota-family.md).
 
 ## Designer-Centered View
 

@@ -24,7 +24,7 @@ warning('on', 'SoftCells:general');
 amplitude = 0.9;
 Fin = 10e3;
 VCM = 0.9;
-CL = 10e-12;
+CL = 1e-12;
 
 Av_total = 100; %#ok<NASGU>
 GBW = 10e6;
@@ -93,23 +93,23 @@ gm1_bridge = TheveninClass("gm1_bridge", mymodel);
 % parameters back to the requested 1-ohm forward arm.
 sum_fb = RCnetSumFBClass( ...
     "sum_fb", {"+", "-"}, [10 Inf], [0 cc_target], Inf, 0, "voltage", 1, mymodel);
-sum_fb.R = [1 Inf];
-sum_fb.C = [0 cc_target];
-sum_fb.RL = Inf;
-sum_fb.CL = 0;
-sum_fb.Rin = [1 Inf];
-sum_fb.Cin = [0 0];
-sum_fb.Rout = 1;
-sum_fb.Cout = cc_target;
-sum_fb.inherent_Rin = [1 Inf];
-sum_fb.inherent_Cin = [0 0];
-sum_fb.inherent_Rout = 1;
-sum_fb.inherent_Cout = cc_target;
-sum_fb.set_Av(1, 1);
-sum_fb.set_Av(-cc_target, 2);
-sum_fb.set_BW(1/(2*pi*cc_target));
+% sum_fb.R = [10 Inf];
+% sum_fb.C = [0 cc_target];
+% sum_fb.RL = Inf;
+% sum_fb.CL = 0;
+% sum_fb.Rin = [10 Inf];
+% sum_fb.Cin = [0 0];
+% sum_fb.Rout = 1;
+% sum_fb.Cout = cc_target;
+% sum_fb.inherent_Rin = [10 Inf];
+% sum_fb.inherent_Cin = [0 0];
+% sum_fb.inherent_Rout = 1;
+% sum_fb.inherent_Cout = cc_target;
+% sum_fb.set_Av(1, 1);
+% sum_fb.set_Av(-cc_target, 2);
+% sum_fb.set_BW(1/(2*pi*cc_target));
 
-Av2 = ActiveAvClass("Av2", av2_dc_target, GBW, cc_target, CL, "N", 1, mymodel);
+Av2 = ActiveAvClass("Av2", 10, GBW, cc_target, CL, "N", 1, mymodel);
 Av2.set_Av(av2_dc_target);
 
 %% ROUTE THE MODEL
@@ -129,7 +129,7 @@ Simulink.BlockDiagram.arrangeSystem(mymodel);
 save_system(mymodel);
 
 %% PLOT AC RESPONSE
-fig = figure('Visible', 'off', 'Name', 'Gm + RCnetSumFB frequency response');
+fig = figure('Visible', 'on', 'Name', 'Gm + RCnetSumFB frequency response');
 ac = bodeplot(H);
 setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
 grid on
@@ -151,7 +151,7 @@ phase_gm1 = squeeze(phase_gm1);
 writematrix([freq_hz(:), 20*log10(abs(mag_gm1(:))), phase_gm1(:)], ...
     fullfile(dump_dir, "gm1_output_frequency_response.csv"));
 
-fig_gm1 = figure('Visible', 'off', 'Name', 'Gm1 output frequency response');
+fig_gm1 = figure('Visible', 'on', 'Name', 'Gm1 output frequency response');
 subplot(2, 1, 1);
 semilogx(freq_hz, 20*log10(abs(mag_gm1)), 'LineWidth', 1.2);
 grid on
@@ -166,8 +166,8 @@ ylabel('Phase (deg)');
 
 drawnow;
 print(fig_gm1, fullfile(dump_dir, "gm1_output_frequency_response.png"), '-dpng', '-r150');
-close(fig);
-close(fig_gm1);
+% close(fig);
+% close(fig_gm1);
 
 ac_BW = bandwidth(H)/2/pi;
 ac_GBW = getGainCrossover(H, 1)/2/pi;

@@ -21,6 +21,8 @@ If your goal is:
   [workflows/sketch-first-mode.md](workflows/sketch-first-mode.md)
 - study the main two-stage amplifier example:
   [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
+- study the Miller and nested-Miller OTA family example:
+  [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
 - study an active filter example:
   [Analog_filter_sample_script.m](../Analog_filter_sample_script.m)
 - study a delta-sigma example:
@@ -42,7 +44,8 @@ If you are new to the repository, this is the most useful reading order:
 2. read [soft-cells.md](soft-cells.md)
 3. read [workflows/README.md](workflows/README.md)
 4. open [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
-5. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
+5. then open [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
+6. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [RCFBShuntShuntClass.m](../analog_auto_functions/class_constructors/RCFBShuntShuntClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 That path gives the clearest first tour of the active framework flow.
 
@@ -53,6 +56,7 @@ These are the most visible example entry points at the repository root.
 | Entry point | Type | Purpose | Current status | When to use it |
 | --- | --- | --- | --- | --- |
 | [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m) | example script | two-stage Miller OTA flow from behavioral assembly through netlisting and back-annotation | primary active example | first example for most new users |
+| [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m) | example script | behavioral comparison of two-stage and three-stage Miller OTA families using explicit feedback shells | active reference example | when comparing OTA architecture variants before circuit generation |
 | [Analog_filter_sample_script.m](../Analog_filter_sample_script.m) | example script | active-filter assembly and comparison across multiple topologies | active reference example | when studying RC summing cells, active gain cells, and multi-loop filter assembly |
 | [CTMOD1_sample_script.m](../CTMOD1_sample_script.m) | example script | continuous-time delta-sigma model construction and transient evaluation | active reference example | when studying mixed analog-digital system assembly, comparators, and DAC/comparator interaction |
 
@@ -141,8 +145,10 @@ Not every top-level folder is equally useful for onboarding.
 - [local_xterm](../local_xterm):
   support material, not a primary conceptual entry point
 
-The dated `testbench_*.m` files at the repository root are better treated as
-exploratory or reference scripts than as primary onboarding entry points.
+The dated scripts under [../examples/testbenches](../examples/testbenches)
+and the supporting experiments under
+[../examples/experiments](../examples/experiments) are better treated as
+exploratory or reference material than as primary onboarding entry points.
 
 ## Practical Scope Notes
 

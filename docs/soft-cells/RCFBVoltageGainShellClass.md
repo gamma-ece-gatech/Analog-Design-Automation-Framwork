@@ -82,7 +82,7 @@ is omitted and the shell reduces to `H_in(s) * A0`.
 
 ## See It In A Sample Flow
 
-- [Amplifier_gm_rcfb_shell_experiment.m](../../Amplifier_gm_rcfb_shell_experiment.m)
+- [Amplifier_gm_rcfb_shell_experiment.m](../../examples/experiments/Amplifier_gm_rcfb_shell_experiment.m)
 
 ## Watch Out For
 

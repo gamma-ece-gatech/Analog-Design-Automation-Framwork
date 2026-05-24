@@ -5,7 +5,7 @@ the repository was created.
 
 Scope notes:
 
-- this log is based on local git history through `2026-05-12`
+- this log is based on local git history through `2026-05-23`
 - it focuses on major project changes, not every intermediate commit
 - merge commits are generally omitted unless they mark a visible milestone
 
@@ -194,6 +194,40 @@ Main themes:
   chain DC gain, and a second pole at the detected chain GBW
 - keep the shell input unloaded and the shell output idealized for now
 
+### 2026-05-23: Miller OTA family sample flow and exported feedback impedance
+
+The working tree now includes a broader OTA architecture sample flow and a
+clearer impedance-export convention for closed-loop blocks.
+
+Main themes:
+
+- `get_export_Rout()` and `get_export_Cout()` support on soft cells
+- `queries_upstream_output_impedance` routing flag for blocks such as
+  `TheveninClass`, `NortonClass`, and `RCFBShuntShuntClass`
+- annotation-only feedback metadata during `connect_route(...)`
+- a new Miller OTA family sample script spanning:
+  - two-stage `Gm -> integIVz`
+  - two-stage explicit shunt-shunt RC feedback
+  - three-stage `Gm -> shell -> Gm -> integIVz`
+  - three-stage nested-shell `Gm` chain
+- a detailed workflow guide for the new sample family
+
+### 2026-05-23: Soft-cell transfer-function math audit
+
+The working tree now documents how the soft-cell library actually defines
+behavioral transfer functions across the active class families.
+
+Main themes:
+
+- explicit formulas for SISO gain and integrator cells, multi-arm RC and
+  DAC cells, and delay-driven comparator models
+- documented distinction between constructor-level transfer functions and
+  the later load-dependent poles and zeros introduced during routing
+- clearer docs for multi-input transfer-function families such as
+  `CurrentSumClass` and `RdacClass`
+- a dedicated transfer-function reference page linked from the catalog and
+  architecture docs
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -216,6 +250,8 @@ Main themes:
 | `2026-05-11` | `working tree` | sketch-first Simulink import mode added |
 | `2026-05-14` | `working tree` | interstage loading convention documented |
 | `2026-05-18` | `working tree` | RC feedback shell experiment and wrapper class added |
+| `2026-05-23` | `working tree` | Miller OTA family sample flow and exported feedback impedance routing added |
+| `2026-05-23` | `working tree` | soft-cell transfer-function math audited and documented |
 
 ## How To Maintain This Log
 

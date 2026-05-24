@@ -73,7 +73,7 @@ The config layer is wired into the main example flows:
 - [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
 - [Analog_filter_sample_script.m](../Analog_filter_sample_script.m)
 - [CTMOD1_sample_script.m](../CTMOD1_sample_script.m)
-- [testbench_04_06_2026_CTMOD1_netlisting.m](../testbench_04_06_2026_CTMOD1_netlisting.m)
+- [testbench_04_06_2026_CTMOD1_netlisting.m](../examples/testbenches/testbench_04_06_2026_CTMOD1_netlisting.m)
 
 The broader codebase still contains older exploratory scripts, so expect
 some legacy paths outside these active entry points.

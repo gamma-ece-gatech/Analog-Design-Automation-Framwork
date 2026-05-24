@@ -224,8 +224,8 @@ This tells the importer which constructor scaffold to emit.
 The current implementation has been exercised against these repository
 models:
 
-- [OTA_sample_design.slx](/Users/sli767/Documents/Analog-Design-Automation-Framwork/OTA_sample_design.slx)
-- [OTA_hierarchy_experiment.slx](/Users/sli767/Documents/Analog-Design-Automation-Framwork/OTA_hierarchy_experiment.slx)
+- [OTA_sample_design.slx](/Users/sli767/Documents/Analog-Design-Automation-Framwork/examples/sketches/OTA_sample_design.slx)
+- [OTA_hierarchy_experiment.slx](/Users/sli767/Documents/Analog-Design-Automation-Framwork/examples/sketches/OTA_hierarchy_experiment.slx)
 
 Generated scaffolds:
 

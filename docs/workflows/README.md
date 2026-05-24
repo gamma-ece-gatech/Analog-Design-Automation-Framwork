@@ -21,6 +21,9 @@ Use these pages when you want to understand:
 - [Two-Stage Amplifier Workflow](two-stage-amplifier.md):
   a worked example showing how the current two-stage OTA sample flow maps
   onto that workflow
+- [Miller OTA Family Workflow](miller-ota-family.md):
+  a behavioral comparison flow for two-stage and three-stage
+  Miller-compensated OTA variants built from the current soft-cell library
 
 ## How To Use This Section
 
@@ -30,6 +33,8 @@ If you are new to the repository:
 2. read [soft-cells.md](../soft-cells.md) to see what blocks exist
 3. read [framework-workflow.md](framework-workflow.md) to understand the stage-based process
 4. read [two-stage-amplifier.md](two-stage-amplifier.md) for a concrete example
+5. read [miller-ota-family.md](miller-ota-family.md) when you want the
+   current architecture-comparison flow for Miller and nested-Miller OTA variants
 
 ## Scope
 
