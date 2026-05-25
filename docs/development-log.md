@@ -246,6 +246,26 @@ Main themes:
 - a dedicated transfer-function reference page linked from the catalog and
   architecture docs
 
+### 2026-05-25: Initial switched-capacitor soft-cell experiment
+
+The working tree now includes the first compact switched-capacitor
+behavioral scaffolding aimed at sketch-first and event-driven modeling.
+
+Main themes:
+
+- `ClockPhaseClass` added as reusable clock-phase metadata for sampled-data cells
+- `TrackHoldClass` extended to support:
+  - condensed event-driven mode for end-of-track state updates
+  - waveform mode for more explicit within-phase evolution
+- back-to-back track/hold charge-sharing experiment added as a compact
+  event-driven sample flow
+- `SwitchedCapLinkClass` added as a first event-driven soft-cell boundary
+  for phase-controlled charge redistribution between storage nodes
+- `analog_soft_cells.slx` augmented with an initial compact `Switched Cap Link`
+  block for sketch-first placement and future Simulink-based SC topology capture
+- active note: the Simulink-facing link block is now instantiable and smoke-tested,
+  but its standalone block-test plot export still needs cleanup
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -270,6 +290,7 @@ Main themes:
 | `2026-05-18` | `working tree` | RC feedback shell experiment and wrapper class added |
 | `2026-05-23` | `working tree` | Miller OTA family sample flow and exported feedback impedance routing added |
 | `2026-05-23` | `working tree` | soft-cell transfer-function math audited and documented |
+| `2026-05-25` | `working tree` | initial switched-capacitor event-driven T/H and switched-cap link experiment added |
 
 ## How To Maintain This Log
 
