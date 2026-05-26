@@ -1,13 +1,17 @@
 %% Sample script for switched-capacitor track-and-hold exploration
-% This script creates a lightweight sampled-data testbench around the new
-% ClockPhaseClass and TrackHoldClass in condensed event-driven mode. The
-% input is a quasi-static staircase ramp so the sampled output is easy to
-% inspect in time domain.
+% This script uses the option-2 switched-capacitor primitives to build a
+% single-capacitor track-and-hold equivalent:
+%   - SampleCapClass owns the held state
+%   - TrackSourceLinkClass predicts the end-of-track value
+%
+% The input is a quasi-static staircase ramp so the sampled output is easy
+% to inspect in time domain.
 
 clear; clc; fclose('all');
 
 repo_root = fileparts(mfilename('fullpath'));
 addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
+addpath(genpath(fullfile(repo_root, 'analog_soft_cell_library')));
 cfg = setup_project_environment(repo_root);
 
 warning('off', 'all');
@@ -59,13 +63,18 @@ set_param(mymodel, 'Solver', 'ode45');
 set_param(mymodel, 'StopTime', num2str(Tstop));
 set_param(mymodel, 'MaxStep', num2str(Ts/pts_per_sample));
 
-th1 = TrackHoldClass("th1", clk_phi, Chold, Ron, Rsrc, VOCM, mymodel, "event");
+update_sc_soft_cell_library();
+
+cap1 = SampleCapClass("cap1", Chold, VOCM, mymodel);
+track1 = TrackSourceLinkClass("track1", clk_phi, Ron, Rsrc, mymodel, "event");
+track1.configure_from_cap(cap1);
 
 src_block = mymodel + "/vin_src";
 src_mon_block = mymodel + "/vin_mon";
 gate_block = mymodel + "/track_gate";
 gate_mon_block = mymodel + "/track_gate_mon";
 out_mon_block = mymodel + "/vout_mon";
+cap_state_fb = mymodel + "/cap_state_fb";
 
 add_block('simulink/Sources/From Workspace', src_block);
 set_param(src_block, 'VariableName', 'input_ts');
@@ -76,7 +85,7 @@ set_param(src_mon_block, 'VariableName', 'vin_mon');
 set_param(src_mon_block, 'SaveFormat', 'Structure With Time');
 set_param(src_mon_block, 'Position', [310 40 430 70]);
 
-local_add_phase_pulse(mymodel, "track_gate", clk_phi, [120 155 230 185]);
+sc_add_phase_pulse(mymodel, "track_gate", clk_phi, [120 155 230 185]);
 
 add_block('simulink/Sinks/To Workspace', gate_mon_block);
 set_param(gate_mon_block, 'VariableName', 'track_gate_mon');
@@ -88,11 +97,28 @@ set_param(out_mon_block, 'VariableName', 'vout_mon');
 set_param(out_mon_block, 'SaveFormat', 'Structure With Time');
 set_param(out_mon_block, 'Position', [510 95 630 125]);
 
-set_param(th1.get_block_path(), 'Position', [290 95 410 125]);
+add_block('simulink/Sources/Constant', mymodel + "/share_zero");
+set_param(mymodel + "/share_zero", 'Value', '0');
+set_param(mymodel + "/share_zero", 'Position', [250 180 300 210]);
+
+add_block('simulink/Sources/Constant', mymodel + "/phi_zero");
+set_param(mymodel + "/phi_zero", 'Value', '0');
+set_param(mymodel + "/phi_zero", 'Position', [250 230 300 260]);
+
+add_block('simulink/Discrete/Memory', cap_state_fb);
+set_param(cap_state_fb, 'Position', [475 92 515 126]);
+
+set_param(track1.get_block_path(), 'Position', [290 85 430 135]);
+set_param(cap1.get_block_path(), 'Position', [540 70 715 190]);
 
 add_line(mymodel, 'vin_src/1', 'vin_mon/1');
-add_line(mymodel, 'vin_src/1', 'th1/1');
-add_line(mymodel, 'th1/1', 'vout_mon/1');
+sc_route_track_link(mymodel, "vin_src", 1, track1, cap1, "track_gate", ...
+    'MemoryBlockName', "cap_state_fb", ...
+    'MemoryPosition', [475 92 515 126], ...
+    'ShareInputBlock', "share_zero", ...
+    'SharePhaseBlock', "phi_zero");
+
+add_line(mymodel, 'cap1/1', 'vout_mon/1');
 add_line(mymodel, 'track_gate/1', 'track_gate_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
@@ -137,23 +163,8 @@ saveas(gcf, plot_path);
 
 fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
-fprintf('Track time = %0.3e s\n', th1.get_track_time());
-fprintf('Acquisition tau = %0.3e s\n', th1.get_acquisition_tau());
-fprintf('Residual settling factor exp(-ttrack/tau) = %0.3f\n', th1.get_track_settling_alpha());
+fprintf('Track time = %0.3e s\n', track1.get_track_time());
+fprintf('Acquisition tau = %0.3e s\n', track1.get_acquisition_tau(cap1));
+fprintf('Residual settling factor exp(-ttrack/tau) = %0.3f\n', track1.get_track_settling_alpha(cap1));
 fprintf('Predicted end-of-track value for Vin = 1 V from 0 V start = %0.3f V\n', ...
-    th1.predict_end_of_track_value(0, 1));
-
-function local_add_phase_pulse(model_name, block_name, clock_phase, position)
-    block_path = model_name + "/" + block_name;
-    Ts_local = clock_phase.get_period();
-    duty_local = 100 * clock_phase.get_track_time() / Ts_local;
-    phase_delay_local = clock_phase.phase_offset * Ts_local;
-
-    add_block('simulink/Sources/Pulse Generator', block_path);
-    set_param(block_path, 'PulseType', 'Time based');
-    set_param(block_path, 'Amplitude', '1');
-    set_param(block_path, 'Period', num2str(Ts_local));
-    set_param(block_path, 'PulseWidth', num2str(duty_local));
-    set_param(block_path, 'PhaseDelay', num2str(phase_delay_local));
-    set_param(block_path, 'Position', position);
-end
+    track1.predict_track(cap1, 0, 1));

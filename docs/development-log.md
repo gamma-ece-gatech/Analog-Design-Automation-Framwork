@@ -266,6 +266,52 @@ Main themes:
 - active note: the Simulink-facing link block is now instantiable and smoke-tested,
   but its standalone block-test plot export still needs cleanup
 
+Later in the same experiment, the switched-capacitor structure was
+refined toward a more composable option-2 primitive split:
+
+- `SampleCapClass` added as the single storage-state owner for sampled
+  capacitor voltage
+- `TrackSourceLinkClass` added as a pure source-to-capacitor acquisition
+  predictor for phase-end updates
+- `SwitchedCapLinkClass` narrowed to a pure charge-sharing candidate
+  predictor rather than a second state owner
+- `analog_soft_cells.slx` refreshed with compact `Sample Cap`,
+  `Track Source Link`, and updated `Switched Cap Link` blocks
+- a complete two-cap sketch-first sample now exists that combines:
+  - one source-track link
+  - two sample-cap state cells
+  - one switched-cap sharing link
+  - external phase gates for `phi1` and `phi2`
+
+### 2026-05-26: Switched-capacitor docs and one-pagers added
+
+The working tree now includes the first documentation layer dedicated to
+the sampled-data and switched-capacitor experiments.
+
+Main themes:
+
+- a dedicated `switched-capacitor-modeling.md` guide
+- soft-cell one-pagers added for:
+  - `ClockPhaseClass`
+  - `TrackHoldClass`
+  - `SampleCapClass`
+  - `TrackSourceLinkClass`
+  - `SwitchedCapLinkClass`
+- the main soft-cell catalog now includes a sampled-data and
+  switched-capacitor section
+- entry-point and workflow index pages now link the switched-capacitor
+  docs and sample scripts directly
+
+Later in the same work, `TrackHoldClass` was retired from the active
+switched-capacitor path:
+
+- existing SC examples were migrated to the option-2 primitive split
+- `TrackHoldClass` was left in place only as a deprecated compatibility shim
+- active docs now point new users to:
+  - `SampleCapClass`
+  - `TrackSourceLinkClass`
+  - `SwitchedCapLinkClass`
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -291,6 +337,7 @@ Main themes:
 | `2026-05-23` | `working tree` | Miller OTA family sample flow and exported feedback impedance routing added |
 | `2026-05-23` | `working tree` | soft-cell transfer-function math audited and documented |
 | `2026-05-25` | `working tree` | initial switched-capacitor event-driven T/H and switched-cap link experiment added |
+| `2026-05-26` | `working tree` | switched-capacitor docs, catalog entries, and one-pagers added |
 
 ## How To Maintain This Log
 

@@ -1,9 +1,9 @@
-%% Back-to-back track/hold charge-sharing sample
+%% Back-to-back sampled-capacitor charge-sharing sample
 % This script uses condensed event-driven computation rather than a large
 % Simulink schematic. Two single-ended top-plate sampling capacitors are
 % driven by opposite non-overlapping phases:
-%   - phi1: TH1 acquires from the input with finite settling
-%   - phi2: TH1 and TH2 are connected and share charge through Ron_share
+%   - phi1: cap1 acquires from the input with finite settling
+%   - phi2: cap1 and cap2 are connected and share charge through Ron_share
 %
 % This is the compact architectural model:
 %   1. update TH1 to end-of-track using exp(-Ttrack/tau1)
@@ -50,11 +50,14 @@ tau1 = (Ron1 + Rsrc1) * C1;
 tau_share = Ron_share * (C1 * C2) / (C1 + C2);
 
 %% EVENT-DRIVEN SOFT CELLS
-th1 = TrackHoldClass("th1", phi1, C1, Ron1, Rsrc1, Vstart, "", "event");
-th2 = TrackHoldClass("th2", phi2, C2, 0, 0, 0, "", "event");
+cap1 = SampleCapClass("cap1", C1, Vstart, "");
+cap2 = SampleCapClass("cap2", C2, 0, "");
+track1 = TrackSourceLinkClass("track1", phi1, Ron1, Rsrc1, "", "event");
+track1.configure_from_cap(cap1);
 link12 = SwitchedCapLinkClass("link12", phi2, Ron_share, "", "event");
+link12.configure_from_cells(cap1, cap2);
 
-t_track = th1.get_track_time();
+t_track = track1.get_track_time();
 t_share = link12.get_share_time();
 
 v1_start = Vstart;
@@ -65,9 +68,9 @@ v2_after_share = zeros(1, N_samples);
 share_alpha = zeros(1, N_samples);
 
 for n = 1:N_samples
-    v1_end_track(n) = th1.predict_end_of_track_value(v1_start, vin_samples(n));
+    v1_end_track(n) = track1.predict_track(cap1, v1_start, vin_samples(n), t_track);
     [v1_after_share(n), v2_after_share(n), share_alpha(n)] = ...
-        link12.predict_share(th1, v1_end_track(n), th2, v2_start, t_share);
+        link12.predict_share(cap1, v1_end_track(n), cap2, v2_start, t_share);
 
     v1_start = v1_after_share(n);
     v2_start = v2_after_share(n);

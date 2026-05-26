@@ -15,6 +15,8 @@ If your goal is:
   [architecture.md](architecture.md)
 - see what soft cells exist and what they do:
   [soft-cells.md](soft-cells.md)
+- understand the current switched-capacitor modeling path:
+  [switched-capacitor-modeling.md](switched-capacitor-modeling.md)
 - understand the designer workflow and stage handoffs:
   [workflows/README.md](workflows/README.md)
 - start from a Simulink sketch and generate a script scaffold:
@@ -27,6 +29,10 @@ If your goal is:
   [Analog_filter_sample_script.m](../Analog_filter_sample_script.m)
 - study a delta-sigma example:
   [CTMOD1_sample_script.m](../CTMOD1_sample_script.m)
+- study the current switched-capacitor option-2 example:
+  [SC_two_th_option2_sample_script.m](../SC_two_th_option2_sample_script.m)
+- study simultaneous sampling followed by charge sharing:
+  [SC_phi1_dual_sample_phi2_share_sample_script.m](../SC_phi1_dual_sample_phi2_share_sample_script.m)
 - inspect how soft cells are defined:
   [class_constructors](../analog_auto_functions/class_constructors)
 - inspect how blocks are connected into systems:
@@ -43,9 +49,10 @@ If you are new to the repository, this is the most useful reading order:
 1. read [architecture.md](architecture.md)
 2. read [soft-cells.md](soft-cells.md)
 3. read [workflows/README.md](workflows/README.md)
-4. open [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
-5. then open [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
-6. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [RCFBShuntShuntClass.m](../analog_auto_functions/class_constructors/RCFBShuntShuntClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
+4. if you care about sampled-data work, read [switched-capacitor-modeling.md](switched-capacitor-modeling.md)
+5. open [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
+6. then open [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
+7. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [RCFBShuntShuntClass.m](../analog_auto_functions/class_constructors/RCFBShuntShuntClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 That path gives the clearest first tour of the active framework flow.
 
@@ -71,6 +78,8 @@ top-level examples.
   system overview
 - [soft-cells.md](soft-cells.md):
   soft-cell catalog
+- [switched-capacitor-modeling.md](switched-capacitor-modeling.md):
+  current SC modeling guide and class-role overview
 - [workflows/README.md](workflows/README.md):
   workflow index
 - [workflows/sketch-first-mode.md](workflows/sketch-first-mode.md):

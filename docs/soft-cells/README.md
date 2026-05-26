@@ -56,6 +56,13 @@ see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 
 - [HierarchyCellClass](HierarchyCellClass.md)
 
+## Switched-Capacitor Cells
+
+- [ClockPhaseClass](ClockPhaseClass.md)
+- [SampleCapClass](SampleCapClass.md)
+- [TrackSourceLinkClass](TrackSourceLinkClass.md)
+- [SwitchedCapLinkClass](SwitchedCapLinkClass.md)
+
 ## Suggested Reading Order
 
 If you are new to the framework, start with these first:
@@ -68,3 +75,10 @@ If you are new to the framework, start with these first:
 6. [CurrentSumClass](CurrentSumClass.md)
 7. [ClkCompClass](ClkCompClass.md)
 8. [RdacClass](RdacClass.md)
+
+If you are specifically exploring sampled-data behavior, read:
+
+1. [ClockPhaseClass](ClockPhaseClass.md)
+2. [SampleCapClass](SampleCapClass.md)
+3. [TrackSourceLinkClass](TrackSourceLinkClass.md)
+4. [SwitchedCapLinkClass](SwitchedCapLinkClass.md)

@@ -1,4 +1,14 @@
 classdef TrackHoldClass < SISOCellClass
+    % Deprecated combined track-and-hold for behavioral-only modeling.
+    %
+    % New switched-capacitor work should use:
+    %   - SampleCapClass
+    %   - TrackSourceLinkClass
+    %   - SwitchedCapLinkClass
+    %
+    % TrackHoldClass remains only as a compatibility shim for older
+    % experiments that have not yet been migrated.
+    %
     % Lightweight nonideal track-and-hold for behavioral-only modeling.
     % This model captures one physical top-plate/output node whose voltage
     % follows the switched differential equation:
@@ -45,6 +55,10 @@ classdef TrackHoldClass < SISOCellClass
             TrackHoldClass.validate_nonnegative_scalar(Ron, "Ron", false);
             TrackHoldClass.validate_nonnegative_scalar(Rsrc, "Rsrc", false);
             simulation_mode = TrackHoldClass.validate_simulation_mode(simulation_mode);
+
+            warning('SoftCells:deprecated', ...
+                ['TrackHoldClass is deprecated and retained only for compatibility. ' ...
+                 'Prefer SampleCapClass plus TrackSourceLinkClass for new switched-capacitor work.']);
 
             tau = local_calculate_tau(Ron, Rsrc, Chold);
             alpha = local_track_alpha(clock_phase, tau);

@@ -5,9 +5,7 @@
 %
 % Note:
 % This validates the compact Simulink block behavior of the event-driven
-% charge-sharing link. It is not yet a fully closed-loop two-TH physical
-% composition, because TrackHoldClass and SwitchedCapLinkClass currently
-% each own internal state.
+% charge-sharing link by feeding it two held capacitor-node waveforms.
 
 clear; clc; fclose('all');
 
@@ -88,12 +86,8 @@ set_param(mon2, 'SaveFormat', 'Structure With Time');
 set_param(mon2, 'Position', [515 160 625 190]);
 
 link12 = SwitchedCapLinkClass("link12", phi2, Ron_share, mymodel, "event");
-link12.C1 = C1;
-link12.C2 = C2;
-link12.chart.C1 = C1;
-link12.chart.C2 = C2;
-link12.configure_from_cells(TrackHoldClass("th1_cfg", phi2, C1, 1, 0, 0, "", "event"), ...
-                            TrackHoldClass("th2_cfg", phi2, C2, 1, 0, 0, "", "event"));
+link12.configure_from_cells(SampleCapClass("cap1_cfg", C1, 0, ""), ...
+                            SampleCapClass("cap2_cfg", C2, 0, ""));
 set_param(link12.get_block_path(), 'Position', [255 108 410 178]);
 
 add_line(mymodel, 'v1_src/1', 'link12/1');

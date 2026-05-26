@@ -1,12 +1,12 @@
 classdef SwitchedCapLinkClass < SoftCellClass
-    % Compact event-driven switched-capacitor connection between two storage nodes.
+    % Event-driven switched-capacitor connection between two storage nodes.
     %
     % This class represents a phase-controlled capacitive connection, such as
     % the charge-sharing window between two track/hold capacitors.
     %
-    % In event mode, the link does not simulate every internal waveform by
-    % default. Instead, it computes the node voltages after the enabled share
-    % window using charge conservation plus finite equalization through Ron.
+    % In option-2 composition, this block does not own capacitor state.
+    % Instead, it predicts the end-of-share candidate voltages reached over
+    % its active phase, and SampleCapClass endpoints latch those values.
 
     properties
         Ron {mustBeNumeric} = 0
@@ -104,13 +104,19 @@ classdef SwitchedCapLinkClass < SoftCellClass
 
     methods (Access = private)
         function [C1, C2] = extract_capacitances(~, cell1, cell2)
-            if ~isa(cell1, "TrackHoldClass") || ~isa(cell2, "TrackHoldClass")
+            if isa(cell1, "SampleCapClass")
+                C1 = cell1.Csample;
+            else
                 error("SwitchedCapLinkClass:invalidCells", ...
-                    "SwitchedCapLinkClass currently expects TrackHoldClass endpoints.");
+                    "SwitchedCapLinkClass currently expects SampleCapClass endpoints.");
             end
 
-            C1 = cell1.Chold;
-            C2 = cell2.Chold;
+            if isa(cell2, "SampleCapClass")
+                C2 = cell2.Csample;
+            else
+                error("SwitchedCapLinkClass:invalidCells", ...
+                    "SwitchedCapLinkClass currently expects SampleCapClass endpoints.");
+            end
         end
 
         function local_update_block(obj)
@@ -119,18 +125,14 @@ classdef SwitchedCapLinkClass < SoftCellClass
             end
 
             block_name = obj.get_block_path();
-            Ts = obj.clock_phase.get_period();
             t_share = obj.get_share_time();
+            Csum = obj.C1 + obj.C2;
             alpha_share = exp(-t_share / obj.get_equalization_tau_from_caps(obj.C1, obj.C2));
-            phase_delay = obj.clock_phase.phase_offset * Ts;
-            duty_percent = 100 * t_share / Ts;
-
-            set_param(block_name + "/Track Gate", 'Period', num2str(Ts));
-            set_param(block_name + "/Track Gate", 'PulseWidth', num2str(duty_percent));
-            set_param(block_name + "/Track Gate", 'PhaseDelay', num2str(phase_delay));
-            set_param(block_name + "/Alpha Share", 'Value', num2str(alpha_share));
-            set_param(block_name + "/Weight 1", 'Value', num2str(obj.C2 / (obj.C1 + obj.C2)));
-            set_param(block_name + "/Weight 2", 'Value', num2str(obj.C1 / (obj.C1 + obj.C2)));
+            set_param(block_name + "/Alpha Share", 'Gain', num2str(alpha_share));
+            set_param(block_name + "/Weight 1", 'Gain', num2str(obj.C2 / Csum));
+            set_param(block_name + "/Weight 2", 'Gain', num2str(obj.C1 / Csum));
+            set_param(block_name + "/Weight 2 on V1", 'Gain', num2str(obj.C1 / Csum));
+            set_param(block_name + "/Weight 1 on V2", 'Gain', num2str(obj.C2 / Csum));
         end
 
         function tau_share = get_equalization_tau_from_caps(obj, C1, C2)
