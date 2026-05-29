@@ -1,0 +1,390 @@
+classdef SCFBSumClass < SISOCellClass
+    % Event-driven switched-capacitor feedback shell for SHA/integrator work.
+    %
+    % The shell models:
+    %   1. phi1 sampling of the input onto Cs around vcm
+    %   2. phi2 charge transfer into Cf with the OTA enforcing a virtual node
+    %   3. optional feedback-cap reset in phi1 for sample-and-hold behavior
+    %      or retention for integrator behavior
+
+    properties
+        Cs {mustBeNumeric} = 1e-12
+        Cf {mustBeNumeric} = 1e-12
+        CL {mustBeNumeric} = 0
+        Cpar_in {mustBeNumeric} = 0
+        vcm {mustBeNumeric} = 0
+        reset_feedback_each_phi1 logical = true
+        simulation_mode string = "event"
+        settling_method string = "dominant_pole"
+    end
+
+    properties (Hidden = true)
+        phi1 = []
+        phi2 = []
+        ota_description string = "ideal ota closure"
+        ota_chart = struct()
+        ota_tf
+        ota_dc_gain {mustBeNumeric} = Inf
+    end
+
+    methods
+        function obj = SCFBSumClass(unique_name, ota_spec, Cs, Cf, CL, ...
+                phi1, phi2, vcm, reset_feedback_each_phi1, path, simulation_mode, settling_method)
+
+            if nargin < 3 || isempty(Cs)
+                Cs = 1e-12;
+            end
+            if nargin < 4 || isempty(Cf)
+                Cf = 1e-12;
+            end
+            if nargin < 5 || isempty(CL)
+                CL = 0;
+            end
+            if nargin < 8 || isempty(vcm)
+                vcm = 0;
+            end
+            if nargin < 9 || isempty(reset_feedback_each_phi1)
+                reset_feedback_each_phi1 = true;
+            end
+            if nargin < 10 || isempty(path)
+                path = "";
+            end
+            if nargin < 11 || isempty(simulation_mode)
+                simulation_mode = "event";
+            end
+            if nargin < 12 || isempty(settling_method)
+                settling_method = "dominant_pole";
+            end
+
+            SCFBSumClass.validate_clock_phase(phi1, "phi1");
+            SCFBSumClass.validate_clock_phase(phi2, "phi2");
+            SCFBSumClass.validate_positive_scalar(Cs, "Cs");
+            SCFBSumClass.validate_positive_scalar(Cf, "Cf");
+            SCFBSumClass.validate_nonnegative_scalar(CL, "CL");
+            simulation_mode = SCFBSumClass.validate_simulation_mode(simulation_mode);
+            settling_method = SCFBSumClass.validate_settling_method(settling_method);
+
+            obj@SISOCellClass(unique_name, tf(1), path);
+
+            obj.Cs = Cs;
+            obj.Cf = Cf;
+            obj.CL = CL;
+            obj.vcm = vcm;
+            obj.phi1 = phi1;
+            obj.phi2 = phi2;
+            obj.reset_feedback_each_phi1 = logical(reset_feedback_each_phi1);
+            obj.simulation_mode = simulation_mode;
+            obj.settling_method = settling_method;
+            obj.input_type = "voltage";
+            obj.output_type = "voltage";
+            obj.is_netlistable = false;
+            obj.real_sizing = false;
+
+            obj.Rin = Inf;
+            obj.Cin = 0;
+            obj.Rout = 0;
+            obj.Cout = 0;
+            obj.inherent_Rin = Inf;
+            obj.inherent_Cin = 0;
+            obj.inherent_Rout = 0;
+            obj.inherent_Cout = 0;
+            obj.VICM = vcm;
+            obj.VOCM = vcm;
+
+            [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(ota_spec);
+
+            obj.chart = struct( ...
+                'topology', "switched-capacitor feedback shell", ...
+                'description', "phi1 samples input on Cs; phi2 transfers charge into Cf around an OTA virtual node using charge conservation at the OTA input node.", ...
+                'simulation_mode', simulation_mode, ...
+                'settling_method', settling_method, ...
+                'ota_description', obj.ota_description, ...
+                'ota_tf', obj.ota_tf, ...
+                'ota_dc_gain', obj.ota_dc_gain, ...
+                'Cs', Cs, ...
+                'Cf', Cf, ...
+                'CL', CL, ...
+                'Cpar_in', obj.Cpar_in, ...
+                'vcm', vcm, ...
+                'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
+                'phi1', phi1.export_timing(), ...
+                'phi2', phi2.export_timing());
+
+            if strlength(path) > 0
+                local_ensure_soft_cell_library_loaded();
+                block_name = path + "/" + unique_name;
+                add_block('analog_soft_cells/SC FB Sum', block_name);
+                set_param(block_name, 'LinkStatus', 'none');
+                obj.local_update_block();
+            end
+        end
+
+        function gain = get_closed_loop_gain(obj)
+            gain = -obj.Cs / obj.local_effective_denominator();
+        end
+
+        function tau = estimate_phi2_settling_tau(obj)
+            cl_tf = obj.get_phi2_closedloop_tf();
+            cl_poles = pole(cl_tf);
+            if isempty(cl_poles)
+                tau = 0;
+                return
+            end
+
+            stable_poles = cl_poles(real(cl_poles) < 0);
+            if isempty(stable_poles)
+                tau = 0;
+                return
+            end
+
+            dominant_pole = stable_poles(1);
+            for idx = 2:numel(stable_poles)
+                if abs(real(stable_poles(idx))) < abs(real(dominant_pole))
+                    dominant_pole = stable_poles(idx);
+                end
+            end
+
+            tau = -1 / real(dominant_pole);
+        end
+
+        function fraction = estimate_phi2_settling_fraction(obj)
+            t_phi2 = obj.phi2.get_track_time();
+            method = lower(string(obj.settling_method));
+
+            if matches(method, "tf")
+                fraction = obj.local_estimate_tf_settling_fraction(t_phi2);
+            else
+                tau = obj.estimate_phi2_settling_tau();
+                if ~isfinite(tau) || (tau <= 0)
+                    fraction = 1;
+                else
+                    fraction = 1 - exp(-t_phi2 / tau);
+                end
+            end
+
+            if ~isfinite(fraction)
+                fraction = 1;
+            end
+            fraction = min(max(real(fraction), 0), 1);
+        end
+
+        function alpha = estimate_phi2_settling_alpha(obj)
+            alpha = 1 - obj.estimate_phi2_settling_fraction();
+        end
+
+        function A = get_ota_tf(obj)
+            A = obj.ota_tf;
+        end
+
+        function A0 = get_ota_dc_gain(obj)
+            A0 = obj.ota_dc_gain;
+        end
+
+        function beta = get_phi2_feedback_factor(obj)
+            beta = obj.Cf / (obj.Cs + obj.Cf + obj.Cpar_in);
+        end
+
+        function beta_tf = get_phi2_feedback_factor_tf(obj)
+            beta_tf = tf(obj.get_phi2_feedback_factor());
+        end
+
+        function loop_tf = get_phi2_loopgain_tf(obj)
+            if isempty(obj.ota_tf)
+                loop_tf = tf(0);
+                return
+            end
+
+            loop_tf = minreal(obj.ota_tf * obj.get_phi2_feedback_factor_tf(), 1e-9);
+        end
+
+        function cl_tf = get_phi2_closedloop_tf(obj)
+            if isempty(obj.ota_tf)
+                cl_tf = tf(0);
+                return
+            end
+
+            beta_tf = obj.get_phi2_feedback_factor_tf();
+            cl_tf = minreal(obj.ota_tf / (1 + obj.ota_tf * beta_tf), 1e-9);
+        end
+
+        function sampled = predict_sampled_input(~, vin)
+            sampled = vin;
+        end
+
+        function vphi1 = predict_phi1_output(obj, vout_prev)
+            if obj.reset_feedback_each_phi1
+                vphi1 = obj.vcm;
+            else
+                vphi1 = vout_prev;
+            end
+        end
+
+        function vphi2 = predict_phi2_output(obj, vin_sampled, vout_prev)
+            vphi1 = obj.predict_phi1_output(vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+            fraction = obj.estimate_phi2_settling_fraction();
+            vphi2 = vphi1 + fraction * (vtarget - vphi1);
+        end
+
+        function vtarget = predict_phi2_target_output(obj, vin_sampled, vout_prev)
+            u = vin_sampled - obj.vcm;
+            y_prev = vout_prev - obj.vcm;
+            den = obj.local_effective_denominator();
+
+            if obj.reset_feedback_each_phi1
+                y = -obj.Cs * u / den;
+            else
+                y = (obj.Cf * y_prev - obj.Cs * u) / den;
+            end
+
+            vtarget = obj.vcm + y;
+        end
+    end
+
+    methods (Access = private)
+        function local_update_block(obj)
+            if strlength(obj.path) == 0
+                return
+            end
+
+            block_name = obj.get_block_path();
+            set_param(block_name + "/Cs", 'Value', num2str(obj.Cs));
+            set_param(block_name + "/Cf", 'Value', num2str(obj.Cf));
+            set_param(block_name + "/CL", 'Value', num2str(obj.CL));
+            set_param(block_name + "/CparIn", 'Value', num2str(obj.Cpar_in));
+            set_param(block_name + "/Vcm", 'Value', num2str(obj.vcm));
+            set_param(block_name + "/A0", 'Value', num2str(obj.ota_dc_gain));
+            set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
+            set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
+        end
+
+        function fraction = local_estimate_tf_settling_fraction(obj, t_phi2)
+            cl_tf = obj.get_phi2_closedloop_tf();
+            dc_cl = dcgain(cl_tf);
+
+            if ~isfinite(dc_cl) || (abs(dc_cl) < 1e-18)
+                fraction = 1;
+                return
+            end
+
+            normalized_tf = minreal(cl_tf / dc_cl, 1e-9);
+            t_eval = [0; t_phi2];
+            try
+                y_step = step(normalized_tf, t_eval);
+                fraction = y_step(end);
+            catch
+                tau = obj.estimate_phi2_settling_tau();
+                if ~isfinite(tau) || (tau <= 0)
+                    fraction = 1;
+                else
+                    fraction = 1 - exp(-t_phi2 / tau);
+                end
+            end
+        end
+
+        function den = local_effective_denominator(obj)
+            if isfinite(obj.ota_dc_gain) && (obj.ota_dc_gain > 0)
+                den = obj.Cf + (obj.Cs + obj.Cf + obj.Cpar_in) / obj.ota_dc_gain;
+            else
+                den = obj.Cf;
+            end
+        end
+
+        function [ota_description, ota_chart, ota_tf, ota_dc_gain] = local_describe_ota(~, ota_spec)
+            ota_chart = struct();
+            ota_description = "ideal ota closure";
+            ota_tf = tf(1e12);
+            ota_dc_gain = Inf;
+
+            if nargin < 2 || isempty(ota_spec)
+                return
+            end
+
+            if isa(ota_spec, "SCOTAEquivalent")
+                ota_description = ota_spec.description;
+                ota_chart = ota_spec.chart;
+                ota_tf = ota_spec.get_tf();
+                ota_dc_gain = ota_spec.get_dc_gain();
+                return
+            end
+
+            if isa(ota_spec, "IdealGmClass")
+                ota_description = "IdealGmClass";
+                ota_chart = ota_spec.chart;
+                ota_tf = minreal(series(ota_spec.tf, tf(ota_spec.Rout_ideal)), 1e-9);
+                ota_dc_gain = dcgain(ota_tf);
+                return
+            end
+
+            if isstring(ota_spec) || ischar(ota_spec)
+                ota_description = string(ota_spec);
+                return
+            end
+
+            if isstruct(ota_spec)
+                ota_chart = ota_spec;
+                if isfield(ota_spec, 'topology')
+                    ota_description = string(ota_spec.topology);
+                else
+                    ota_description = "struct ota spec";
+                end
+                if isfield(ota_spec, 'tf_ota')
+                    ota_tf = minreal(ota_spec.tf_ota, 1e-9);
+                    ota_dc_gain = dcgain(ota_tf);
+                end
+                if isfield(ota_spec, 'ota_dc_gain')
+                    ota_dc_gain = ota_spec.ota_dc_gain;
+                end
+            end
+        end
+    end
+
+    methods (Static, Access = private)
+        function validate_clock_phase(clock_phase, arg_name)
+            if ~isa(clock_phase, "ClockPhaseClass")
+                error("SCFBSumClass:invalidClockPhase", ...
+                    "%s must be a ClockPhaseClass object.", arg_name);
+            end
+        end
+
+        function simulation_mode = validate_simulation_mode(simulation_mode)
+            simulation_mode = lower(string(simulation_mode));
+            if ~matches(simulation_mode, "event")
+                error("SCFBSumClass:invalidMode", ...
+                    "SCFBSumClass currently supports only ""event"" mode.");
+            end
+        end
+
+        function settling_method = validate_settling_method(settling_method)
+            settling_method = lower(string(settling_method));
+            if ~(matches(settling_method, "dominant_pole") || matches(settling_method, "tf"))
+                error("SCFBSumClass:invalidSettlingMethod", ...
+                    "settling_method must be ""dominant_pole"" or ""tf"".");
+            end
+        end
+
+        function validate_positive_scalar(value, value_name)
+            if ~isscalar(value) || ~isfinite(value) || (value <= 0)
+                error("SCFBSumClass:invalidValue", ...
+                    "%s must be a finite positive scalar.", value_name);
+            end
+        end
+
+        function validate_nonnegative_scalar(value, value_name)
+            if ~isscalar(value) || ~isfinite(value) || (value < 0)
+                error("SCFBSumClass:invalidValue", ...
+                    "%s must be a finite nonnegative scalar.", value_name);
+            end
+        end
+    end
+end
+
+function local_ensure_soft_cell_library_loaded()
+if bdIsLoaded('analog_soft_cells')
+    return
+end
+
+repo_root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+lib_path = fullfile(repo_root, 'analog_soft_cell_library', 'analog_soft_cells.slx');
+load_system(lib_path);
+end

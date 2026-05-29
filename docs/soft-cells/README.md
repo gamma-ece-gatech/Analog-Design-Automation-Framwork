@@ -35,6 +35,7 @@ see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 - [CurrentSumClass](CurrentSumClass.md)
 - [RCnetSumFBClass](RCnetSumFBClass.md)
 - [RCFBShuntShuntClass](RCFBShuntShuntClass.md)
+- [SCFBSumClass](SCFBSumClass.md)
 - [RCFBVoltageGainShellClass](RCFBVoltageGainShellClass.md)
 - [RCnetNSumClass](RCnetNSumClass.md)
 - [MvClass](MvClass.md)

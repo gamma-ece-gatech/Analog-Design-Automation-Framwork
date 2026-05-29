@@ -312,6 +312,27 @@ switched-capacitor path:
   - `TrackSourceLinkClass`
   - `SwitchedCapLinkClass`
 
+### 2026-05-29: First switched-capacitor feedback shell landed
+
+The switched-capacitor work now includes a first event-driven feedback
+shell for amplifier-style sampled-data stages.
+
+Main themes:
+
+- `SCFBSumClass` added as a compact sample-and-hold / SC integrator shell
+- the class models:
+  - `phi1` input sampling on `Cs`
+  - `phi2` charge transfer into `Cf`
+  - ideal OTA closure around a virtual node
+- `Cf` reset in `phi1` is now an explicit mode switch:
+  - reset enabled for sample-and-hold or residue-amplifier behavior
+  - reset disabled for integrator-style accumulation
+- `IdealGmClass` was relaxed so it can be created without a Simulink path,
+  which lets it act as lightweight OTA metadata for higher-level SC shells
+- `analog_soft_cells.slx` now includes a compact `SC FB Sum` block
+- a new reference sample script was added:
+  - `SC_sha_sample_script.m`
+
 ## Milestone Table
 
 | Date | Commit | Milestone |

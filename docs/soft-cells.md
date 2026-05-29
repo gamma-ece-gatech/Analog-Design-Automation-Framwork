@@ -116,6 +116,7 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `SampleCapClass`
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
+- `SCFBSumClass`
 
 ### Active switched-capacitor experimental cells
 
@@ -125,6 +126,7 @@ These are the current sampled-data and switched-capacitor modeling blocks:
 - `SampleCapClass`
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
+- `SCFBSumClass`
 
 They are currently:
 
@@ -264,6 +266,37 @@ What makes it special:
 See also:
 
 - [soft-cells/SwitchedCapLinkClass.md](soft-cells/SwitchedCapLinkClass.md)
+
+### `SCFBSumClass`
+
+- `Role`: switched-capacitor feedback shell for sample-and-hold amplifier
+  and integrator experiments
+- `Signal flow`: sampled input voltage to output voltage
+- `Use it when`: you want `Cs`, `Cf`, `phi1`, and `phi2` behavior wrapped
+  into one compact SC gain shell
+- `Avoid it when`: you need explicit transistor-level OTA behavior or
+  full within-phase analog waveform simulation
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "event")
+```
+
+What makes it special:
+
+- models `phi1` sampling and `phi2` charge transfer in one block
+- supports both:
+  - resettable `Cf` for sample-and-hold or residue-amplifier behavior
+  - retained `Cf` for integrator behavior
+- uses ideal OTA closure in the first version, but leaves room for later
+  finite-settling extensions
+
+See also:
+
+- [soft-cells/SCFBSumClass.md](soft-cells/SCFBSumClass.md)
 
 ### Legacy SC Compatibility Block
 

@@ -12,6 +12,7 @@ set_param(lib_name, 'Lock', 'off');
 local_rebuild_sample_cap_block(lib_name);
 local_rebuild_track_source_link_block(lib_name);
 local_rebuild_switched_cap_link_block(lib_name);
+local_rebuild_sc_fb_sum_block(lib_name);
 local_rebuild_sc_dac_block(lib_name);
 
 save_system(lib_name, lib_path, 'OverwriteIfChangedOnDisk', true);
@@ -129,9 +130,89 @@ add_line(subsys, 'V1 Next/1', 'v1_next/1');
 add_line(subsys, 'V2 Next/1', 'v2_next/1');
 end
 
+function local_rebuild_sc_fb_sum_block(lib_name)
+block_path = lib_name + "/SC FB Sum";
+local_replace_with_subsystem(block_path, [1600 760 1835 900]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 78 65 92]);
+add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 138 65 152]);
+add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 198 65 212]);
+
+add_block('simulink/Sources/Constant', [subsys '/Cs'], 'Value', '1e-12', 'Position', [45 255 90 285]);
+add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 305 90 335]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 355 90 385]);
+add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 405 90 435]);
+add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 455 90 485]);
+add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 505 90 535]);
+add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 555 90 585]);
+add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 605 90 635]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/FB Update'], ...
+    'Position', [180 128 520 392]);
+add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [585 253 615 267]);
+
+local_set_matlab_function_script([subsys '/FB Update'], [
+    "function y = fcn(vin, phi1, phi2, cs, cf, cl, cpar_in, vcm, a0, alpha_phi2, reset_cf_each_phi1)"
+    "persistent vin_s state phi1_prev phi2_prev initialized"
+    "u = 0;"
+    "y_state = 0;"
+    "y_target = 0;"
+    "den = cf;"
+    ""
+    "if isempty(initialized)"
+    "    vin_s = vcm;"
+    "    state = vcm;"
+    "    phi1_prev = phi1;"
+    "    phi2_prev = phi2;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if isfinite(a0) && (a0 > 0)"
+    "    den = cf + (cs + cf + cpar_in) / a0;"
+    "end"
+    ""
+    "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
+    "    vin_s = vin;"
+    "    if reset_cf_each_phi1 > 0.5"
+    "        state = vcm;"
+    "    end"
+    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5)"
+    "    u = vin_s - vcm;"
+    "    y_state = state - vcm;"
+    "    if reset_cf_each_phi1 > 0.5"
+    "        y_target = -cs * u / den;"
+    "    else"
+    "        y_target = (cf * y_state - cs * u) / den;"
+    "    end"
+    "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
+    "    state = vcm + y_state;"
+    "end"
+    ""
+    "y = state;"
+    "phi1_prev = phi1;"
+    "phi2_prev = phi2;"
+]);
+
+add_line(subsys, 'vin/1', 'FB Update/1');
+add_line(subsys, 'phi1/1', 'FB Update/2');
+add_line(subsys, 'phi2/1', 'FB Update/3');
+add_line(subsys, 'Cs/1', 'FB Update/4');
+add_line(subsys, 'Cf/1', 'FB Update/5');
+add_line(subsys, 'CL/1', 'FB Update/6');
+add_line(subsys, 'CparIn/1', 'FB Update/7');
+add_line(subsys, 'Vcm/1', 'FB Update/8');
+add_line(subsys, 'A0/1', 'FB Update/9');
+add_line(subsys, 'AlphaPhi2/1', 'FB Update/10');
+add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/11');
+add_line(subsys, 'FB Update/1', 'vout/1');
+end
+
 function local_rebuild_sc_dac_block(lib_name)
 block_path = lib_name + "/SC DAC";
-local_replace_with_subsystem(block_path, [1600 760 1825 900]);
+local_replace_with_subsystem(block_path, [1600 940 1825 1080]);
 subsys = char(block_path);
 
 local_delete_default_subsystem_contents(subsys);
