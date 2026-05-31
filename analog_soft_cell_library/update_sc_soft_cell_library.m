@@ -14,6 +14,8 @@ local_rebuild_track_source_link_block(lib_name);
 local_rebuild_switched_cap_link_block(lib_name);
 local_rebuild_sc_fb_sum_block(lib_name);
 local_rebuild_sc_dac_block(lib_name);
+local_rebuild_sc_mdac_block(lib_name);
+local_rebuild_ideal_quantizer_block(lib_name);
 
 save_system(lib_name, lib_path, 'OverwriteIfChangedOnDisk', true);
 set_param(lib_name, 'Lock', 'on');
@@ -303,6 +305,168 @@ add_line(subsys, 'DummyCap/1', 'DAC Update/9');
 add_line(subsys, 'ParasiticCap/1', 'DAC Update/10');
 add_line(subsys, 'IC/1', 'DAC Update/11');
 add_line(subsys, 'DAC Update/1', 'vout/1');
+end
+
+function local_rebuild_sc_mdac_block(lib_name)
+block_path = lib_name + "/SC MDAC";
+local_replace_with_subsystem(block_path, [1600 1120 1870 1285]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 68 65 82]);
+add_block('simulink/Sources/In1', [subsys '/code'], 'Position', [35 118 65 132]);
+add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 168 65 182]);
+add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 218 65 232]);
+
+add_block('simulink/Sources/Constant', [subsys '/SampleCaps'], 'Value', '[1]', 'Position', [45 275 90 305]);
+add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 325 90 355]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 375 90 405]);
+add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 425 90 455]);
+add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 475 90 505]);
+add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 525 90 555]);
+add_block('simulink/Sources/Constant', [subsys '/VrefP'], 'Value', '1', 'Position', [45 575 90 605]);
+add_block('simulink/Sources/Constant', [subsys '/VrefN'], 'Value', '-1', 'Position', [45 625 90 655]);
+add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 675 90 705]);
+add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 725 90 755]);
+add_block('simulink/Sources/Constant', [subsys '/IC'], 'Value', '0', 'Position', [45 775 90 805]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/MDAC Update'], ...
+    'Position', [190 178 610 508]);
+add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [680 333 710 347]);
+
+local_set_matlab_function_script([subsys '/MDAC Update'], [
+    "function y = fcn(vin, code, phi1, phi2, sample_caps, cf, cl, cpar_in, vcm, a0, vrefp, vrefn, alpha_phi2, reset_cf_each_phi1, ic)"
+    "persistent vin_s state phi1_prev phi2_prev initialized"
+    "sample_caps = sample_caps(:)';"
+    "q_sample = 0;"
+    "q_dac = 0;"
+    "q_residue = 0;"
+    "y_state = 0;"
+    "y_target = 0;"
+    "total_cap = sum(sample_caps);"
+    "den = cf;"
+    ""
+    "if isempty(initialized)"
+    "    vin_s = ic;"
+    "    state = vcm;"
+    "    phi1_prev = phi1;"
+    "    phi2_prev = phi2;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if total_cap <= 0"
+    "    y = state;"
+    "    return"
+    "end"
+    "if isfinite(a0) && (a0 > 0)"
+    "    den = cf + (total_cap + cf + cpar_in) / a0;"
+    "end"
+    ""
+    "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
+    "    vin_s = vin;"
+    "    if reset_cf_each_phi1 > 0.5"
+    "        state = vcm;"
+    "    end"
+    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5)"
+    "    code_uint = uint32(max(round(code), 0));"
+    "    q_sample = total_cap * (vin_s - vcm);"
+    "    for idx = 1:numel(sample_caps)"
+    "        bit_pos = numel(sample_caps) - idx + 1;"
+    "        if bitget(code_uint, bit_pos)"
+    "            q_dac = q_dac + sample_caps(idx) * (vrefp - vcm);"
+    "        else"
+    "            q_dac = q_dac + sample_caps(idx) * (vrefn - vcm);"
+    "        end"
+    "    end"
+    "    q_residue = q_sample - q_dac;"
+    "    y_state = state - vcm;"
+    "    if reset_cf_each_phi1 > 0.5"
+    "        y_target = q_residue / den;"
+    "    else"
+    "        y_target = (cf * y_state + q_residue) / den;"
+    "    end"
+    "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
+    "    state = vcm + y_state;"
+    "end"
+    ""
+    "y = state;"
+    "phi1_prev = phi1;"
+    "phi2_prev = phi2;"
+]);
+
+add_line(subsys, 'vin/1', 'MDAC Update/1');
+add_line(subsys, 'code/1', 'MDAC Update/2');
+add_line(subsys, 'phi1/1', 'MDAC Update/3');
+add_line(subsys, 'phi2/1', 'MDAC Update/4');
+add_line(subsys, 'SampleCaps/1', 'MDAC Update/5');
+add_line(subsys, 'Cf/1', 'MDAC Update/6');
+add_line(subsys, 'CL/1', 'MDAC Update/7');
+add_line(subsys, 'CparIn/1', 'MDAC Update/8');
+add_line(subsys, 'Vcm/1', 'MDAC Update/9');
+add_line(subsys, 'A0/1', 'MDAC Update/10');
+add_line(subsys, 'VrefP/1', 'MDAC Update/11');
+add_line(subsys, 'VrefN/1', 'MDAC Update/12');
+add_line(subsys, 'AlphaPhi2/1', 'MDAC Update/13');
+add_line(subsys, 'ResetCfEachPhi1/1', 'MDAC Update/14');
+add_line(subsys, 'IC/1', 'MDAC Update/15');
+add_line(subsys, 'MDAC Update/1', 'vout/1');
+end
+
+function local_rebuild_ideal_quantizer_block(lib_name)
+block_path = lib_name + "/Ideal Quantizer";
+local_replace_with_subsystem(block_path, [1600 1320 1825 1440]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 78 65 92]);
+add_block('simulink/Sources/In1', [subsys '/phi_sample'], 'Position', [35 138 65 152]);
+add_block('simulink/Sources/Constant', [subsys '/NBits'], 'Value', '1', 'Position', [45 195 90 225]);
+add_block('simulink/Sources/Constant', [subsys '/VrefP'], 'Value', '1', 'Position', [45 245 90 275]);
+add_block('simulink/Sources/Constant', [subsys '/VrefN'], 'Value', '-1', 'Position', [45 295 90 325]);
+add_block('simulink/Sources/Constant', [subsys '/IC'], 'Value', '0', 'Position', [45 345 90 375]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/Quantizer Update'], ...
+    'Position', [175 118 460 332]);
+add_block('simulink/Sinks/Out1', [subsys '/code_out'], 'Position', [530 213 560 227]);
+
+local_set_matlab_function_script([subsys '/Quantizer Update'], [
+    "function y = fcn(vin, phi_sample, nbits, vrefp, vrefn, ic)"
+    "persistent state phi_prev initialized"
+    "nbits = max(round(nbits), 1);"
+    "nlevels = 2^nbits;"
+    "lsb = (vrefp - vrefn) / nlevels;"
+    "code = 0;"
+    ""
+    "if isempty(initialized)"
+    "    state = round(ic);"
+    "    phi_prev = phi_sample;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if (lsb <= 0) || ~isfinite(lsb)"
+    "    y = state;"
+    "    return"
+    "end"
+    ""
+    "if (phi_prev > 0.5) && (phi_sample <= 0.5)"
+    "    code = floor((vin - vrefn) / lsb);"
+    "    code = min(max(code, 0), nlevels - 1);"
+    "    state = code;"
+    "end"
+    ""
+    "y = state;"
+    "phi_prev = phi_sample;"
+]);
+
+add_line(subsys, 'vin/1', 'Quantizer Update/1');
+add_line(subsys, 'phi_sample/1', 'Quantizer Update/2');
+add_line(subsys, 'NBits/1', 'Quantizer Update/3');
+add_line(subsys, 'VrefP/1', 'Quantizer Update/4');
+add_line(subsys, 'VrefN/1', 'Quantizer Update/5');
+add_line(subsys, 'IC/1', 'Quantizer Update/6');
+add_line(subsys, 'Quantizer Update/1', 'code_out/1');
 end
 
 function local_replace_with_subsystem(block_path, position)

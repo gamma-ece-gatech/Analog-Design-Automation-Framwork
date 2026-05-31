@@ -384,6 +384,43 @@ Main themes:
   - top-plate SHA closed-loop gain is negative
   - the two references match as sign-inverted counterparts
 
+### 2026-05-31: First MDAC residue-amplifier shell added
+
+The switched-capacitor modeling path now includes a compact behavioral
+MDAC shell for pipelined ADC residue-stage experiments.
+
+Main themes:
+
+- `SCMdacClass` added as an event-driven MDAC / residue-amplifier model
+- the shell combines:
+  - bottom-plate input sampling in `phi1`
+  - code-driven top-plate DAC switching in `phi2`
+  - OTA-closed charge transfer into `Cf`
+- the ideal residue relation is modeled as:
+  - `G * (Vin - VDAC)`
+  - with `G = sum(Cs) / Cf`
+- finite OTA DC gain introduces static residue-gain error
+- finite `phi2` settling introduces dynamic residue error
+- `analog_soft_cells.slx` now includes a compact `SC MDAC` block
+- new sample coverage now includes:
+  - `SC_mdac_sample_script.m`
+
+### 2026-05-31: Ideal clocked quantizer added
+
+The sampled-data modeling path now includes a simple ideal quantizer that
+acts like a clock-triggered ADC.
+
+Main themes:
+
+- `IdealQuantizerClass` added as a behavioral clocked ADC / quantizer
+- the block:
+  - samples an analog input using `ClockPhaseClass`
+  - quantizes ideally between `VrefN` and `VrefP`
+  - latches and holds a scalar digital code
+- `analog_soft_cells.slx` now includes a compact `Ideal Quantizer` block
+- new sample coverage now includes:
+  - `ideal_quantizer_sample_script.m`
+
 ## Milestone Table
 
 | Date | Commit | Milestone |

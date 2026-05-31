@@ -21,6 +21,8 @@ The active classes are:
 - [SampleCapClass](soft-cells/SampleCapClass.md)
 - [TrackSourceLinkClass](soft-cells/TrackSourceLinkClass.md)
 - [SwitchedCapLinkClass](soft-cells/SwitchedCapLinkClass.md)
+- [SCFBSumClass](soft-cells/SCFBSumClass.md)
+- [SCMdacClass](soft-cells/SCMdacClass.md)
 
 ## Current Modeling Philosophy
 
@@ -154,9 +156,13 @@ The current switched-capacitor path does **not** yet model:
 - charge injection
 - clock feedthrough
 - `kT/C` noise
-- OTA-assisted closed-loop switched-cap settling
 - automatic sketch importer support for the new SC primitives
 - transistor-level netlisting for SC cells
+
+It now does include compact OTA-assisted switched-cap shells for:
+
+- sample-and-hold / SC summing / simple integrator behavior through `SCFBSumClass`
+- pipelined-ADC residue amplification through `SCMdacClass`
 
 So today this is primarily a behavioral and architectural modeling layer.
 

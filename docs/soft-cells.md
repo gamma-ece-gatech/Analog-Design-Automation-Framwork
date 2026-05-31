@@ -117,6 +117,7 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
 - `SCFBSumClass`
+- `SCMdacClass`
 
 ### Active switched-capacitor experimental cells
 
@@ -127,6 +128,7 @@ These are the current sampled-data and switched-capacitor modeling blocks:
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
 - `SCFBSumClass`
+- `SCMdacClass`
 
 They are currently:
 
@@ -298,6 +300,38 @@ What makes it special:
 See also:
 
 - [soft-cells/SCFBSumClass.md](soft-cells/SCFBSumClass.md)
+
+### `SCMdacClass`
+
+- `Role`: switched-capacitor MDAC / residue-amplifier shell for pipelined
+  ADC stage modeling
+- `Signal flow`: sampled input voltage plus digital code to residue output
+  voltage
+- `Use it when`: you want `Vin` sampling, code-dependent DAC switching, and
+  finite-gain / finite-settling residue behavior wrapped into one compact
+  behavioral block
+- `Avoid it when`: you need explicit comparator timing, sub-ADC decision
+  modeling, or transistor-level switched-cap implementation detail
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCMdacClass(name, ota_spec, sample_caps, Cf, CL, phi1, phi2, vrefp, vrefn, vcm, Cpar_in, initial_sampled_input, mymodel, "event", "tf")
+```
+
+What makes it special:
+
+- defaults to bottom-plate-sampling MDAC behavior
+- applies code-dependent reference switching on the opposite plates during
+  `phi2`
+- targets the residue relation `G*(Vin - VDAC)`
+- includes both finite OTA DC gain error and incomplete `phi2` settling
+
+See also:
+
+- [soft-cells/SCMdacClass.md](soft-cells/SCMdacClass.md)
 
 ### Legacy SC Compatibility Block
 
@@ -899,6 +933,30 @@ comp.set_Fs(Fs);
 
 Best example:
 This is what `generate_nbit_flash` uses to build the flash ADC in the CT-MOD1 flow.
+
+### `IdealQuantizerClass`
+
+- `Role`: ideal clocked ADC / quantizer that latches a digital code on a
+  clock edge
+- `Signal flow`: analog input voltage to held digital output code
+- `Use it when`: you want a perfect sampled-data quantizer without
+  comparator offset, kickback, or sub-ADC circuit detail
+- `Avoid it when`: you need explicit comparator topology, regeneration
+  delay physics, or flash ADC assembly detail
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+IdealQuantizerClass(name, nbits, sample_phase, vrefp, vrefn, initial_code, mymodel, "event")
+```
+
+What makes it special:
+
+- uses `ClockPhaseClass` timing directly
+- updates code only at the sampling-phase boundary
+- clips to the ideal code range `0 ... 2^N - 1`
 
 ### `RdacClass`
 

@@ -36,6 +36,7 @@ see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 - [RCnetSumFBClass](RCnetSumFBClass.md)
 - [RCFBShuntShuntClass](RCFBShuntShuntClass.md)
 - [SCFBSumClass](SCFBSumClass.md)
+- [SCMdacClass](SCMdacClass.md)
 - [RCFBVoltageGainShellClass](RCFBVoltageGainShellClass.md)
 - [RCnetNSumClass](RCnetNSumClass.md)
 - [MvClass](MvClass.md)
@@ -44,6 +45,7 @@ see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 
 - [CompClass](CompClass.md)
 - [ClkCompClass](ClkCompClass.md)
+- [IdealQuantizerClass](IdealQuantizerClass.md)
 - [RdacClass](RdacClass.md)
 
 ## Specialty Pass-Element Cells
@@ -83,3 +85,5 @@ If you are specifically exploring sampled-data behavior, read:
 2. [SampleCapClass](SampleCapClass.md)
 3. [TrackSourceLinkClass](TrackSourceLinkClass.md)
 4. [SwitchedCapLinkClass](SwitchedCapLinkClass.md)
+5. [SCFBSumClass](SCFBSumClass.md)
+6. [SCMdacClass](SCMdacClass.md)
