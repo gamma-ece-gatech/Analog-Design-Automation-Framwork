@@ -12,6 +12,7 @@ It models:
 - charge transfer into `Cf` around an OTA virtual node
 - finite OTA DC gain error
 - finite `phi2` settling error
+- optional reuse of a prebuilt OTA object for future explicit netlisting
 
 ## Signal Picture
 
@@ -73,3 +74,28 @@ according to the selected settling model.
 - The DAC action is idealized as direct reference switching during `phi2`.
 - Comparator/sub-ADC behavior is not included here.
 - `SCMdacClass` is behavioral only and does not netlist.
+
+## Netlisting Intent
+
+`SCMdacClass` now keeps two OTA notions separate:
+
+- a behavioral OTA specification for sampled-data prediction
+- an optional prebuilt OTA implementation handle for future explicit
+  netlisting
+
+The intended future flow is:
+
+- behavioral simulation uses the OTA abstraction
+- explicit MDAC netlisting reuses the attached prebuilt OTA object when
+  present
+- if explicit netlisting is requested without a prebuilt OTA attached, the
+  class stops with a clear error and asks for an OTA implementation first
+
+Helpful API points:
+
+- `set_ota_behavioral_spec(...)`
+- `set_ota_implementation(...)`
+- `has_prebuilt_ota()`
+- `assert_netlist_implementation_ready()`
+- `should_use_prebuilt_ota_for_netlisting()`
+- `export_netlist_implementation_spec()`

@@ -421,6 +421,42 @@ Main themes:
 - new sample coverage now includes:
   - `ideal_quantizer_sample_script.m`
 
+### 2026-05-31: MDAC shell prepared for prebuilt-OTA reuse
+
+The MDAC shell now distinguishes between the OTA abstraction used for
+behavioral prediction and the OTA object intended for explicit netlisting.
+
+Main themes:
+
+- `SCMdacClass` now stores:
+  - a behavioral OTA specification
+  - an optional prebuilt OTA implementation handle
+- the class can now declare whether explicit netlisting should reuse the
+  attached OTA object directly
+- if explicit MDAC netlisting is requested without a prebuilt OTA
+  implementation attached, the class now stops with a clear
+  implementation-missing error
+- `export_netlist_implementation_spec()` now provides a structured handoff
+  for future MDAC netlist assembly
+
+### 2026-05-31: SC feedback shell prepared for prebuilt-OTA reuse
+
+The switched-capacitor feedback shell now mirrors the MDAC shell’s OTA
+handoff contract for future explicit netlisting.
+
+Main themes:
+
+- `SCFBSumClass` now stores:
+  - a behavioral OTA specification
+  - an optional prebuilt OTA implementation handle
+- the class can now declare whether explicit netlisting should reuse the
+  attached OTA object directly
+- if explicit `SCFBSumClass` netlisting is requested without a prebuilt OTA
+  implementation attached, the class now stops with a clear
+  implementation-missing error
+- `export_netlist_implementation_spec()` now provides a structured handoff
+  for future switched-cap feedback-shell netlist assembly
+
 ## Milestone Table
 
 | Date | Commit | Milestone |

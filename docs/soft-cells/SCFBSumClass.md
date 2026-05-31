@@ -13,6 +13,7 @@ It models:
 - an OTA-enforced virtual node during `phi2`
 - optional `Cf` reset in `phi1`
 - selectable `top_plate` or `bottom_plate` sampling topology
+- optional reuse of a prebuilt OTA object for future explicit netlisting
 
 The first version is behavioral only and uses ideal OTA closure during the
 transfer phase.
@@ -87,6 +88,31 @@ the sampled-data gain polarity:
 The model still does not include explicit bottom-plate parasitics,
 charge injection, or feedthrough, so those nonideal differences are not
 yet represented.
+
+## Netlisting Intent
+
+`SCFBSumClass` now keeps two OTA notions separate:
+
+- a behavioral OTA specification for sampled-data prediction
+- an optional prebuilt OTA implementation handle for future explicit
+  netlisting
+
+The intended future flow is:
+
+- behavioral simulation uses the OTA abstraction
+- explicit switched-cap netlisting reuses the attached prebuilt OTA object
+  when present
+- if explicit netlisting is requested without a prebuilt OTA attached, the
+  class stops with a clear error and asks for an OTA implementation first
+
+Helpful API points:
+
+- `set_ota_behavioral_spec(...)`
+- `set_ota_implementation(...)`
+- `has_prebuilt_ota()`
+- `assert_netlist_implementation_ready()`
+- `should_use_prebuilt_ota_for_netlisting()`
+- `export_netlist_implementation_spec()`
 
 ## Watch Out For
 

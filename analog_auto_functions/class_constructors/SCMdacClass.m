@@ -19,11 +19,15 @@ classdef SCMdacClass < SoftCellClass
         initial_sampled_input {mustBeNumeric} = 0
         simulation_mode string = "event"
         settling_method string = "dominant_pole"
+        netlist_style string = "behavioral_shell"
+        prefer_prebuilt_ota_for_netlisting logical = true
     end
 
     properties (Hidden = true)
         sample_phase = []
         amplify_phase = []
+        ota_behavioral_spec = []
+        ota_impl_cell = []
         ota_description string = "ideal ota closure"
         ota_chart = struct()
         ota_tf
@@ -99,6 +103,7 @@ classdef SCMdacClass < SoftCellClass
             obj.reset_feedback_each_phi1 = logical(reset_feedback_each_phi1);
             obj.is_netlistable = false;
             obj.real_sizing = false;
+            obj.ota_behavioral_spec = ota_spec;
 
             obj.local_update_cap_weights();
             [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(ota_spec);
@@ -108,6 +113,8 @@ classdef SCMdacClass < SoftCellClass
                 'description', "phi1 bottom-plate samples Vin onto the MDAC capacitor array; phi2 switches the opposite plates using the digital code to generate residue around an OTA-closed Cf.", ...
                 'simulation_mode', simulation_mode, ...
                 'settling_method', settling_method, ...
+                'netlist_style', obj.netlist_style, ...
+                'prefer_prebuilt_ota_for_netlisting', obj.prefer_prebuilt_ota_for_netlisting, ...
                 'ota_description', obj.ota_description, ...
                 'ota_tf', obj.ota_tf, ...
                 'ota_dc_gain', obj.ota_dc_gain, ...
@@ -277,6 +284,78 @@ classdef SCMdacClass < SoftCellClass
             A = obj.ota_tf;
         end
 
+        function set_ota_behavioral_spec(obj, ota_spec)
+            obj.ota_behavioral_spec = ota_spec;
+            [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(ota_spec);
+            obj.chart.ota_description = obj.ota_description;
+            obj.chart.ota_tf = obj.ota_tf;
+            obj.chart.ota_dc_gain = obj.ota_dc_gain;
+            obj.local_update_block();
+        end
+
+        function set_ota_implementation(obj, ota_impl_cell)
+            obj.ota_impl_cell = ota_impl_cell;
+        end
+
+        function clear_ota_implementation(obj)
+            obj.ota_impl_cell = [];
+        end
+
+        function ota_impl_cell = get_ota_implementation(obj)
+            ota_impl_cell = obj.ota_impl_cell;
+        end
+
+        function tf_flag = has_prebuilt_ota(obj)
+            tf_flag = ~isempty(obj.ota_impl_cell);
+        end
+
+        function set_netlist_style(obj, netlist_style)
+            netlist_style = SCMdacClass.validate_netlist_style(netlist_style);
+            obj.netlist_style = netlist_style;
+            obj.chart.netlist_style = obj.netlist_style;
+        end
+
+        function set_prefer_prebuilt_ota_for_netlisting(obj, prefer_flag)
+            obj.prefer_prebuilt_ota_for_netlisting = logical(prefer_flag);
+            obj.chart.prefer_prebuilt_ota_for_netlisting = obj.prefer_prebuilt_ota_for_netlisting;
+        end
+
+        function tf_flag = should_use_prebuilt_ota_for_netlisting(obj)
+            tf_flag = obj.prefer_prebuilt_ota_for_netlisting && obj.has_prebuilt_ota();
+        end
+
+        function tf_flag = requires_prebuilt_ota_for_netlisting(obj)
+            tf_flag = matches(obj.netlist_style, "explicit_netlist") && ~obj.should_use_prebuilt_ota_for_netlisting();
+        end
+
+        function assert_netlist_implementation_ready(obj)
+            if obj.requires_prebuilt_ota_for_netlisting()
+                error("SCMdacClass:missingOtaImplementation", ...
+                    ['SCMdacClass explicit netlisting requires a prebuilt OTA implementation. ' ...
+                     'Attach one with set_ota_implementation(...) before requesting explicit netlisting.']);
+            end
+        end
+
+        function impl_spec = export_netlist_implementation_spec(obj)
+            obj.assert_netlist_implementation_ready();
+            impl_spec = struct( ...
+                'topology', "sc mdac explicit implementation", ...
+                'netlist_style', obj.netlist_style, ...
+                'use_prebuilt_ota', obj.should_use_prebuilt_ota_for_netlisting(), ...
+                'ota_impl_cell', obj.ota_impl_cell, ...
+                'ota_behavioral_spec', obj.ota_behavioral_spec, ...
+                'sample_caps', obj.sample_caps, ...
+                'Cf', obj.Cf, ...
+                'CL', obj.CL, ...
+                'Cpar_in', obj.Cpar_in, ...
+                'vrefp', obj.vrefp, ...
+                'vrefn', obj.vrefn, ...
+                'vcm', obj.vcm, ...
+                'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
+                'sample_phase', obj.sample_phase.export_timing(), ...
+                'amplify_phase', obj.amplify_phase.export_timing());
+        end
+
         function top_plate_voltages = decode_top_plate_voltages(obj, code)
             nbits = numel(obj.sample_caps);
             code_uint = uint32(max(round(code), 0));
@@ -422,6 +501,14 @@ classdef SCMdacClass < SoftCellClass
             if ~matches(simulation_mode, "event")
                 error("SCMdacClass:invalidMode", ...
                     "SCMdacClass currently supports only ""event"" mode.");
+            end
+        end
+
+        function netlist_style = validate_netlist_style(netlist_style)
+            netlist_style = lower(string(netlist_style));
+            if ~(matches(netlist_style, "behavioral_shell") || matches(netlist_style, "explicit_netlist"))
+                error("SCMdacClass:invalidNetlistStyle", ...
+                    "netlist_style must be ""behavioral_shell"" or ""explicit_netlist"".");
             end
         end
 

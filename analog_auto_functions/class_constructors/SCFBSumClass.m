@@ -18,11 +18,15 @@ classdef SCFBSumClass < SISOCellClass
         simulation_mode string = "event"
         settling_method string = "dominant_pole"
         sampling_topology string = "top_plate"
+        netlist_style string = "behavioral_shell"
+        prefer_prebuilt_ota_for_netlisting logical = true
     end
 
     properties (Hidden = true)
         phi1 = []
         phi2 = []
+        ota_behavioral_spec = []
+        ota_impl_cell = []
         ota_description string = "ideal ota closure"
         ota_chart = struct()
         ota_tf
@@ -87,6 +91,7 @@ classdef SCFBSumClass < SISOCellClass
             obj.simulation_mode = simulation_mode;
             obj.settling_method = settling_method;
             obj.sampling_topology = sampling_topology;
+            obj.ota_behavioral_spec = ota_spec;
             obj.input_type = "voltage";
             obj.output_type = "voltage";
             obj.is_netlistable = false;
@@ -111,6 +116,8 @@ classdef SCFBSumClass < SISOCellClass
                 'simulation_mode', simulation_mode, ...
                 'settling_method', settling_method, ...
                 'sampling_topology', obj.sampling_topology, ...
+                'netlist_style', obj.netlist_style, ...
+                'prefer_prebuilt_ota_for_netlisting', obj.prefer_prebuilt_ota_for_netlisting, ...
                 'ota_description', obj.ota_description, ...
                 'ota_tf', obj.ota_tf, ...
                 'ota_dc_gain', obj.ota_dc_gain, ...
@@ -195,6 +202,78 @@ classdef SCFBSumClass < SISOCellClass
 
         function A0 = get_ota_dc_gain(obj)
             A0 = obj.ota_dc_gain;
+        end
+
+        function set_ota_behavioral_spec(obj, ota_spec)
+            obj.ota_behavioral_spec = ota_spec;
+            [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(ota_spec);
+            obj.chart.ota_description = obj.ota_description;
+            obj.chart.ota_tf = obj.ota_tf;
+            obj.chart.ota_dc_gain = obj.ota_dc_gain;
+            obj.local_update_block();
+        end
+
+        function set_ota_implementation(obj, ota_impl_cell)
+            obj.ota_impl_cell = ota_impl_cell;
+        end
+
+        function clear_ota_implementation(obj)
+            obj.ota_impl_cell = [];
+        end
+
+        function ota_impl_cell = get_ota_implementation(obj)
+            ota_impl_cell = obj.ota_impl_cell;
+        end
+
+        function tf_flag = has_prebuilt_ota(obj)
+            tf_flag = ~isempty(obj.ota_impl_cell);
+        end
+
+        function set_netlist_style(obj, netlist_style)
+            netlist_style = SCFBSumClass.validate_netlist_style(netlist_style);
+            obj.netlist_style = netlist_style;
+            obj.chart.netlist_style = obj.netlist_style;
+        end
+
+        function set_prefer_prebuilt_ota_for_netlisting(obj, prefer_flag)
+            obj.prefer_prebuilt_ota_for_netlisting = logical(prefer_flag);
+            obj.chart.prefer_prebuilt_ota_for_netlisting = obj.prefer_prebuilt_ota_for_netlisting;
+        end
+
+        function tf_flag = should_use_prebuilt_ota_for_netlisting(obj)
+            tf_flag = obj.prefer_prebuilt_ota_for_netlisting && obj.has_prebuilt_ota();
+        end
+
+        function tf_flag = requires_prebuilt_ota_for_netlisting(obj)
+            tf_flag = matches(obj.netlist_style, "explicit_netlist") && ~obj.should_use_prebuilt_ota_for_netlisting();
+        end
+
+        function assert_netlist_implementation_ready(obj)
+            if obj.requires_prebuilt_ota_for_netlisting()
+                error("SCFBSumClass:missingOtaImplementation", ...
+                    ['SCFBSumClass explicit netlisting requires a prebuilt OTA implementation. ' ...
+                     'Attach one with set_ota_implementation(...) before requesting explicit netlisting.']);
+            end
+        end
+
+        function impl_spec = export_netlist_implementation_spec(obj)
+            obj.assert_netlist_implementation_ready();
+            impl_spec = struct( ...
+                'topology', "sc fb sum explicit implementation", ...
+                'netlist_style', obj.netlist_style, ...
+                'use_prebuilt_ota', obj.should_use_prebuilt_ota_for_netlisting(), ...
+                'ota_impl_cell', obj.ota_impl_cell, ...
+                'ota_behavioral_spec', obj.ota_behavioral_spec, ...
+                'Cs', obj.Cs, ...
+                'Cf', obj.Cf, ...
+                'CL', obj.CL, ...
+                'Cpar_in', obj.Cpar_in, ...
+                'vcm', obj.vcm, ...
+                'input_signs', obj.input_signs, ...
+                'sampling_topology', obj.sampling_topology, ...
+                'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
+                'phi1', obj.phi1.export_timing(), ...
+                'phi2', obj.phi2.export_timing());
         end
 
         function tf_flag = is_bottom_plate_sampling(obj)
@@ -418,6 +497,14 @@ classdef SCFBSumClass < SISOCellClass
             if ~(matches(sampling_topology, "top_plate") || matches(sampling_topology, "bottom_plate"))
                 error("SCFBSumClass:invalidSamplingTopology", ...
                     "sampling_topology must be ""top_plate"" or ""bottom_plate"".");
+            end
+        end
+
+        function netlist_style = validate_netlist_style(netlist_style)
+            netlist_style = lower(string(netlist_style));
+            if ~(matches(netlist_style, "behavioral_shell") || matches(netlist_style, "explicit_netlist"))
+                error("SCFBSumClass:invalidNetlistStyle", ...
+                    "netlist_style must be ""behavioral_shell"" or ""explicit_netlist"".");
             end
         end
 
