@@ -13,9 +13,11 @@ classdef SCFBSumClass < SISOCellClass
         CL {mustBeNumeric} = 0
         Cpar_in {mustBeNumeric} = 0
         vcm {mustBeNumeric} = 0
+        input_signs {mustBeNumeric} = 1
         reset_feedback_each_phi1 logical = true
         simulation_mode string = "event"
         settling_method string = "dominant_pole"
+        sampling_topology string = "top_plate"
     end
 
     properties (Hidden = true)
@@ -29,7 +31,7 @@ classdef SCFBSumClass < SISOCellClass
 
     methods
         function obj = SCFBSumClass(unique_name, ota_spec, Cs, Cf, CL, ...
-                phi1, phi2, vcm, reset_feedback_each_phi1, path, simulation_mode, settling_method)
+                phi1, phi2, vcm, reset_feedback_each_phi1, path, simulation_mode, settling_method, input_signs, sampling_topology)
 
             if nargin < 3 || isempty(Cs)
                 Cs = 1e-12;
@@ -55,26 +57,36 @@ classdef SCFBSumClass < SISOCellClass
             if nargin < 12 || isempty(settling_method)
                 settling_method = "dominant_pole";
             end
+            if nargin < 13 || isempty(input_signs)
+                input_signs = ones(size(Cs));
+            end
+            if nargin < 14 || isempty(sampling_topology)
+                sampling_topology = "top_plate";
+            end
 
             SCFBSumClass.validate_clock_phase(phi1, "phi1");
             SCFBSumClass.validate_clock_phase(phi2, "phi2");
-            SCFBSumClass.validate_positive_scalar(Cs, "Cs");
+            Cs = SCFBSumClass.validate_positive_vector(Cs, "Cs");
             SCFBSumClass.validate_positive_scalar(Cf, "Cf");
             SCFBSumClass.validate_nonnegative_scalar(CL, "CL");
+            input_signs = SCFBSumClass.validate_input_signs(input_signs, numel(Cs));
             simulation_mode = SCFBSumClass.validate_simulation_mode(simulation_mode);
             settling_method = SCFBSumClass.validate_settling_method(settling_method);
+            sampling_topology = SCFBSumClass.validate_sampling_topology(sampling_topology);
 
             obj@SISOCellClass(unique_name, tf(1), path);
 
-            obj.Cs = Cs;
+            obj.Cs = reshape(Cs, 1, []);
             obj.Cf = Cf;
             obj.CL = CL;
             obj.vcm = vcm;
+            obj.input_signs = reshape(input_signs, 1, []);
             obj.phi1 = phi1;
             obj.phi2 = phi2;
             obj.reset_feedback_each_phi1 = logical(reset_feedback_each_phi1);
             obj.simulation_mode = simulation_mode;
             obj.settling_method = settling_method;
+            obj.sampling_topology = sampling_topology;
             obj.input_type = "voltage";
             obj.output_type = "voltage";
             obj.is_netlistable = false;
@@ -95,13 +107,15 @@ classdef SCFBSumClass < SISOCellClass
 
             obj.chart = struct( ...
                 'topology', "switched-capacitor feedback shell", ...
-                'description', "phi1 samples input on Cs; phi2 transfers charge into Cf around an OTA virtual node using charge conservation at the OTA input node.", ...
+                'description', obj.local_sampling_description(), ...
                 'simulation_mode', simulation_mode, ...
                 'settling_method', settling_method, ...
+                'sampling_topology', obj.sampling_topology, ...
                 'ota_description', obj.ota_description, ...
                 'ota_tf', obj.ota_tf, ...
                 'ota_dc_gain', obj.ota_dc_gain, ...
-                'Cs', Cs, ...
+                'Cs', obj.Cs, ...
+                'input_signs', obj.input_signs, ...
                 'Cf', Cf, ...
                 'CL', CL, ...
                 'Cpar_in', obj.Cpar_in, ...
@@ -120,7 +134,10 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function gain = get_closed_loop_gain(obj)
-            gain = -obj.Cs / obj.local_effective_denominator();
+            gain = obj.local_sampling_gain_sign() * obj.input_signs .* obj.Cs / obj.local_effective_denominator();
+            if isscalar(gain)
+                gain = gain(1);
+            end
         end
 
         function tau = estimate_phi2_settling_tau(obj)
@@ -180,8 +197,12 @@ classdef SCFBSumClass < SISOCellClass
             A0 = obj.ota_dc_gain;
         end
 
+        function tf_flag = is_bottom_plate_sampling(obj)
+            tf_flag = matches(obj.sampling_topology, "bottom_plate");
+        end
+
         function beta = get_phi2_feedback_factor(obj)
-            beta = obj.Cf / (obj.Cs + obj.Cf + obj.Cpar_in);
+            beta = obj.Cf / (sum(obj.Cs) + obj.Cf + obj.Cpar_in);
         end
 
         function beta_tf = get_phi2_feedback_factor_tf(obj)
@@ -207,8 +228,8 @@ classdef SCFBSumClass < SISOCellClass
             cl_tf = minreal(obj.ota_tf / (1 + obj.ota_tf * beta_tf), 1e-9);
         end
 
-        function sampled = predict_sampled_input(~, vin)
-            sampled = vin;
+        function sampled = predict_sampled_input(obj, vin)
+            sampled = SCFBSumClass.normalize_input_vector(vin, numel(obj.Cs), "vin");
         end
 
         function vphi1 = predict_phi1_output(obj, vout_prev)
@@ -227,14 +248,17 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function vtarget = predict_phi2_target_output(obj, vin_sampled, vout_prev)
+            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
             u = vin_sampled - obj.vcm;
             y_prev = vout_prev - obj.vcm;
             den = obj.local_effective_denominator();
+            q_input = sum(obj.input_signs .* obj.Cs .* u);
+            gain_sign = obj.local_sampling_gain_sign();
 
             if obj.reset_feedback_each_phi1
-                y = -obj.Cs * u / den;
+                y = gain_sign * q_input / den;
             else
-                y = (obj.Cf * y_prev - obj.Cs * u) / den;
+                y = (obj.Cf * y_prev + gain_sign * q_input) / den;
             end
 
             vtarget = obj.vcm + y;
@@ -248,14 +272,16 @@ classdef SCFBSumClass < SISOCellClass
             end
 
             block_name = obj.get_block_path();
-            set_param(block_name + "/Cs", 'Value', num2str(obj.Cs));
+            set_param(block_name + "/Cs", 'Value', mat2str(obj.Cs));
             set_param(block_name + "/Cf", 'Value', num2str(obj.Cf));
             set_param(block_name + "/CL", 'Value', num2str(obj.CL));
             set_param(block_name + "/CparIn", 'Value', num2str(obj.Cpar_in));
             set_param(block_name + "/Vcm", 'Value', num2str(obj.vcm));
             set_param(block_name + "/A0", 'Value', num2str(obj.ota_dc_gain));
+            set_param(block_name + "/InputSigns", 'Value', mat2str(obj.input_signs));
             set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
+            set_param(block_name + "/SamplingTopologyCode", 'Value', num2str(obj.local_sampling_topology_code()));
         end
 
         function fraction = local_estimate_tf_settling_fraction(obj, t_phi2)
@@ -284,9 +310,33 @@ classdef SCFBSumClass < SISOCellClass
 
         function den = local_effective_denominator(obj)
             if isfinite(obj.ota_dc_gain) && (obj.ota_dc_gain > 0)
-                den = obj.Cf + (obj.Cs + obj.Cf + obj.Cpar_in) / obj.ota_dc_gain;
+                den = obj.Cf + (sum(obj.Cs) + obj.Cf + obj.Cpar_in) / obj.ota_dc_gain;
             else
                 den = obj.Cf;
+            end
+        end
+
+        function description = local_sampling_description(obj)
+            if obj.is_bottom_plate_sampling()
+                description = "phi1 bottom-plate-samples input on Cs with the opposite plate reset near vcm; phi2 transfers the stored charge into Cf around an OTA virtual node with noninverting sampled-data gain.";
+            else
+                description = "phi1 top-plate-samples input on Cs; phi2 transfers charge into Cf around an OTA virtual node using charge conservation at the OTA input node with inverting sampled-data gain.";
+            end
+        end
+
+        function code = local_sampling_topology_code(obj)
+            if obj.is_bottom_plate_sampling()
+                code = 1;
+            else
+                code = 0;
+            end
+        end
+
+        function gain_sign = local_sampling_gain_sign(obj)
+            if obj.is_bottom_plate_sampling()
+                gain_sign = 1;
+            else
+                gain_sign = -1;
             end
         end
 
@@ -363,6 +413,14 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
+        function sampling_topology = validate_sampling_topology(sampling_topology)
+            sampling_topology = lower(string(sampling_topology));
+            if ~(matches(sampling_topology, "top_plate") || matches(sampling_topology, "bottom_plate"))
+                error("SCFBSumClass:invalidSamplingTopology", ...
+                    "sampling_topology must be ""top_plate"" or ""bottom_plate"".");
+            end
+        end
+
         function validate_positive_scalar(value, value_name)
             if ~isscalar(value) || ~isfinite(value) || (value <= 0)
                 error("SCFBSumClass:invalidValue", ...
@@ -370,10 +428,50 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
+        function value = validate_positive_vector(value, value_name)
+            if isempty(value) || ~isnumeric(value)
+                error("SCFBSumClass:invalidValue", ...
+                    "%s must be a nonempty numeric vector.", value_name);
+            end
+            value = reshape(value, 1, []);
+            if any(~isfinite(value)) || any(value <= 0)
+                error("SCFBSumClass:invalidValue", ...
+                    "%s entries must be finite positive values.", value_name);
+            end
+        end
+
         function validate_nonnegative_scalar(value, value_name)
             if ~isscalar(value) || ~isfinite(value) || (value < 0)
                 error("SCFBSumClass:invalidValue", ...
                     "%s must be a finite nonnegative scalar.", value_name);
+            end
+        end
+
+        function input_signs = validate_input_signs(input_signs, expected_len)
+            if isempty(input_signs) || ~isnumeric(input_signs)
+                error("SCFBSumClass:invalidInputSigns", ...
+                    "input_signs must be a numeric vector.");
+            end
+            input_signs = reshape(input_signs, 1, []);
+            if numel(input_signs) ~= expected_len
+                error("SCFBSumClass:invalidInputSigns", ...
+                    "input_signs must match the length of Cs.");
+            end
+            if any(~isfinite(input_signs)) || any(abs(input_signs) ~= 1)
+                error("SCFBSumClass:invalidInputSigns", ...
+                    "input_signs entries must be +1 or -1.");
+            end
+        end
+
+        function vec = normalize_input_vector(vec, expected_len, value_name)
+            if ~isnumeric(vec)
+                error("SCFBSumClass:invalidInputVector", ...
+                    "%s must be numeric.", value_name);
+            end
+            vec = reshape(vec, 1, []);
+            if numel(vec) ~= expected_len
+                error("SCFBSumClass:invalidInputVector", ...
+                    "%s must have %d entries to match Cs.", value_name, expected_len);
             end
         end
     end

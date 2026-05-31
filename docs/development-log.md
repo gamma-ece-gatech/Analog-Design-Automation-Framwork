@@ -333,6 +333,57 @@ Main themes:
 - a new reference sample script was added:
   - `SC_sha_sample_script.m`
 
+### 2026-05-30: OTA-aware SC amplifier and summing-shell modeling extended
+
+The switched-capacitor amplifier work now includes a transfer-function-aware
+OTA abstraction plus the first summing-amplifier extension of the feedback
+shell.
+
+Main themes:
+
+- `SCOTAEquivalent` added as the first OTA abstraction layer for sampled-data
+  shells
+- the single-`IdealGmClass` path now exports:
+  - OTA transfer function during `phi2`
+  - finite DC gain
+  - loop-oriented metadata for later settling and stability analysis
+- `SCFBSumClass` now supports two settling modes:
+  - `dominant_pole` for lightweight first-order evaluation
+  - `tf` for transfer-function-based settling evaluation during `phi2`
+- the charge-transfer shell now separates:
+  - final `phi2` target from charge conservation plus finite `A0`
+  - actual end-of-phase output from incomplete settling toward that target
+- `SCFBSumClass` was extended from a single sampling capacitor into a
+  multi-input shell:
+  - `Cs` can now be a vector
+  - `input_signs` defines signed capacitor-weighted summation
+  - the shell can now behave like an SC summing amplifier
+- `SCFBSumClass` now also records sampling topology explicitly:
+  - `top_plate` keeps the original behavior
+  - `bottom_plate` is now available as a first-class configuration
+- new sample coverage now includes:
+  - `SC_sha_sample_script.m` for SHA behavior with finite settling
+  - `SC_sum_amp_sample_script.m` for multi-cap summing-amplifier behavior
+
+### 2026-05-31: Bottom-plate SHA sign convention corrected and validated
+
+The switched-capacitor feedback shell now distinguishes the sign of the
+sampled-data gain between top-plate and bottom-plate SHA operation.
+
+Main themes:
+
+- `SCFBSumClass` now applies topology-dependent gain polarity:
+  - `top_plate` remains inverting
+  - `bottom_plate` is now noninverting
+- the `SC FB Sum` Simulink soft cell was updated to match the MATLAB class
+  sign convention
+- `SC_sha_sample_script.m` now exercises `bottom_plate` mode directly and
+  checks it against a top-plate reference with the expected sign inversion
+- MATLAB validation confirmed:
+  - bottom-plate SHA closed-loop gain is positive
+  - top-plate SHA closed-loop gain is negative
+  - the two references match as sign-inverted counterparts
+
 ## Milestone Table
 
 | Date | Commit | Milestone |

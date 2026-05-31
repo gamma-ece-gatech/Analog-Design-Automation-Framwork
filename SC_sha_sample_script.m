@@ -23,6 +23,7 @@ Cf = 2e-12;
 CL = 1.8e-12;
 vcm = 0.0;
 reset_feedback_each_phi1 = true;
+sampling_topology = "bottom_plate";
 ota_gm = 100e-6;
 ota_rout = 100e3;
 
@@ -46,25 +47,36 @@ vin_ts = setinterpmethod(vin_ts, 'zoh');
 %% EVENT-DRIVEN REFERENCE
 ota_ref = IdealGmClass("ota_sha_ideal", ota_gm, ota_rout, CL, "");
 ota_eq = SCOTAEquivalent.from_ideal_gm(ota_ref, vcm);
+sha_ref_top = SCFBSumClass("sha_ref_top", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, "", "event", "tf", 1, "top_plate");
 sha_ref_dom = SCFBSumClass("sha_ref_dom", ota_eq, Cs, Cf, CL, phi1, phi2, ...
-    vcm, reset_feedback_each_phi1, "", "event", "dominant_pole");
+    vcm, reset_feedback_each_phi1, "", "event", "dominant_pole", 1, sampling_topology);
 sha_ref_tf = SCFBSumClass("sha_ref_tf", ota_eq, Cs, Cf, CL, phi1, phi2, ...
-    vcm, reset_feedback_each_phi1, "", "event", "tf");
+    vcm, reset_feedback_each_phi1, "", "event", "tf", 1, sampling_topology);
 
 vphi1 = zeros(1, N_samples);
 vphi2_target = zeros(1, N_samples);
 vphi2_dom = zeros(1, N_samples);
 vphi2_tf = zeros(1, N_samples);
+vphi2_top_tf = zeros(1, N_samples);
 vprev = vcm;
 vprev_tf = vcm;
+vprev_top_tf = vcm;
 for n = 1:N_samples
     vphi1(n) = sha_ref_dom.predict_phi1_output(vprev);
     vphi2_target(n) = sha_ref_dom.predict_phi2_target_output(vin_samples(n), vprev);
     vphi2_dom(n) = sha_ref_dom.predict_phi2_output(vin_samples(n), vprev);
     vphi2_tf(n) = sha_ref_tf.predict_phi2_output(vin_samples(n), vprev_tf);
+    vphi2_top_tf(n) = sha_ref_top.predict_phi2_output(vin_samples(n), vprev_top_tf);
     vprev = vphi2_dom(n);
     vprev_tf = vphi2_tf(n);
+    vprev_top_tf = vphi2_top_tf(n);
 end
+
+max_top_bottom_sum_error = max(abs(vphi2_tf + vphi2_top_tf));
+assert(max_top_bottom_sum_error < 1e-12, ...
+    'SC SHA bottom-plate mode did not produce the expected sign inversion; max summed error = %g V.', ...
+    max_top_bottom_sum_error);
 
 t_phi1 = phi1.get_track_time();
 t_phi2 = phi2.get_track_time();
@@ -128,7 +140,7 @@ sc_add_phase_pulse(mymodel, "phi1_gate", phi1, [40 182 150 212]);
 sc_add_phase_pulse(mymodel, "phi2_gate", phi2, [40 242 150 272]);
 
 sha1 = SCFBSumClass("sha1", ota_eq, Cs, Cf, CL, phi1, phi2, ...
-    vcm, reset_feedback_each_phi1, mymodel, "event", "tf");
+    vcm, reset_feedback_each_phi1, mymodel, "event", "tf", 1, sampling_topology);
 set_param(sha1.get_block_path(), 'Position', [260 102 470 232]);
 
 sc_add_toworkspace(mymodel, "vin_mon", "vin_mon", [210 42 320 72]);
@@ -202,4 +214,7 @@ fprintf('Phi2 settling tau = %0.3e s\n', sha_ref_tf.estimate_phi2_settling_tau()
 fprintf('Dominant-pole settling alpha = %0.4f\n', sha_ref_dom.estimate_phi2_settling_alpha());
 fprintf('TF-based settling alpha = %0.4f\n', sha_ref_tf.estimate_phi2_settling_alpha());
 fprintf('Ideal SHA closed-loop gain = %0.4f V/V\n', sha_ref_tf.get_closed_loop_gain());
+fprintf('Top-plate SHA closed-loop gain = %0.4f V/V\n', sha_ref_top.get_closed_loop_gain());
 fprintf('Feedback reset each phi1 = %d\n', reset_feedback_each_phi1);
+fprintf('Sampling topology under test = %s\n', sampling_topology);
+fprintf('Max top-plus-bottom TF reference error = %0.3e V\n', max_top_bottom_sum_error);
