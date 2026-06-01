@@ -77,7 +77,7 @@ Useful when:
 
 ## See It In A Sample Flow
 
-- [SC_track_hold_sample_script.m](../../SC_track_hold_sample_script.m)
+- [SC_track_hold_sample_script.m](../../examples/switched-capacitor/SC_track_hold_sample_script.m)
 
 ## Watch Out For
 

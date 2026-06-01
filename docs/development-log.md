@@ -5,11 +5,26 @@ the repository was created.
 
 Scope notes:
 
-- this log is based on local git history through `2026-05-23`
+- this log is based on local git history through `2026-05-23`, plus
+  important working-tree documentation and structure changes through
+  `2026-06-01`
 - it focuses on major project changes, not every intermediate commit
 - merge commits are generally omitted unless they mark a visible milestone
 
 ## Timeline Summary
+
+### 2026-06-01: Project-root sample cleanup
+
+The working tree now keeps the repository root focused on the four most
+active top-level example scripts.
+
+Main themes:
+
+- moved switched-capacitor and ideal-quantizer sample artifacts into
+  `examples/switched-capacitor/`
+- updated onboarding and soft-cell docs to point to the new sample
+  location
+- reduced root-level clutter so active entry points are easier to spot
 
 ### 2025-05-13: Initial local repository
 

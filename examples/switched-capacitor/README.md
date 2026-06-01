@@ -1,0 +1,26 @@
+# Switched-Capacitor Samples
+
+This folder collects switched-capacitor and quantizer sample artifacts
+that were previously cluttering the repository root.
+
+## What Is Here
+
+- paired MATLAB script plus Simulink model examples for:
+  - track-and-hold
+  - SHA and MDAC behavior
+  - switched-capacitor DAC assembly
+  - dual-phase sampling and charge sharing
+  - ideal quantizer response
+- one focused switched-capacitor link block testbench
+
+## Recommended Starting Points
+
+- `SC_two_th_option2_sample_script.m`:
+  current switched-capacitor option-2 example
+- `SC_phi1_dual_sample_phi2_share_sample_script.m`:
+  simultaneous sampling followed by charge sharing
+- `SC_track_hold_sample_script.m`:
+  compact track-and-hold reference
+
+Use the paired `.slx` files when you want the original Simulink model for
+the same sample flow.

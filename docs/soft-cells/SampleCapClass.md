@@ -50,8 +50,8 @@ cap2 = SampleCapClass("cap2", 1e-12, 0.0, mymodel);
 
 ## See It In A Sample Flow
 
-- [SC_two_th_option2_sample_script.m](../../SC_two_th_option2_sample_script.m)
-- [SC_phi1_dual_sample_phi2_share_sample_script.m](../../SC_phi1_dual_sample_phi2_share_sample_script.m)
+- [SC_two_th_option2_sample_script.m](../../examples/switched-capacitor/SC_two_th_option2_sample_script.m)
+- [SC_phi1_dual_sample_phi2_share_sample_script.m](../../examples/switched-capacitor/SC_phi1_dual_sample_phi2_share_sample_script.m)
 
 ## Watch Out For
 

@@ -30,9 +30,9 @@ If your goal is:
 - study a delta-sigma example:
   [CTMOD1_sample_script.m](../CTMOD1_sample_script.m)
 - study the current switched-capacitor option-2 example:
-  [SC_two_th_option2_sample_script.m](../SC_two_th_option2_sample_script.m)
+  [SC_two_th_option2_sample_script.m](../examples/switched-capacitor/SC_two_th_option2_sample_script.m)
 - study simultaneous sampling followed by charge sharing:
-  [SC_phi1_dual_sample_phi2_share_sample_script.m](../SC_phi1_dual_sample_phi2_share_sample_script.m)
+  [SC_phi1_dual_sample_phi2_share_sample_script.m](../examples/switched-capacitor/SC_phi1_dual_sample_phi2_share_sample_script.m)
 - inspect how soft cells are defined:
   [class_constructors](../analog_auto_functions/class_constructors)
 - inspect how blocks are connected into systems:
@@ -158,6 +158,11 @@ The dated scripts under [../examples/testbenches](../examples/testbenches)
 and the supporting experiments under
 [../examples/experiments](../examples/experiments) are better treated as
 exploratory or reference material than as primary onboarding entry points.
+
+The switched-capacitor sample scripts and their paired Simulink artifacts
+now live under
+[../examples/switched-capacitor](../examples/switched-capacitor) so the
+repository root stays focused on the four most active top-level examples.
 
 ## Practical Scope Notes
 

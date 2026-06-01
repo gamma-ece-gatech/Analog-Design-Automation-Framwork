@@ -38,6 +38,7 @@ If you are new to the repository, use this order:
 6. [Environment Configuration](docs/environment.md)
 7. [Development Log](docs/development-log.md)
 8. [Two-Stage Amplifier Sample Script](Amplifier_two_stage_sample_script.m)
+9. [Switched-Capacitor Samples](examples/switched-capacitor/README.md)
 
 ## Main Documentation
 
@@ -66,6 +67,10 @@ If you are new to the repository, use this order:
   active filter example with multiple topologies
 - [CTMOD1_sample_script.m](CTMOD1_sample_script.m):
   continuous-time delta-sigma example
+
+Additional switched-capacitor and quantizer sample artifacts now live
+under [examples/switched-capacitor](examples/switched-capacitor) so the
+repository root stays focused on the most active top-level flows.
 
 ## Repository Structure
 

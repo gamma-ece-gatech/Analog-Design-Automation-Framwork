@@ -170,9 +170,9 @@ So today this is primarily a behavioral and architectural modeling layer.
 
 Useful examples in the repository:
 
-- [SC_two_th_option2_sample_script.m](../SC_two_th_option2_sample_script.m)
-- [SC_phi1_dual_sample_phi2_share_sample_script.m](../SC_phi1_dual_sample_phi2_share_sample_script.m)
-- [SC_back_to_back_th_charge_sharing_sample_script.m](../SC_back_to_back_th_charge_sharing_sample_script.m)
+- [SC_two_th_option2_sample_script.m](../examples/switched-capacitor/SC_two_th_option2_sample_script.m)
+- [SC_phi1_dual_sample_phi2_share_sample_script.m](../examples/switched-capacitor/SC_phi1_dual_sample_phi2_share_sample_script.m)
+- [SC_back_to_back_th_charge_sharing_sample_script.m](../examples/switched-capacitor/SC_back_to_back_th_charge_sharing_sample_script.m)
 
 These are the best current references for:
 

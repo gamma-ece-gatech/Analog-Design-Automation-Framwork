@@ -13,6 +13,9 @@ but do not need to live at the repository root.
   are not primary entry points
 - `sketches/`:
   Simulink sketch-first example models used by the importer workflow
+- `switched-capacitor/`:
+  switched-capacitor and quantizer sample scripts paired with their
+  Simulink models
 
 ## Root vs. Examples
 
