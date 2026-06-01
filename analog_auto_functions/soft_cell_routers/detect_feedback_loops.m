@@ -48,7 +48,7 @@ function [matched, loop] = local_match_sum_loop(sum_cell, return_port)
     feedback_tf = local_sum_input_tf(sum_cell, return_port);
     loop_tf = minreal(forward_tf * feedback_tf, 1e-9);
 
-    loop_gain_dc = dcgain(loop_tf);
+    loop_gain_dc = local_scalarize_loop_gain(dcgain(loop_tf));
     if isempty(loop_gain_dc) || ~isfinite(loop_gain_dc)
         loop_gain_dc = 0;
     end
@@ -69,6 +69,21 @@ function [matched, loop] = local_match_sum_loop(sum_cell, return_port)
     loop.reference_frequency_hz = ref_freq_hz;
     loop.mixing_type = "shunt";
     matched = true;
+end
+
+function scalar_gain = local_scalarize_loop_gain(loop_gain)
+    scalar_gain = [];
+    if isempty(loop_gain)
+        return
+    end
+
+    flat_gain = loop_gain(:);
+    finite_idx = find(isfinite(flat_gain), 1, 'first');
+    if isempty(finite_idx)
+        return
+    end
+
+    scalar_gain = flat_gain(finite_idx);
 end
 
 function [path_cells, closure_found, ambiguous] = local_follow_path(sum_cell, current_cell, return_port, visited)
@@ -165,7 +180,10 @@ function [loop_gain_loading, ref_freq_hz] = local_estimate_loading_loopgain(loop
 
     for i = 1:length(sample_freq_hz)
         val = evalfr(loop_tf, 1j * 2 * pi * sample_freq_hz(i));
-        min_real = min(min_real, real(val));
+        real_val = local_scalarize_loop_gain(real(val));
+        if ~isempty(real_val)
+            min_real = min(min_real, real_val);
+        end
     end
 
     if isfinite(min_real) && (min_real < 0)
