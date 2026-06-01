@@ -30,21 +30,23 @@ classdef IdealGmClass < SISOCellClass
             Gm_tf.OutputName = unique_name + "_out";
 
             % GENERATE SIMULINK MODEL
-            block_name = path + "/" + unique_name;
-            add_block('analog_soft_cells/Transconductance', block_name);
-            set_param(block_name, 'Gm', num2str(Gm));
-            set_param(block_name, 'LinkStatus', 'none');
+            if strlength(path) > 0
+                block_name = path + "/" + unique_name;
+                add_block('analog_soft_cells/Transconductance', block_name);
+                set_param(block_name, 'Gm', num2str(Gm));
+                set_param(block_name, 'LinkStatus', 'none');
 
-            if isfinite(BW)
-                objMask = Simulink.Mask.get(block_name);
-                objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
+                if isfinite(BW)
+                    objMask = Simulink.Mask.get(block_name);
+                    objMask.addParameter('Type', 'edit', 'Name', 'BW', 'Value', num2str(BW), 'Prompt', 'Output Pole (Hz)', 'Container', 'ParameterGroupVar');
 
-                add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
-                set_param(block_name + "/Output Pole", 'p', 'BW');
-                delete_line(block_name, "Gm/1", "out1(t)/1");
-                add_line(block_name, "Gm/1", "Output Pole/1");
-                add_line(block_name, "Output Pole/1", "out1(t)/1");
-                Simulink.BlockDiagram.arrangeSystem(block_name);
+                    add_block('analog_soft_cells/Pole', block_name + "/Output Pole");
+                    set_param(block_name + "/Output Pole", 'p', 'BW');
+                    delete_line(block_name, "Gm/1", "out1(t)/1");
+                    add_line(block_name, "Gm/1", "Output Pole/1");
+                    add_line(block_name, "Output Pole/1", "out1(t)/1");
+                    Simulink.BlockDiagram.arrangeSystem(block_name);
+                end
             end
 
             obj.chart = struct('topology', "ideal transconductance");
@@ -75,7 +77,9 @@ classdef IdealGmClass < SISOCellClass
         function set_Gm(obj, Gm)
             if isvalid(Gm)
                 obj.tf.Numerator{1} = Gm;
-                set_param(obj.path + "/" + obj.unique_name, 'Gm', num2str(Gm));
+                if strlength(obj.path) > 0
+                    set_param(obj.path + "/" + obj.unique_name, 'Gm', num2str(Gm));
+                end
                 obj.Gm = Gm;
             else
                 error("Invalid Gm :(");
@@ -114,7 +118,7 @@ classdef IdealGmClass < SISOCellClass
             end
 
             block_name = obj.path + "/" + obj.unique_name;
-            if isfinite(obj.BW)
+            if strlength(obj.path) > 0 && isfinite(obj.BW)
                 try
                     set_param(block_name, 'BW', num2str(new_BW));
                 catch

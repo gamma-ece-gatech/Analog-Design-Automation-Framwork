@@ -246,6 +246,217 @@ Main themes:
 - a dedicated transfer-function reference page linked from the catalog and
   architecture docs
 
+### 2026-05-25: Initial switched-capacitor soft-cell experiment
+
+The working tree now includes the first compact switched-capacitor
+behavioral scaffolding aimed at sketch-first and event-driven modeling.
+
+Main themes:
+
+- `ClockPhaseClass` added as reusable clock-phase metadata for sampled-data cells
+- `TrackHoldClass` extended to support:
+  - condensed event-driven mode for end-of-track state updates
+  - waveform mode for more explicit within-phase evolution
+- back-to-back track/hold charge-sharing experiment added as a compact
+  event-driven sample flow
+- `SwitchedCapLinkClass` added as a first event-driven soft-cell boundary
+  for phase-controlled charge redistribution between storage nodes
+- `analog_soft_cells.slx` augmented with an initial compact `Switched Cap Link`
+  block for sketch-first placement and future Simulink-based SC topology capture
+- active note: the Simulink-facing link block is now instantiable and smoke-tested,
+  but its standalone block-test plot export still needs cleanup
+
+Later in the same experiment, the switched-capacitor structure was
+refined toward a more composable option-2 primitive split:
+
+- `SampleCapClass` added as the single storage-state owner for sampled
+  capacitor voltage
+- `TrackSourceLinkClass` added as a pure source-to-capacitor acquisition
+  predictor for phase-end updates
+- `SwitchedCapLinkClass` narrowed to a pure charge-sharing candidate
+  predictor rather than a second state owner
+- `analog_soft_cells.slx` refreshed with compact `Sample Cap`,
+  `Track Source Link`, and updated `Switched Cap Link` blocks
+- a complete two-cap sketch-first sample now exists that combines:
+  - one source-track link
+  - two sample-cap state cells
+  - one switched-cap sharing link
+  - external phase gates for `phi1` and `phi2`
+
+### 2026-05-26: Switched-capacitor docs and one-pagers added
+
+The working tree now includes the first documentation layer dedicated to
+the sampled-data and switched-capacitor experiments.
+
+Main themes:
+
+- a dedicated `switched-capacitor-modeling.md` guide
+- soft-cell one-pagers added for:
+  - `ClockPhaseClass`
+  - `TrackHoldClass`
+  - `SampleCapClass`
+  - `TrackSourceLinkClass`
+  - `SwitchedCapLinkClass`
+- the main soft-cell catalog now includes a sampled-data and
+  switched-capacitor section
+- entry-point and workflow index pages now link the switched-capacitor
+  docs and sample scripts directly
+
+Later in the same work, `TrackHoldClass` was retired from the active
+switched-capacitor path:
+
+- existing SC examples were migrated to the option-2 primitive split
+- `TrackHoldClass` was left in place only as a deprecated compatibility shim
+- active docs now point new users to:
+  - `SampleCapClass`
+  - `TrackSourceLinkClass`
+  - `SwitchedCapLinkClass`
+
+### 2026-05-29: First switched-capacitor feedback shell landed
+
+The switched-capacitor work now includes a first event-driven feedback
+shell for amplifier-style sampled-data stages.
+
+Main themes:
+
+- `SCFBSumClass` added as a compact sample-and-hold / SC integrator shell
+- the class models:
+  - `phi1` input sampling on `Cs`
+  - `phi2` charge transfer into `Cf`
+  - ideal OTA closure around a virtual node
+- `Cf` reset in `phi1` is now an explicit mode switch:
+  - reset enabled for sample-and-hold or residue-amplifier behavior
+  - reset disabled for integrator-style accumulation
+- `IdealGmClass` was relaxed so it can be created without a Simulink path,
+  which lets it act as lightweight OTA metadata for higher-level SC shells
+- `analog_soft_cells.slx` now includes a compact `SC FB Sum` block
+- a new reference sample script was added:
+  - `SC_sha_sample_script.m`
+
+### 2026-05-30: OTA-aware SC amplifier and summing-shell modeling extended
+
+The switched-capacitor amplifier work now includes a transfer-function-aware
+OTA abstraction plus the first summing-amplifier extension of the feedback
+shell.
+
+Main themes:
+
+- `SCOTAEquivalent` added as the first OTA abstraction layer for sampled-data
+  shells
+- the single-`IdealGmClass` path now exports:
+  - OTA transfer function during `phi2`
+  - finite DC gain
+  - loop-oriented metadata for later settling and stability analysis
+- `SCFBSumClass` now supports two settling modes:
+  - `dominant_pole` for lightweight first-order evaluation
+  - `tf` for transfer-function-based settling evaluation during `phi2`
+- the charge-transfer shell now separates:
+  - final `phi2` target from charge conservation plus finite `A0`
+  - actual end-of-phase output from incomplete settling toward that target
+- `SCFBSumClass` was extended from a single sampling capacitor into a
+  multi-input shell:
+  - `Cs` can now be a vector
+  - `input_signs` defines signed capacitor-weighted summation
+  - the shell can now behave like an SC summing amplifier
+- `SCFBSumClass` now also records sampling topology explicitly:
+  - `top_plate` keeps the original behavior
+  - `bottom_plate` is now available as a first-class configuration
+- new sample coverage now includes:
+  - `SC_sha_sample_script.m` for SHA behavior with finite settling
+  - `SC_sum_amp_sample_script.m` for multi-cap summing-amplifier behavior
+
+### 2026-05-31: Bottom-plate SHA sign convention corrected and validated
+
+The switched-capacitor feedback shell now distinguishes the sign of the
+sampled-data gain between top-plate and bottom-plate SHA operation.
+
+Main themes:
+
+- `SCFBSumClass` now applies topology-dependent gain polarity:
+  - `top_plate` remains inverting
+  - `bottom_plate` is now noninverting
+- the `SC FB Sum` Simulink soft cell was updated to match the MATLAB class
+  sign convention
+- `SC_sha_sample_script.m` now exercises `bottom_plate` mode directly and
+  checks it against a top-plate reference with the expected sign inversion
+- MATLAB validation confirmed:
+  - bottom-plate SHA closed-loop gain is positive
+  - top-plate SHA closed-loop gain is negative
+  - the two references match as sign-inverted counterparts
+
+### 2026-05-31: First MDAC residue-amplifier shell added
+
+The switched-capacitor modeling path now includes a compact behavioral
+MDAC shell for pipelined ADC residue-stage experiments.
+
+Main themes:
+
+- `SCMdacClass` added as an event-driven MDAC / residue-amplifier model
+- the shell combines:
+  - bottom-plate input sampling in `phi1`
+  - code-driven top-plate DAC switching in `phi2`
+  - OTA-closed charge transfer into `Cf`
+- the ideal residue relation is modeled as:
+  - `G * (Vin - VDAC)`
+  - with `G = sum(Cs) / Cf`
+- finite OTA DC gain introduces static residue-gain error
+- finite `phi2` settling introduces dynamic residue error
+- `analog_soft_cells.slx` now includes a compact `SC MDAC` block
+- new sample coverage now includes:
+  - `SC_mdac_sample_script.m`
+
+### 2026-05-31: Ideal clocked quantizer added
+
+The sampled-data modeling path now includes a simple ideal quantizer that
+acts like a clock-triggered ADC.
+
+Main themes:
+
+- `IdealQuantizerClass` added as a behavioral clocked ADC / quantizer
+- the block:
+  - samples an analog input using `ClockPhaseClass`
+  - quantizes ideally between `VrefN` and `VrefP`
+  - latches and holds a scalar digital code
+- `analog_soft_cells.slx` now includes a compact `Ideal Quantizer` block
+- new sample coverage now includes:
+  - `ideal_quantizer_sample_script.m`
+
+### 2026-05-31: MDAC shell prepared for prebuilt-OTA reuse
+
+The MDAC shell now distinguishes between the OTA abstraction used for
+behavioral prediction and the OTA object intended for explicit netlisting.
+
+Main themes:
+
+- `SCMdacClass` now stores:
+  - a behavioral OTA specification
+  - an optional prebuilt OTA implementation handle
+- the class can now declare whether explicit netlisting should reuse the
+  attached OTA object directly
+- if explicit MDAC netlisting is requested without a prebuilt OTA
+  implementation attached, the class now stops with a clear
+  implementation-missing error
+- `export_netlist_implementation_spec()` now provides a structured handoff
+  for future MDAC netlist assembly
+
+### 2026-05-31: SC feedback shell prepared for prebuilt-OTA reuse
+
+The switched-capacitor feedback shell now mirrors the MDAC shell’s OTA
+handoff contract for future explicit netlisting.
+
+Main themes:
+
+- `SCFBSumClass` now stores:
+  - a behavioral OTA specification
+  - an optional prebuilt OTA implementation handle
+- the class can now declare whether explicit netlisting should reuse the
+  attached OTA object directly
+- if explicit `SCFBSumClass` netlisting is requested without a prebuilt OTA
+  implementation attached, the class now stops with a clear
+  implementation-missing error
+- `export_netlist_implementation_spec()` now provides a structured handoff
+  for future switched-cap feedback-shell netlist assembly
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -270,6 +481,8 @@ Main themes:
 | `2026-05-18` | `working tree` | RC feedback shell experiment and wrapper class added |
 | `2026-05-23` | `working tree` | Miller OTA family sample flow and exported feedback impedance routing added |
 | `2026-05-23` | `working tree` | soft-cell transfer-function math audited and documented |
+| `2026-05-25` | `working tree` | initial switched-capacitor event-driven T/H and switched-cap link experiment added |
+| `2026-05-26` | `working tree` | switched-capacitor docs, catalog entries, and one-pagers added |
 
 ## How To Maintain This Log
 

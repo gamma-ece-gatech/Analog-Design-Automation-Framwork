@@ -24,6 +24,8 @@ Use these pages when you want to understand:
 - [Miller OTA Family Workflow](miller-ota-family.md):
   a behavioral comparison flow for two-stage and three-stage
   Miller-compensated OTA variants built from the current soft-cell library
+- [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md):
+  the current switched-capacitor event-driven and sketch-first modeling direction
 
 ## How To Use This Section
 
@@ -32,8 +34,9 @@ If you are new to the repository:
 1. read [architecture.md](../architecture.md) for the big-picture structure
 2. read [soft-cells.md](../soft-cells.md) to see what blocks exist
 3. read [framework-workflow.md](framework-workflow.md) to understand the stage-based process
-4. read [two-stage-amplifier.md](two-stage-amplifier.md) for a concrete example
-5. read [miller-ota-family.md](miller-ota-family.md) when you want the
+4. if you care about sampled-data work, read [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md)
+5. read [two-stage-amplifier.md](two-stage-amplifier.md) for a concrete example
+6. read [miller-ota-family.md](miller-ota-family.md) when you want the
    current architecture-comparison flow for Miller and nested-Miller OTA variants
 
 ## Scope

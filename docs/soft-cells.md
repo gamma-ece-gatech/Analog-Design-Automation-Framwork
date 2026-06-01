@@ -13,6 +13,8 @@ For diagram-heavy one-pagers, see [soft-cells/README.md](soft-cells/README.md).
 For the math-first reference for how each soft cell's behavioral transfer
 function is defined, see
 [soft-cell-transfer-functions.md](soft-cell-transfer-functions.md).
+For the current switched-capacitor modeling direction, see
+[switched-capacitor-modeling.md](switched-capacitor-modeling.md).
 
 ## How To Read This Page
 
@@ -110,6 +112,30 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `IdealGmClass`
 - `IdealAvClass`
 - `IdealintegIVClass`
+- `ClockPhaseClass`
+- `SampleCapClass`
+- `TrackSourceLinkClass`
+- `SwitchedCapLinkClass`
+- `SCFBSumClass`
+- `SCMdacClass`
+
+### Active switched-capacitor experimental cells
+
+These are the current sampled-data and switched-capacitor modeling blocks:
+
+- `ClockPhaseClass`
+- `SampleCapClass`
+- `TrackSourceLinkClass`
+- `SwitchedCapLinkClass`
+- `SCFBSumClass`
+- `SCMdacClass`
+
+They are currently:
+
+- behavioral only
+- focused on event-driven phase-end updates
+- useful for sketch-first SC topology experiments
+- not yet part of the normal transistor-level netlisting path
 
 ## Hierarchy And Organization Cells
 
@@ -145,6 +171,173 @@ What it adds to every soft cell:
 
 Important limitation:
 This first version is intentionally conservative. It creates a real Simulink `Subsystem` for hierarchical placement and metadata tracking, but it does not automatically regroup already-created top-level blocks into that subsystem. The intended workflow is to create the hierarchy container first, then instantiate child soft cells using `get_child_path()`.
+
+## Sampled-Data And Switched-Capacitor Cells
+
+For the conceptual guide that ties these blocks together, see
+[switched-capacitor-modeling.md](switched-capacitor-modeling.md).
+
+### `ClockPhaseClass`
+
+- `Role`: shared phase-timing metadata for sampled-data blocks
+- `Signal flow`: timing only
+- `Use it when`: multiple switched-capacitor blocks should share the same clock-phase definition
+- `Avoid it when`: you need a standalone analog transfer block
+- `Behavioral model`: timing support only
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+ClockPhaseClass(name, Fs, duty_cycle, phase_offset, nonoverlap)
+```
+
+See also:
+
+- [soft-cells/ClockPhaseClass.md](soft-cells/ClockPhaseClass.md)
+
+### `SampleCapClass`
+
+- `Role`: sampled capacitor state owner
+- `Signal flow`: candidate voltage inputs to sampled capacitor voltage output
+- `Use it when`: you want capacitor storage to be explicit and composable
+- `Avoid it when`: you are not working with sampled-capacitor state explicitly
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SampleCapClass(name, Csample, initial_voltage, model)
+```
+
+What makes it special:
+
+- owns the sampled state in the newer option-2 SC architecture
+- latches phase-end candidate values produced by source or sharing links
+
+See also:
+
+- [soft-cells/SampleCapClass.md](soft-cells/SampleCapClass.md)
+
+### `TrackSourceLinkClass`
+
+- `Role`: source-to-capacitor acquisition predictor
+- `Signal flow`: `voltage + previous sampled state -> candidate sampled voltage`
+- `Use it when`: a capacitor samples a source during a phase
+- `Avoid it when`: you need a continuously visible within-phase waveform rather than a phase-end update
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+TrackSourceLinkClass(name, clock_phase, Ron, Rsrc, model, simulation_mode)
+```
+
+What makes it special:
+
+- computes finite acquisition using `tau = (Ron + Rsrc) * C`
+- is meant to feed `SampleCapClass`, not replace it
+
+See also:
+
+- [soft-cells/TrackSourceLinkClass.md](soft-cells/TrackSourceLinkClass.md)
+
+### `SwitchedCapLinkClass`
+
+- `Role`: capacitor-to-capacitor sharing predictor
+- `Signal flow`: `sampled voltage, sampled voltage -> candidate next voltages`
+- `Use it when`: two capacitors connect during a phase and charge share
+- `Avoid it when`: you are not modeling capacitor-to-capacitor sharing
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SwitchedCapLinkClass(name, clock_phase, Ron_share, model, simulation_mode)
+```
+
+What makes it special:
+
+- uses capacitor-weighted sharing behavior
+- supports finite equalization over the enabled share interval
+- pairs naturally with `SampleCapClass`
+
+See also:
+
+- [soft-cells/SwitchedCapLinkClass.md](soft-cells/SwitchedCapLinkClass.md)
+
+### `SCFBSumClass`
+
+- `Role`: switched-capacitor feedback shell for sample-and-hold amplifier
+  and integrator experiments
+- `Signal flow`: sampled input voltage to output voltage
+- `Use it when`: you want `Cs`, `Cf`, `phi1`, and `phi2` behavior wrapped
+  into one compact SC gain shell
+- `Avoid it when`: you need explicit transistor-level OTA behavior or
+  full within-phase analog waveform simulation
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "event", "tf", input_signs, "bottom_plate")
+```
+
+What makes it special:
+
+- models `phi1` sampling and `phi2` charge transfer in one block
+- can declare either `top_plate` or `bottom_plate` sampling topology
+- supports both:
+  - resettable `Cf` for sample-and-hold or residue-amplifier behavior
+  - retained `Cf` for integrator behavior
+- uses ideal OTA closure in the first version, but leaves room for later
+  finite-settling extensions
+
+See also:
+
+- [soft-cells/SCFBSumClass.md](soft-cells/SCFBSumClass.md)
+
+### `SCMdacClass`
+
+- `Role`: switched-capacitor MDAC / residue-amplifier shell for pipelined
+  ADC stage modeling
+- `Signal flow`: sampled input voltage plus digital code to residue output
+  voltage
+- `Use it when`: you want `Vin` sampling, code-dependent DAC switching, and
+  finite-gain / finite-settling residue behavior wrapped into one compact
+  behavioral block
+- `Avoid it when`: you need explicit comparator timing, sub-ADC decision
+  modeling, or transistor-level switched-cap implementation detail
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCMdacClass(name, ota_spec, sample_caps, Cf, CL, phi1, phi2, vrefp, vrefn, vcm, Cpar_in, initial_sampled_input, mymodel, "event", "tf")
+```
+
+What makes it special:
+
+- defaults to bottom-plate-sampling MDAC behavior
+- applies code-dependent reference switching on the opposite plates during
+  `phi2`
+- targets the residue relation `G*(Vin - VDAC)`
+- includes both finite OTA DC gain error and incomplete `phi2` settling
+
+See also:
+
+- [soft-cells/SCMdacClass.md](soft-cells/SCMdacClass.md)
+
+### Legacy SC Compatibility Block
+
+`TrackHoldClass` still exists in the codebase as a deprecated compatibility
+shim for older switched-capacitor experiments, but it is no longer part of
+the recommended active path for new work.
 
 ## Before You Pick A Soft Cell
 
@@ -740,6 +933,30 @@ comp.set_Fs(Fs);
 
 Best example:
 This is what `generate_nbit_flash` uses to build the flash ADC in the CT-MOD1 flow.
+
+### `IdealQuantizerClass`
+
+- `Role`: ideal clocked ADC / quantizer that latches a digital code on a
+  clock edge
+- `Signal flow`: analog input voltage to held digital output code
+- `Use it when`: you want a perfect sampled-data quantizer without
+  comparator offset, kickback, or sub-ADC circuit detail
+- `Avoid it when`: you need explicit comparator topology, regeneration
+  delay physics, or flash ADC assembly detail
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+IdealQuantizerClass(name, nbits, sample_phase, vrefp, vrefn, initial_code, mymodel, "event")
+```
+
+What makes it special:
+
+- uses `ClockPhaseClass` timing directly
+- updates code only at the sampling-phase boundary
+- clips to the ideal code range `0 ... 2^N - 1`
 
 ### `RdacClass`
 
