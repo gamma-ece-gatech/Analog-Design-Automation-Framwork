@@ -31,6 +31,32 @@ sumfb = RCnetSumFBClass(name, op_array, R_array, C_array, RL, CL, output_type, d
 sum_outer = RCnetSumFBClass("sum_outer", {"+", "+"}, [R1r R4r], [0 0], Inf, C2r, "voltage", 1, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+sumfb.set_Av(arm_gain, arm_index)
+sumfb.set_BW(new_bw_hz)
+sumfb.set_VICM(vicm, arm_index)
+sumfb.set_VOCM(vocm)
+sumfb.get_Rin(arm_index)
+sumfb.get_Cin(arm_index)
+sumfb.load_Rin(extra_rin, arm_index)
+sumfb.load_Cin(extra_cin, arm_index)
+sumfb.load_Cout(extra_cout)
+sumfb.unload_Cout()
+```
+
+What they are for:
+
+- `set_Av(..., arm_index)`: retune one input arm weight without rebuilding the whole block.
+- `set_BW(...)`: set the common output pole shared by all arms.
+- `set_VICM(..., arm_index)` and `set_VOCM(...)`: propagate common-mode assumptions into the block.
+- `get_Rin(...)` and `get_Cin(...)`: inspect the currently loaded input impedance seen by a given arm.
+- `load_Rin(...)`, `load_Cin(...)`, and `load_Cout(...)`: add resolved loading from connected blocks.
+- `unload_Cout()`: remove a previously added output-pole loading assumption.
+
 ## Transfer Function
 
 This is a two-input weighted RC sum:

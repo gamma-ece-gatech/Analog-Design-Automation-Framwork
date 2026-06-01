@@ -33,6 +33,30 @@ series_route(sine1, 1, sum1, 1, mymodel);
 series_route(rdac, 1, sum1, 2, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+sum1.set_Ai(arm_gain, arm_index)
+sum1.set_BW(new_bw_hz)
+sum1.set_VICM(vicm, arm_index)
+sum1.set_VOCM(vocm)
+sum1.get_Rin(arm_index)
+sum1.load_Rin(extra_rin, arm_index)
+sum1.load_Cout(extra_cout)
+sum1.unload_Cout()
+```
+
+What they are for:
+
+- `set_Ai(..., arm_index)`: change one current-arm weight or sign.
+- `set_BW(...)`: set the output pole when the summing node is no longer ideal.
+- `set_VICM(..., arm_index)` and `set_VOCM(...)`: update common-mode bookkeeping for connected blocks.
+- `get_Rin(...)`: inspect the loaded input resistance seen at one current arm.
+- `load_Rin(...)` and `load_Cout(...)`: propagate resolved node loading into the summer.
+- `unload_Cout()`: remove a previously inserted output pole.
+
 ## Transfer Function
 
 `CurrentSumClass` is a two-input current combiner:

@@ -36,6 +36,26 @@ link12 = SwitchedCapLinkClass("link12", phi2, 10e3, mymodel, "event");
 link12.configure_from_cells(cap1, cap2);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+link12.configure_from_cells(cap1, cap2)
+Ts = link12.get_sample_time();
+tshare = link12.get_share_time();
+timing = link12.export_clock_timing();
+tau = link12.get_equalization_tau(cap1, cap2);
+[V1_next, V2_next, alpha_share, Vavg] = link12.predict_share(cap1, V1_start, cap2, V2_start);
+```
+
+What they are for:
+
+- `configure_from_cells(...)`: copy capacitor values from two `SampleCapClass` objects into the sharing link.
+- `get_sample_time()`, `get_share_time()`, and `export_clock_timing()`: expose the active share-phase timing.
+- `get_equalization_tau(...)`: compute the charge-sharing equalization time constant.
+- `predict_share(...)`: predict the next capacitor voltages after finite-time sharing.
+
 ## Behavioral Idea
 
 The current implementation uses:

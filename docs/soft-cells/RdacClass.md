@@ -31,6 +31,32 @@ rdac = RdacClass("rdac", QTZ_b, FSR, Rsum, 1, mymodel);
 series_route(rdac, 1, sum1, 2, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+rdac.eval_rdac_gain()
+rdac.set_Fs(fs_hz)
+rdac.set_BW(new_bw_hz)
+rdac.modify_Rout(new_rout)
+rdac.modify_Cout(new_cout)
+rdac.load_Rout(extra_rout)
+rdac.load_Cout(extra_cout)
+rdac.unload_Cout()
+rdac.enable_tpp_tpm()
+rdac.disable_tpp_tpm()
+rdac.set_tpp_tpm(tpp_seconds, tpm_seconds)
+```
+
+What they are for:
+
+- `eval_rdac_gain()`: inspect the effective arm gains of the current DAC configuration.
+- `set_Fs(...)`: provide the sample rate used by timing-dependent behavioral assumptions.
+- `set_BW(...)`: directly set the DAC output bandwidth pole.
+- `modify_Rout(...)`, `modify_Cout(...)`, `load_Rout(...)`, and `load_Cout(...)`: update output loading assumptions.
+- `enable_tpp_tpm()`, `disable_tpp_tpm()`, and `set_tpp_tpm(...)`: control explicit positive and negative edge timing when you need edge-aware behavioral delay.
+
 ## Transfer Function
 
 `RdacClass` is a weighted multi-input DAC:

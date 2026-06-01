@@ -31,6 +31,35 @@ comp = CompClass(name, tp_min, Av_min, max_offset, expected_CL, mymodel);
 comp = CompClass("comp1", 2e-9, 50, 10e-3, 1e-12, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+comp.set_timing()
+comp.set_VICM(vicm, input_index)
+comp.set_VOCM(vocm)
+comp.set_fs(fs_hz)
+comp.set_fout(fout_hz)
+comp.modify_Rout(new_rout)
+comp.modify_Cout(new_cout)
+comp.modify_Cs(new_cs)
+```
+
+What they are for:
+
+- `set_timing()`: recompute the propagation delay from the current slew-rate and pole assumptions.
+- `set_VICM(..., input_index)` and `set_VOCM(...)`: update common-mode assumptions at the comparator input and output.
+- `set_fs(...)` and `set_fout(...)`: provide frequency assumptions used by the comparator timing estimate.
+- `modify_Rout(...)`, `modify_Cout(...)`, and `modify_Cs(...)`: update the output loading or internal shaping assumptions that affect delay.
+
+Measured-value back-annotation helpers are also available:
+
+```matlab
+comp.backannotate_Rs(measured_rs)
+comp.backannotate_Cs(measured_cs)
+```
+
 ## Transfer Function
 
 `CompClass` is not best understood as one detailed linear gain formula.

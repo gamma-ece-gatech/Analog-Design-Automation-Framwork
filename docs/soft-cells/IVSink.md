@@ -31,6 +31,27 @@ out_sink = IVSink("out_sink", "voltage", Inf, 10e-12, 1, mymodel);
 series_route(integ1, 1, out_sink, 1, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+out_sink.set_VICM(vicm)
+out_sink.load_Rin(extra_rin)
+out_sink.load_Cin(extra_cin)
+out_sink.modify_Rin(new_rin)
+out_sink.modify_Cin(new_cin)
+rin = out_sink.get_Rin();
+cin = out_sink.get_Cin();
+```
+
+What they are for:
+
+- `set_VICM(...)`: set the input common-mode assumption seen at the sink.
+- `load_Rin(...)` and `load_Cin(...)`: append additional loading contributions.
+- `modify_Rin(...)` and `modify_Cin(...)`: replace the sink loading assumptions directly.
+- `get_Rin()` and `get_Cin()`: inspect the effective loading the sink presents.
+
 ## Transfer Function
 
 For AC transfer-function assembly, `IVSink` is modeled as:

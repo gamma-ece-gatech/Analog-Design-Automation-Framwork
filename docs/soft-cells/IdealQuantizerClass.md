@@ -51,6 +51,24 @@ code = min(max(code, 0), 2^N - 1)
 That code is latched on the sampling-phase boundary and held until the next
 sampling event.
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+nlevels = q.get_nlevels();
+lsb = q.get_lsb();
+code = q.predict_code(vin);
+code = q.predict_output(vin);
+```
+
+What they are for:
+
+- `get_nlevels()`: return the number of codes, `2^N`.
+- `get_lsb()`: return the quantizer step size from the configured reference range.
+- `predict_code(...)`: compute the clipped quantized code for a given input.
+- `predict_output(...)`: same behavioral quantizer evaluation in the output-style calling convention used by some framework paths.
+
 ## Watch Out For
 
 - The current version is event-driven only.

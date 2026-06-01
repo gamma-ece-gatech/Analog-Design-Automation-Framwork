@@ -43,6 +43,33 @@ phi1 = ClockPhaseClass("phi1", 10e6, 0.45, 0.00, 0.05);
 th1 = TrackHoldClass("th1", phi1, 2e-12, 20e3, 10e3, 0.3, "", "event");
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+th1.set_clock_phase(phi1)
+th1.set_Chold(new_chold)
+th1.set_Ron(new_ron)
+th1.set_Rsrc(new_rsrc)
+th1.set_VOCM(new_vocm)
+th1.set_held_IC(new_ic)
+
+Ts = th1.get_sample_time();
+ttrack = th1.get_track_time();
+thold = th1.get_hold_time();
+tau = th1.get_acquisition_tau();
+alpha = th1.get_track_settling_alpha();
+Vnext = th1.predict_end_of_track_value(Vstart, Vin_end);
+timing = th1.export_clock_timing();
+```
+
+If you are still using the deprecated combined block for charge sharing:
+
+```matlab
+[V1_next, V2_next, alpha_share, Vavg] = th1.predict_charge_share(V1_start, th2, V2_start, Ron_share, share_time);
+```
+
 ## Modes
 
 ### Event Mode

@@ -40,6 +40,28 @@ integ1 = integIVzClass("integ1", GBW_min, DCgain_min, Pm_min, CL, front_end.get_
 front_end.register_children({gm1, integ1});
 ```
 
+## API Functions
+
+Common functions you are likely to call when using hierarchy containers:
+
+```matlab
+front_end.get_child_path()
+front_end.register_child(gm1)
+front_end.register_children({gm1, integ1})
+names = front_end.get_child_names();
+front_end.configure_siso_interface(gm1, 1, integ1, 1)
+front_end.mirror_external_input(src_cell, src_port)
+front_end.mirror_external_output(dst_cell, dst_port)
+```
+
+What they are for:
+
+- `get_child_path()`: returns the subsystem path to pass into child constructors.
+- `register_child(...)` and `register_children(...)`: record hierarchy membership metadata.
+- `get_child_names()`: inspect which children the container knows about.
+- `configure_siso_interface(...)`: declare which internal input and output ports represent the container’s exposed SISO path.
+- `mirror_external_input(...)` and `mirror_external_output(...)`: help route external subsystem ports to chosen child ports.
+
 That gives you:
 
 - a Simulink subsystem at `mymodel/front_end`

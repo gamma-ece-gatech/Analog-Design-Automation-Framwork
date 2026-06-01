@@ -33,6 +33,20 @@ comp{i} = ClkCompClass(sprintf("comp%d", i), comp_tp, comp_offset, CL, 1, mymode
 comp{i}.set_Fs(Fs);
 ```
 
+## API Functions
+
+The public API is intentionally small:
+
+```matlab
+comp.set_Fs(fs_hz)
+comp.set_tp(tp_seconds)
+```
+
+What they are for:
+
+- `set_Fs(...)`: set the comparison clock rate used by the clocked timing model.
+- `set_tp(...)`: override the propagation delay directly when you want an explicit behavioral timing value.
+
 ## Transfer Function
 
 `ClkCompClass` is modeled mainly as a comparison interface plus a delay:

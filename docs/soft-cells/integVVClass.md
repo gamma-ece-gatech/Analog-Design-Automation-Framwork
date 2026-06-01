@@ -30,6 +30,35 @@ integ = integVVClass(name, K, C_ideal, Av_min, GBW_min, Cs, expected_CL, differe
 integ = integVVClass("integ", -1/(R3r*C5r), C5r, -Av_min, GBW, Csr, CL, 1, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+integ.modify_Cs(new_cs)
+integ.set_Av(new_av)
+integ.set_BW(new_bw_hz)
+integ.set_fnd(new_fnd_hz)
+integ.ignore_fnd()
+```
+
+What they are for:
+
+- `modify_Cs(...)`: update the compensation or shaping capacitor used by the active loop.
+- `set_Av(...)`: directly replace the closed-loop low-frequency gain term.
+- `set_BW(...)`: set the dominant-pole bandwidth.
+- `set_fnd(...)`: set the non-dominant pole explicitly.
+- `ignore_fnd()`: remove the non-dominant pole assumption from the active model.
+
+Back-annotation helpers are available when measured internals should drive the model:
+
+```matlab
+integ.backannotate_gm_OTA(measured_gm)
+integ.backannotate_Rs(measured_rs)
+integ.backannotate_Cs(measured_cs)
+integ.backannotate_inherent_Cout(measured_cout)
+```
+
 ## Transfer Function
 
 Constructor-level model:

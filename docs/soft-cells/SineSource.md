@@ -39,6 +39,16 @@ sine1 = SineSource("sine1", 10e3, 0, 0.9, 0.9, "voltage", 1, mymodel);
 series_route(sine1, 1, Gm1, 1, mymodel);
 ```
 
+## API Functions
+
+The public API is intentionally small:
+
+```matlab
+sine1.set_amplitude(new_amplitude)
+```
+
+Use `set_amplitude(...)` when you want to sweep or back-annotate the source amplitude without rebuilding the block.
+
 ## Transfer Function
 
 For AC transfer-function assembly, `SineSource` is modeled as:

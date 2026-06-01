@@ -36,6 +36,27 @@ cap1 = SampleCapClass("cap1", 2e-12, 0.3, mymodel);
 cap2 = SampleCapClass("cap2", 1e-12, 0.0, mymodel);
 ```
 
+## API Functions
+
+The public API is intentionally small:
+
+```matlab
+cap1.set_Csample(new_capacitance)
+cap1.set_initial_voltage(new_initial_voltage)
+```
+
+What they are for:
+
+- `set_Csample(...)`: change the owned sampling capacitance and update the block mask value.
+- `set_initial_voltage(...)`: change the initialized capacitor state used when the simulation starts.
+
+In practice, `SampleCapClass` is usually used together with link blocks that consume its capacitance:
+
+```matlab
+track1.configure_from_cap(cap1)
+link12.configure_from_cells(cap1, cap2)
+```
+
 ## What It Does
 
 - stores one sampled capacitor voltage

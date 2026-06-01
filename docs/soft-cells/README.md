@@ -6,6 +6,12 @@ For the math-first reference for how the library's behavioral transfer
 functions are defined,
 see [../soft-cell-transfer-functions.md](../soft-cell-transfer-functions.md).
 
+Most of the active one-pagers now include:
+
+- constructor syntax
+- the most important post-construction API functions
+- short usage snippets for the helper methods users are most likely to call
+
 ## Sources And Probes
 
 - [SineSource](SineSource.md)

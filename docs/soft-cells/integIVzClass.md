@@ -31,6 +31,26 @@ integ1 = integIVzClass("integ1", 1/Cc, Av2_min, fnd_min, CL, 1, mymodel);
 series_route(Gm1, 1, integ1, 1, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+integ1.backannotate_Gm(measured_gm)
+integ1.backannotate_Rout(measured_rout)
+integ1.modify_Cout(new_cout)
+integ1.load_Cout(extra_cout)
+integ1.unload_Cout()
+```
+
+What they are for:
+
+- `backannotate_Gm(...)`: update the realized transconductance that sets the non-dominant pole.
+- `backannotate_Rout(...)`: update the realized output resistance after sizing or extraction.
+- `modify_Cout(...)`: replace the output capacitance assumption and recompute the high-frequency pole.
+- `load_Cout(...)`: append downstream capacitance and update the loaded model.
+- `unload_Cout()`: remove the loaded output pole when the downstream interpretation should not keep it.
+
 ## Transfer Function
 
 Constructor-level model:

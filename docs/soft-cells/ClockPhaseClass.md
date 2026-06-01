@@ -40,6 +40,30 @@ phi2 = ClockPhaseClass("phi2", 10e6, 0.45, 0.50, 0.05);
 - `get_hold_time()`
 - `export_timing()`
 
+## API Functions
+
+Constructor-time timing plus the common helpers:
+
+```matlab
+phi1.set_Fs(fs_hz)
+phi1.set_duty_cycle(track_fraction)
+phi1.set_phase_offset(phase_fraction)
+phi1.set_nonoverlap(nonoverlap_fraction)
+
+Ts = phi1.get_period();
+ttrack = phi1.get_track_time();
+thold = phi1.get_hold_time();
+[tstart, tstop] = phi1.get_track_window();
+timing = phi1.export_timing();
+```
+
+What they are for:
+
+- the `set_...` functions update the shared phase definition after construction
+- `get_period()`, `get_track_time()`, and `get_hold_time()` expose derived timing values in seconds
+- `get_track_window()` returns the active sampling window for the phase
+- `export_timing()` returns a timing struct that other SC blocks can consume or log
+
 ## Good Match
 
 - Track-and-hold models

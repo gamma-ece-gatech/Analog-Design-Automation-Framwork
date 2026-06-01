@@ -27,6 +27,10 @@ Each soft cell is described using the same ideas:
 - `Behavioral model`: whether it participates in MATLAB/Simulink prediction
 - `Netlisting`: whether `netlist_soft_cell_gen` currently supports transistor-level generation
 
+For the one-pager docs under [soft-cells/](soft-cells/README.md), the
+active blocks also expose the most relevant constructor and helper-method
+API so users do not need to open the class file just to find basic usage.
+
 ## Transfer-Function Contract
 
 At the framework level, every soft cell carries a behavioral model, but

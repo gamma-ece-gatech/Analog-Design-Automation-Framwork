@@ -48,6 +48,31 @@ series_route(sine1, 1, Gm1, 1, mymodel);
 series_route(Gm1, 1, integ1, 1, mymodel);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+Gm1.set_Gm(new_gm)
+Gm1.set_BW(new_bw_hz)
+Gm1.set_VICM(vicm)
+Gm1.backannotate_Gm(measured_gm)
+Gm1.modify_Rout(new_rout)
+Gm1.modify_Cout(new_cout)
+Gm1.load_Cout(extra_cout)
+Gm1.unload_Cout()
+```
+
+What they are for:
+
+- `set_Gm(...)`: directly update the behavioral transconductance and the Simulink block mask value.
+- `set_BW(...)`: set the loaded output-pole bandwidth when a finite output pole should exist.
+- `set_VICM(...)`: provide input common-mode so topology-dependent headroom values such as `VOL` can finalize.
+- `backannotate_Gm(...)`: replace the predicted `gm` with measured or extracted `gm`.
+- `modify_Rout(...)` and `modify_Cout(...)`: update output impedance assumptions and recompute the pole.
+- `load_Cout(...)`: add downstream capacitive loading and insert the output pole when needed.
+- `unload_Cout()`: remove the loaded output pole, typically before handing the stage into an integrator-style interpretation.
+
 ## Transfer Function
 
 Constructor-level model:

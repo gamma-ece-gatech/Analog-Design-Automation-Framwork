@@ -35,6 +35,28 @@ track1 = TrackSourceLinkClass("track1", phi1, 500, 0, mymodel, "event");
 track1.configure_from_cap(cap1);
 ```
 
+## API Functions
+
+Common functions you are likely to call after construction:
+
+```matlab
+track1.configure_from_cap(cap1)
+Ts = track1.get_sample_time();
+ttrack = track1.get_track_time();
+timing = track1.export_clock_timing();
+tau = track1.get_acquisition_tau(cap1);
+alpha = track1.get_track_settling_alpha(cap1);
+Vnext = track1.predict_track(cap1, Vstart, Vin_end);
+```
+
+What they are for:
+
+- `configure_from_cap(...)`: copy the target capacitance from a `SampleCapClass` object into the link block.
+- `get_sample_time()`, `get_track_time()`, and `export_clock_timing()`: expose the linked phase timing.
+- `get_acquisition_tau(...)`: compute the effective acquisition time constant from `Ron`, `Rsrc`, and the target capacitor.
+- `get_track_settling_alpha(...)`: return the end-of-track settling factor.
+- `predict_track(...)`: predict the final sampled value without running a full waveform simulation.
+
 ## Behavioral Idea
 
 It predicts:
