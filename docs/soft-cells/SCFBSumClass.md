@@ -10,6 +10,8 @@ It models:
 
 - `phi1` sampling of one or more inputs onto `Cs`
 - `phi2` charge transfer into `Cf`
+- optional `non_delayed` operation where `phi1` resets `Cs` and the live
+  input is applied during `phi2`
 - an OTA-enforced virtual node during `phi2`
 - optional `Cf` reset in `phi1`
 - explicit `CL` plus optional downstream sampled-cap loading
@@ -36,7 +38,7 @@ flowchart LR
 ## Constructor
 
 ```matlab
-scfb = SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "waveform", "tf", input_signs, "bottom_plate");
+scfb = SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "waveform", "tf", input_signs, "bottom_plate", "non_delayed");
 ```
 
 ## When To Use It
@@ -44,6 +46,8 @@ scfb = SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_
 - You want a compact sample-and-hold amplifier shell.
 - You want a compact SC summing amplifier with capacitor-weighted inputs.
 - You want a resettable SC gain stage in `phi2`.
+- You want the output to appear in the same `phi2` window as the live
+  input rather than from a previously sampled `phi1` value.
 - You want an integrator-like variant by retaining `Cf` across cycles.
 
 ## Core Behavior
@@ -90,6 +94,25 @@ The finite-settling predictor then moves from `Vreconnect` toward the
 finite-`A0` target instead of starting directly from the prior cycle’s
 output.
 
+## Operation Mode
+
+`operation_mode` accepts:
+
+- `"delayed"` for the original sampled-data shell:
+  - `phi1` samples input on `Cs`
+  - `phi2` settles from that stored sample toward the OTA-closed result
+- `"non_delayed"` for the new live-input shell:
+  - `phi1` resets `Cs`
+  - `phi2` connects the live input to the OTA/Cf loop
+  - the output evolves continuously during `phi2`
+  - any retained `Cf` residue still contributes if
+    `reset_feedback_each_phi1 = false`
+
+For constant input over the cycle, the phase-end gain target is the same in
+both modes. The main difference is the timing interpretation and the
+availability of a continuous within-`phi2` output trajectory in
+`non_delayed` mode.
+
 `CL` in this shell should be interpreted as the effective output load seen
 during `phi2`. That load can come from:
 
@@ -116,12 +139,17 @@ For detailed settling inspection, the class now exposes:
 
 - `predict_phi2_waveform(vin_sampled, vout_prev, num_points)`
 - `predict_cycle_waveform(vin_sampled, vout_prev, num_points_per_phase)`
+- `predict_phi2_output_at_time(vin_phase, vout_prev, t_elapsed)`
 
 These return piecewise closed-form waveforms as structs with fields such as
 `t`, `vout`, `vin_error`, `vstart`, `vtarget`, `t_slew`, and `tau_small_signal`.
 The small-signal portion is represented as a single exponential chosen to
 match the shell's phase-end settling fraction over the available `phi2`
 time.
+
+`predict_phi2_output_at_time(...)` is especially useful with
+`operation_mode = "non_delayed"` when you want the continuous output value
+partway through `phi2`.
 
 ## Sampling Topology
 
@@ -178,5 +206,6 @@ Helpful API points:
   such as `gm`, `ID`, `Iout`, `slew_rate`, or `slew_boundary`.
 - `SCFBSumClass` is behavioral only and does not netlist.
 - The current Simulink block still updates on phase edges rather than
-  showing full within-phase analog waveforms, so the waveform API is most
-  useful from MATLAB scripting today.
+  showing exact full analog dynamics. In `non_delayed` mode it now exposes
+  a continuous within-`phi2` exponential response, but that remains a
+  compact behavioral approximation of the closed-loop settling.

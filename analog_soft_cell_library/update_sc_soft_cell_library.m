@@ -142,31 +142,37 @@ local_delete_default_subsystem_contents(subsys);
 add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 78 65 92]);
 add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 138 65 152]);
 add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 198 65 212]);
+add_block('simulink/Sources/Clock', [subsys '/t_now'], 'Position', [35 248 65 272]);
 
-add_block('simulink/Sources/Constant', [subsys '/Cs'], 'Value', '1e-12', 'Position', [45 255 90 285]);
-add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 305 90 335]);
-add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 355 90 385]);
-add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 405 90 435]);
-add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 455 90 485]);
-add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 505 90 535]);
-add_block('simulink/Sources/Constant', [subsys '/InputSigns'], 'Value', '[1]', 'Position', [45 555 90 585]);
-add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 605 90 635]);
-add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 655 90 685]);
-add_block('simulink/Sources/Constant', [subsys '/SamplingTopologyCode'], 'Value', '0', 'Position', [45 705 90 735]);
+add_block('simulink/Sources/Constant', [subsys '/Cs'], 'Value', '1e-12', 'Position', [45 305 90 335]);
+add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 355 90 385]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 405 90 435]);
+add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 455 90 485]);
+add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 505 90 535]);
+add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 555 90 585]);
+add_block('simulink/Sources/Constant', [subsys '/InputSigns'], 'Value', '[1]', 'Position', [45 605 90 635]);
+add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 655 90 685]);
+add_block('simulink/Sources/Constant', [subsys '/TauPhi2'], 'Value', '0', 'Position', [45 705 90 735]);
+add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 755 90 785]);
+add_block('simulink/Sources/Constant', [subsys '/OperationModeCode'], 'Value', '0', 'Position', [45 805 90 835]);
+add_block('simulink/Sources/Constant', [subsys '/SamplingTopologyCode'], 'Value', '0', 'Position', [45 855 90 885]);
 
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/FB Update'], ...
-    'Position', [180 128 550 452]);
+    'Position', [180 128 580 492]);
 add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [615 273 645 287]);
 
 local_set_matlab_function_script([subsys '/FB Update'], [
-    "function y = fcn(vin, phi1, phi2, cs, cf, cl, cpar_in, vcm, a0, input_signs, alpha_phi2, reset_cf_each_phi1, sampling_topology_code)"
-    "persistent vin_s state phi1_prev phi2_prev initialized"
+    "function y = fcn(vin, phi1, phi2, t_now, cs, cf, cl, cpar_in, vcm, a0, input_signs, alpha_phi2, tau_phi2, reset_cf_each_phi1, operation_mode_code, sampling_topology_code)"
+    "persistent vin_s state phi1_prev phi2_prev initialized phi2_start_t phi2_start_state"
     "u = 0;"
     "q_input = 0;"
     "gain_sign = -1;"
     "y_state = 0;"
     "y_target = 0;"
     "den = cf;"
+    "t_rel = 0;"
+    "fraction = 0;"
+    "vstart = vcm;"
     "vin = vin(:)';"
     "cs = cs(:)';"
     "input_signs = input_signs(:)';"
@@ -176,6 +182,8 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    state = vcm;"
     "    phi1_prev = phi1;"
     "    phi2_prev = phi2;"
+    "    phi2_start_t = t_now;"
+    "    phi2_start_state = state;"
     "    initialized = true;"
     "end"
     ""
@@ -192,7 +200,10 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    if reset_cf_each_phi1 > 0.5"
     "        state = vcm;"
     "    end"
-    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5)"
+    "elseif (phi2_prev <= 0.5) && (phi2 > 0.5)"
+    "    phi2_start_t = t_now;"
+    "    phi2_start_state = state;"
+    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5) && (operation_mode_code <= 0.5)"
     "    u = vin_s - vcm;"
     "    if sampling_topology_code > 0.5"
     "        gain_sign = 1;"
@@ -209,6 +220,32 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    end"
     "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
     "    state = vcm + y_state;"
+    "elseif (phi2 > 0.5) && (operation_mode_code > 0.5)"
+    "    u = vin - vcm;"
+    "    if sampling_topology_code > 0.5"
+    "        gain_sign = 1;"
+    "        q_input = sum(input_signs .* cs .* u);"
+    "    else"
+    "        gain_sign = -1;"
+    "        q_input = sum(input_signs .* cs .* u);"
+    "    end"
+    "    y_state = phi2_start_state - vcm;"
+    "    if reset_cf_each_phi1 > 0.5"
+    "        y_target = gain_sign * q_input / den;"
+    "    else"
+    "        y_target = (cf * y_state + gain_sign * q_input) / den;"
+    "    end"
+    "    t_rel = max(t_now - phi2_start_t, 0);"
+    "    if (tau_phi2 <= 0) || ~isfinite(tau_phi2)"
+    "        fraction = double(tau_phi2 <= 0);"
+    "    else"
+    "        fraction = 1 - exp(-t_rel / tau_phi2);"
+    "    end"
+    "    fraction = min(max(fraction, 0), 1);"
+    "    vstart = phi2_start_state;"
+    "    state = vstart + fraction * ((vcm + y_target) - vstart);"
+    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5)"
+    "    state = state;"
     "end"
     ""
     "y = state;"
@@ -219,16 +256,19 @@ local_set_matlab_function_script([subsys '/FB Update'], [
 add_line(subsys, 'vin/1', 'FB Update/1');
 add_line(subsys, 'phi1/1', 'FB Update/2');
 add_line(subsys, 'phi2/1', 'FB Update/3');
-add_line(subsys, 'Cs/1', 'FB Update/4');
-add_line(subsys, 'Cf/1', 'FB Update/5');
-add_line(subsys, 'CL/1', 'FB Update/6');
-add_line(subsys, 'CparIn/1', 'FB Update/7');
-add_line(subsys, 'Vcm/1', 'FB Update/8');
-add_line(subsys, 'A0/1', 'FB Update/9');
-add_line(subsys, 'InputSigns/1', 'FB Update/10');
-add_line(subsys, 'AlphaPhi2/1', 'FB Update/11');
-add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/12');
-add_line(subsys, 'SamplingTopologyCode/1', 'FB Update/13');
+add_line(subsys, 't_now/1', 'FB Update/4');
+add_line(subsys, 'Cs/1', 'FB Update/5');
+add_line(subsys, 'Cf/1', 'FB Update/6');
+add_line(subsys, 'CL/1', 'FB Update/7');
+add_line(subsys, 'CparIn/1', 'FB Update/8');
+add_line(subsys, 'Vcm/1', 'FB Update/9');
+add_line(subsys, 'A0/1', 'FB Update/10');
+add_line(subsys, 'InputSigns/1', 'FB Update/11');
+add_line(subsys, 'AlphaPhi2/1', 'FB Update/12');
+add_line(subsys, 'TauPhi2/1', 'FB Update/13');
+add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/14');
+add_line(subsys, 'OperationModeCode/1', 'FB Update/15');
+add_line(subsys, 'SamplingTopologyCode/1', 'FB Update/16');
 add_line(subsys, 'FB Update/1', 'vout/1');
 end
 

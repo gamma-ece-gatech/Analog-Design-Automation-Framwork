@@ -436,6 +436,26 @@ Main themes:
 - new sample coverage now includes:
   - `ideal_quantizer_sample_script.m`
 
+### 2026-06-03: SCFBSum non-delayed phi2 mode added
+
+The switched-capacitor feedback shell now supports a live-input phi2 mode
+for stages that should produce output during the same phi2 window that the
+input is applied.
+
+Main themes:
+
+- `SCFBSumClass` now accepts `operation_mode`:
+  - `delayed` keeps the existing sampled-in-phi1 behavior
+  - `non_delayed` resets `Cs` in `phi1` and drives the OTA/Cf loop from
+    the live input during `phi2`
+- the shell now exposes `predict_phi2_output_at_time(...)` for evaluating
+  the within-phi2 output trajectory directly
+- the `SC FB Sum` Simulink soft cell now carries an explicit mode code and
+  a phi2 settling time constant so `non_delayed` mode can show a
+  continuous behavioral response while `phi2` is high
+- new sample coverage now includes:
+  - `SC_sha_non_delayed_sample_script.m`
+
 ### 2026-05-31: MDAC shell prepared for prebuilt-OTA reuse
 
 The MDAC shell now distinguishes between the OTA abstraction used for

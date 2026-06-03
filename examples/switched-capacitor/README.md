@@ -21,6 +21,8 @@ that were previously cluttering the repository root.
   simultaneous sampling followed by charge sharing
 - `SC_track_hold_sample_script.m`:
   compact track-and-hold reference
+- `SC_sha_non_delayed_sample_script.m`:
+  SCFBSum live-input `phi2` mode with continuous output during `phi2`
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.

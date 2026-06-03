@@ -288,12 +288,14 @@ See also:
 Constructor:
 
 ```matlab
-SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "event", "tf", input_signs, "bottom_plate")
+SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "event", "tf", input_signs, "bottom_plate", "non_delayed")
 ```
 
 What makes it special:
 
 - models `phi1` sampling and `phi2` charge transfer in one block
+- can also run in `non_delayed` mode where `phi1` resets `Cs` and the live
+  input is applied during `phi2`
 - can declare either `top_plate` or `bottom_plate` sampling topology
 - supports both:
   - resettable `Cf` for sample-and-hold or residue-amplifier behavior

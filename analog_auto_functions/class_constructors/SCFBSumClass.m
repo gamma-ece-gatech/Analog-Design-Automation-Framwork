@@ -2,7 +2,7 @@ classdef SCFBSumClass < SISOCellClass
     % Event-driven switched-capacitor feedback shell for SHA/integrator work.
     %
     % The shell models:
-    %   1. phi1 sampling of the input onto Cs around vcm
+    %   1. phi1 sampling or reset behavior around Cs
     %   2. phi2 charge transfer into Cf with the OTA enforcing a virtual node
     %   3. optional feedback-cap reset in phi1 for sample-and-hold behavior
     %      or retention for integrator behavior
@@ -19,6 +19,7 @@ classdef SCFBSumClass < SISOCellClass
         include_slew_effects logical = false
         simulation_mode string = "event"
         settling_method string = "dominant_pole"
+        operation_mode string = "delayed"
         sampling_topology string = "top_plate"
         netlist_style string = "behavioral_shell"
         prefer_prebuilt_ota_for_netlisting logical = true
@@ -39,7 +40,7 @@ classdef SCFBSumClass < SISOCellClass
 
     methods
         function obj = SCFBSumClass(unique_name, ota_spec, Cs, Cf, CL, ...
-                phi1, phi2, vcm, reset_feedback_each_phi1, path, simulation_mode, settling_method, input_signs, sampling_topology)
+                phi1, phi2, vcm, reset_feedback_each_phi1, path, simulation_mode, settling_method, input_signs, sampling_topology, operation_mode)
 
             if nargin < 3 || isempty(Cs)
                 Cs = 1e-12;
@@ -71,6 +72,9 @@ classdef SCFBSumClass < SISOCellClass
             if nargin < 14 || isempty(sampling_topology)
                 sampling_topology = "top_plate";
             end
+            if nargin < 15 || isempty(operation_mode)
+                operation_mode = "delayed";
+            end
 
             SCFBSumClass.validate_clock_phase(phi1, "phi1");
             SCFBSumClass.validate_clock_phase(phi2, "phi2");
@@ -81,6 +85,7 @@ classdef SCFBSumClass < SISOCellClass
             simulation_mode = SCFBSumClass.validate_simulation_mode(simulation_mode);
             settling_method = SCFBSumClass.validate_settling_method(settling_method);
             sampling_topology = SCFBSumClass.validate_sampling_topology(sampling_topology);
+            operation_mode = SCFBSumClass.validate_operation_mode(operation_mode);
 
             obj@SISOCellClass(unique_name, tf(1), path);
 
@@ -94,6 +99,7 @@ classdef SCFBSumClass < SISOCellClass
             obj.reset_feedback_each_phi1 = logical(reset_feedback_each_phi1);
             obj.simulation_mode = simulation_mode;
             obj.settling_method = settling_method;
+            obj.operation_mode = operation_mode;
             obj.sampling_topology = sampling_topology;
             obj.ota_behavioral_spec = ota_spec;
             obj.input_type = "voltage";
@@ -119,6 +125,7 @@ classdef SCFBSumClass < SISOCellClass
                 'description', obj.local_sampling_description(), ...
                 'simulation_mode', simulation_mode, ...
                 'settling_method', settling_method, ...
+                'operation_mode', operation_mode, ...
                 'sampling_topology', obj.sampling_topology, ...
                 'netlist_style', obj.netlist_style, ...
                 'prefer_prebuilt_ota_for_netlisting', obj.prefer_prebuilt_ota_for_netlisting, ...
@@ -313,6 +320,7 @@ classdef SCFBSumClass < SISOCellClass
                 'Cpar_in', obj.Cpar_in, ...
                 'vcm', obj.vcm, ...
                 'input_signs', obj.input_signs, ...
+                'operation_mode', obj.operation_mode, ...
                 'sampling_topology', obj.sampling_topology, ...
                 'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
                 'phi1', obj.phi1.export_timing(), ...
@@ -321,6 +329,10 @@ classdef SCFBSumClass < SISOCellClass
 
         function tf_flag = is_bottom_plate_sampling(obj)
             tf_flag = matches(obj.sampling_topology, "bottom_plate");
+        end
+
+        function tf_flag = is_non_delayed_mode(obj)
+            tf_flag = matches(obj.operation_mode, "non_delayed");
         end
 
         function beta = get_phi2_feedback_factor(obj)
@@ -372,6 +384,22 @@ classdef SCFBSumClass < SISOCellClass
             vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
             fraction = obj.estimate_phi2_settling_fraction();
             vphi2 = vphi1 + fraction * (vtarget - vphi1);
+        end
+
+        function vphi2 = predict_phi2_output_at_time(obj, vin_phase, vout_prev, t_elapsed)
+            SCFBSumClass.validate_nonnegative_scalar(t_elapsed, "t_elapsed");
+            t_elapsed = min(t_elapsed, obj.phi2.get_track_time());
+
+            if obj.include_slew_effects
+                waveform = obj.local_build_phi2_waveform(vin_phase, vout_prev, 400);
+                vphi2 = interp1(waveform.t(:), waveform.vout(:), t_elapsed, 'linear', 'extrap');
+                return
+            end
+
+            vstart = obj.predict_phi2_reconnect_output(vin_phase, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_phase, vout_prev);
+            fraction = obj.local_estimate_settling_fraction_for_time(t_elapsed);
+            vphi2 = vstart + fraction * (vtarget - vstart);
         end
 
         function waveform = predict_phi2_waveform(obj, vin_sampled, vout_prev, num_points)
@@ -471,7 +499,9 @@ classdef SCFBSumClass < SISOCellClass
             set_param(block_name + "/A0", 'Value', num2str(obj.ota_dc_gain));
             set_param(block_name + "/InputSigns", 'Value', mat2str(obj.input_signs));
             set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
+            set_param(block_name + "/TauPhi2", 'Value', num2str(obj.local_waveform_small_signal_tau(obj.phi2.get_track_time())));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
+            set_param(block_name + "/OperationModeCode", 'Value', num2str(obj.local_operation_mode_code()));
             set_param(block_name + "/SamplingTopologyCode", 'Value', num2str(obj.local_sampling_topology_code()));
         end
 
@@ -833,10 +863,24 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function description = local_sampling_description(obj)
-            if obj.is_bottom_plate_sampling()
+            if obj.is_non_delayed_mode()
+                if obj.is_bottom_plate_sampling()
+                    description = "phi1 resets Cs near vcm; phi2 connects the live input and closes the OTA loop so the output evolves continuously toward the noninverting capacitor-weighted gain target, while any retained Cf residue is carried into the phase.";
+                else
+                    description = "phi1 resets Cs near vcm; phi2 connects the live input and closes the OTA loop so the output evolves continuously toward the inverting capacitor-weighted gain target, while any retained Cf residue is carried into the phase.";
+                end
+            elseif obj.is_bottom_plate_sampling()
                 description = "phi1 bottom-plate-samples input on Cs with the opposite plate reset near vcm; phi2 reconnects any reset CL through Cs-Cf series charge sharing before the OTA settles to the final residue with noninverting sampled-data gain.";
             else
                 description = "phi1 top-plate-samples input on Cs; phi2 reconnects any reset CL through Cs-Cf series charge sharing before the OTA settles around the virtual node with inverting sampled-data gain.";
+            end
+        end
+
+        function code = local_operation_mode_code(obj)
+            if obj.is_non_delayed_mode()
+                code = 1;
+            else
+                code = 0;
             end
         end
 
@@ -966,6 +1010,14 @@ classdef SCFBSumClass < SISOCellClass
             if ~(matches(sampling_topology, "top_plate") || matches(sampling_topology, "bottom_plate"))
                 error("SCFBSumClass:invalidSamplingTopology", ...
                     "sampling_topology must be ""top_plate"" or ""bottom_plate"".");
+            end
+        end
+
+        function operation_mode = validate_operation_mode(operation_mode)
+            operation_mode = lower(string(operation_mode));
+            if ~(matches(operation_mode, "delayed") || matches(operation_mode, "non_delayed"))
+                error("SCFBSumClass:invalidOperationMode", ...
+                    "operation_mode must be ""delayed"" or ""non_delayed"".");
             end
         end
 
