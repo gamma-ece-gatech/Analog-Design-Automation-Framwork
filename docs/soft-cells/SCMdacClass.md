@@ -68,8 +68,10 @@ q_residue = sum(Cs) * (Vin - Vcm) - sum_i Cs_i * (VDAC_i - Vcm)
 den = Cf + (sum(Cs) + Cf + Cpar_in) / A0
 ```
 
-The actual end-of-phase residue then moves only partway to that target
-according to the selected settling model.
+The actual settled residue is predicted from the stored sample and, in the
+current event-mode Simulink block, that updated state is published at the
+rising edge of `phi2` so downstream blocks can use it during the same
+transfer phase.
 
 In retain mode with `CL > 0`, the event model now inserts a passive
 reconnect droop before the OTA settling step:

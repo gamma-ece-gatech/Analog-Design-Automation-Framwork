@@ -158,7 +158,7 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function gain = get_closed_loop_gain(obj)
-            gain = obj.local_sampling_gain_sign() * obj.input_signs .* obj.Cs / obj.local_effective_denominator();
+            gain = obj.local_effective_input_signs() .* obj.Cs / obj.local_effective_denominator();
             if isscalar(gain)
                 gain = gain(1);
             end
@@ -456,13 +456,12 @@ classdef SCFBSumClass < SISOCellClass
         function vopen = predict_phi2_open_circuit_output(obj, vin_phi2, vout_prev)
             u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
             y_prev = vout_prev - obj.vcm;
-            q_input = sum(obj.input_signs .* obj.Cs .* u);
-            gain_sign = obj.local_sampling_gain_sign();
+            q_input = sum(obj.local_effective_input_signs() .* obj.Cs .* u);
 
             if obj.reset_feedback_each_phi1
-                y = gain_sign * q_input / obj.Cf;
+                y = q_input / obj.Cf;
             else
-                y = y_prev + gain_sign * q_input / obj.Cf;
+                y = y_prev + q_input / obj.Cf;
             end
 
             vopen = obj.vcm + y;
@@ -483,13 +482,12 @@ classdef SCFBSumClass < SISOCellClass
             u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
             y_prev = vout_prev - obj.vcm;
             den = obj.local_effective_denominator();
-            q_input = sum(obj.input_signs .* obj.Cs .* u);
-            gain_sign = obj.local_sampling_gain_sign();
+            q_input = sum(obj.local_effective_input_signs() .* obj.Cs .* u);
 
             if obj.reset_feedback_each_phi1
-                y = gain_sign * q_input / den;
+                y = q_input / den;
             else
-                y = (obj.Cf * y_prev + gain_sign * q_input) / den;
+                y = (obj.Cf * y_prev + q_input) / den;
             end
 
             vtarget = obj.vcm + y;
@@ -809,7 +807,7 @@ classdef SCFBSumClass < SISOCellClass
 
         function [vin_jump, beta_slew] = local_predict_initial_input_jump(obj, vin_phi2)
             u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
-            q_input = sum(obj.input_signs .* obj.Cs .* u);
+            q_input = sum(obj.local_effective_input_signs() .* obj.Cs .* u);
             c_input = sum(obj.Cs) + obj.Cpar_in;
             c_load = obj.get_effective_output_load_cap();
 
@@ -912,6 +910,12 @@ classdef SCFBSumClass < SISOCellClass
             vin_phi2 = vin_sampled;
             live_mask = matches(obj.input_operation_modes, "non_delayed");
             vin_phi2(live_mask) = vin_live(live_mask);
+        end
+
+        function effective_input_signs = local_effective_input_signs(obj)
+            effective_input_signs = obj.input_signs * obj.local_sampling_gain_sign();
+            live_mask = matches(obj.input_operation_modes, "non_delayed");
+            effective_input_signs(live_mask) = -obj.input_signs(live_mask);
         end
 
         function code = local_sampling_topology_code(obj)

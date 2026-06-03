@@ -88,9 +88,10 @@ The current event-driven blocks use this convention:
 In other words:
 
 - `phi = 1` means the switched connection or acquisition path is active
-- the sampled capacitor output remains the previous held state until the
-  active phase completes
-- the visible state jump occurs at the phase boundary
+- a delayed/event-driven shell computes the phase-end settled result from
+  the stored sample
+- the visible state jump is published at the rising edge of the transfer
+  phase so downstream blocks can consume it within that phase
 
 That convention is important when comparing:
 

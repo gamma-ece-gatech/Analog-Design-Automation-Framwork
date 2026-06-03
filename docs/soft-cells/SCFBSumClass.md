@@ -92,7 +92,9 @@ Vreconnect = Vcm + (Cseries / (Cseries + CL)) * (Vopen - Vcm)
 
 The finite-settling predictor then moves from `Vreconnect` toward the
 finite-`A0` target instead of starting directly from the prior cycle’s
-output.
+output. In the current event-mode Simulink block, delayed-path updates are
+published at the rising edge of the transfer phase so downstream blocks
+can use the new state within that same phase.
 
 ## Operation Mode
 
@@ -120,10 +122,15 @@ The per-cap entries accept:
   - any retained `Cf` residue still contributes if
     `reset_feedback_each_phi1 = false`
 
-For constant input over the cycle, the phase-end gain target is the same in
-both modes. The main difference is the timing interpretation and the
-availability of a continuous within-`phi2` output trajectory in
-`non_delayed` mode.
+For constant input over the cycle, the timing interpretation differs across
+the modes, and the polarity now differs as well:
+
+- delayed inputs follow the selected sampling-topology polarity
+- non-delayed inputs are inherently inverting, independent of
+  `sampling_topology`
+
+The main additional difference is the availability of a continuous
+within-`phi2` output trajectory in `non_delayed` mode.
 
 With a mixed per-`Cs` declaration, `SCFBSumClass` combines both behaviors
 in the same shell:
@@ -188,10 +195,13 @@ Delayed `Cs` entries use `phi1_sampled`; non-delayed entries use
 - `"bottom_plate"` for the complementary bottom-plate-sampling declaration
 
 In the current event-driven model, the key topology-dependent difference is
-the sampled-data gain polarity:
+the sampled-data gain polarity for delayed inputs:
 
 - `"top_plate"` gives inverting gain
 - `"bottom_plate"` gives noninverting gain
+
+For `non_delayed` inputs, the live transfer path is modeled as inherently
+inverting regardless of topology choice.
 
 The model still does not include explicit bottom-plate parasitics,
 charge injection, or feedthrough, so those nonideal differences are not

@@ -10,6 +10,7 @@ that were previously cluttering the repository root.
   - SHA and MDAC behavior
   - switched-capacitor DAC assembly
   - dual-phase sampling and charge sharing
+  - second-order DT CIFF DSM assembly
   - ideal quantizer response
 - one focused switched-capacitor link block testbench
 
@@ -25,6 +26,8 @@ that were previously cluttering the repository root.
   SCFBSum live-input `phi2` mode with continuous output during `phi2`
 - `SC_sum_mixed_delay_modes_sample_script.m`:
   multi-`Cs` SCFBSum with mixed delayed and non-delayed capacitor roles
+- `DTDSM_2nd_order_CIFF_sample_script.m`:
+  second-order DT-DSM using SCMdac, SCFBSum, and IdealQuantizerClass
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.
