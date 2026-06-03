@@ -23,6 +23,8 @@ that were previously cluttering the repository root.
   compact track-and-hold reference
 - `SC_sha_non_delayed_sample_script.m`:
   SCFBSum live-input `phi2` mode with continuous output during `phi2`
+- `SC_sum_mixed_delay_modes_sample_script.m`:
+  multi-`Cs` SCFBSum with mixed delayed and non-delayed capacitor roles
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.

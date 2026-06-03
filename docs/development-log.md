@@ -453,8 +453,12 @@ Main themes:
 - the `SC FB Sum` Simulink soft cell now carries an explicit mode code and
   a phi2 settling time constant so `non_delayed` mode can show a
   continuous behavioral response while `phi2` is high
+- `SCFBSumClass` now also accepts one operation-mode entry per `Cs`, so
+  delayed and non-delayed sampling capacitors can coexist in the same
+  summing shell
 - new sample coverage now includes:
   - `SC_sha_non_delayed_sample_script.m`
+  - `SC_sum_mixed_delay_modes_sample_script.m`
 
 ### 2026-05-31: MDAC shell prepared for prebuilt-OTA reuse
 

@@ -15,6 +15,7 @@ classdef SCFBSumClass < SISOCellClass
         Cpar_in {mustBeNumeric} = 0
         vcm {mustBeNumeric} = 0
         input_signs {mustBeNumeric} = 1
+        input_operation_modes string = "delayed"
         reset_feedback_each_phi1 logical = true
         include_slew_effects logical = false
         simulation_mode string = "event"
@@ -85,7 +86,7 @@ classdef SCFBSumClass < SISOCellClass
             simulation_mode = SCFBSumClass.validate_simulation_mode(simulation_mode);
             settling_method = SCFBSumClass.validate_settling_method(settling_method);
             sampling_topology = SCFBSumClass.validate_sampling_topology(sampling_topology);
-            operation_mode = SCFBSumClass.validate_operation_mode(operation_mode);
+            input_operation_modes = SCFBSumClass.validate_operation_modes(operation_mode, numel(Cs));
 
             obj@SISOCellClass(unique_name, tf(1), path);
 
@@ -94,12 +95,13 @@ classdef SCFBSumClass < SISOCellClass
             obj.CL = CL;
             obj.vcm = vcm;
             obj.input_signs = reshape(input_signs, 1, []);
+            obj.input_operation_modes = input_operation_modes;
             obj.phi1 = phi1;
             obj.phi2 = phi2;
             obj.reset_feedback_each_phi1 = logical(reset_feedback_each_phi1);
             obj.simulation_mode = simulation_mode;
             obj.settling_method = settling_method;
-            obj.operation_mode = operation_mode;
+            obj.operation_mode = obj.local_summarize_operation_modes();
             obj.sampling_topology = sampling_topology;
             obj.ota_behavioral_spec = ota_spec;
             obj.input_type = "voltage";
@@ -125,7 +127,7 @@ classdef SCFBSumClass < SISOCellClass
                 'description', obj.local_sampling_description(), ...
                 'simulation_mode', simulation_mode, ...
                 'settling_method', settling_method, ...
-                'operation_mode', operation_mode, ...
+                'operation_mode', obj.operation_mode, ...
                 'sampling_topology', obj.sampling_topology, ...
                 'netlist_style', obj.netlist_style, ...
                 'prefer_prebuilt_ota_for_netlisting', obj.prefer_prebuilt_ota_for_netlisting, ...
@@ -134,6 +136,7 @@ classdef SCFBSumClass < SISOCellClass
                 'ota_dc_gain', obj.ota_dc_gain, ...
                 'Cs', obj.Cs, ...
                 'input_signs', obj.input_signs, ...
+                'input_operation_modes', obj.input_operation_modes, ...
                 'Cf', Cf, ...
                 'CL', CL, ...
                 'downstream_sampling_load', obj.downstream_sampling_load, ...
@@ -320,6 +323,7 @@ classdef SCFBSumClass < SISOCellClass
                 'Cpar_in', obj.Cpar_in, ...
                 'vcm', obj.vcm, ...
                 'input_signs', obj.input_signs, ...
+                'input_operation_modes', obj.input_operation_modes, ...
                 'operation_mode', obj.operation_mode, ...
                 'sampling_topology', obj.sampling_topology, ...
                 'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
@@ -332,7 +336,15 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function tf_flag = is_non_delayed_mode(obj)
-            tf_flag = matches(obj.operation_mode, "non_delayed");
+            tf_flag = all(matches(obj.input_operation_modes, "non_delayed"));
+        end
+
+        function tf_flag = has_non_delayed_inputs(obj)
+            tf_flag = any(matches(obj.input_operation_modes, "non_delayed"));
+        end
+
+        function tf_flag = has_delayed_inputs(obj)
+            tf_flag = any(matches(obj.input_operation_modes, "delayed"));
         end
 
         function beta = get_phi2_feedback_factor(obj)
@@ -363,7 +375,9 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function sampled = predict_sampled_input(obj, vin)
-            sampled = SCFBSumClass.normalize_input_vector(vin, numel(obj.Cs), "vin");
+            vin = SCFBSumClass.normalize_input_vector(vin, numel(obj.Cs), "vin");
+            sampled = vin;
+            sampled(matches(obj.input_operation_modes, "non_delayed")) = obj.vcm;
         end
 
         function vphi1 = predict_phi1_output(obj, vout_prev)
@@ -374,14 +388,14 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function vphi2 = predict_phi2_output(obj, vin_sampled, vout_prev)
+        function vphi2 = predict_phi2_output(obj, vin_phi2, vout_prev)
             if obj.include_slew_effects
-                vphi2 = obj.local_predict_phi2_output_with_slew(vin_sampled, vout_prev);
+                vphi2 = obj.local_predict_phi2_output_with_slew(vin_phi2, vout_prev);
                 return
             end
 
-            vphi1 = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
-            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+            vphi1 = obj.predict_phi2_reconnect_output(vin_phi2, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_phi2, vout_prev);
             fraction = obj.estimate_phi2_settling_fraction();
             vphi2 = vphi1 + fraction * (vtarget - vphi1);
         end
@@ -402,15 +416,15 @@ classdef SCFBSumClass < SISOCellClass
             vphi2 = vstart + fraction * (vtarget - vstart);
         end
 
-        function waveform = predict_phi2_waveform(obj, vin_sampled, vout_prev, num_points)
+        function waveform = predict_phi2_waveform(obj, vin_phi2, vout_prev, num_points)
             if nargin < 4 || isempty(num_points)
                 num_points = 200;
             end
 
-            waveform = obj.local_build_phi2_waveform(vin_sampled, vout_prev, num_points);
+            waveform = obj.local_build_phi2_waveform(vin_phi2, vout_prev, num_points);
         end
 
-        function waveform = predict_cycle_waveform(obj, vin_sampled, vout_prev, num_points_per_phase)
+        function waveform = predict_cycle_waveform(obj, vin_phi2, vout_prev, num_points_per_phase)
             if nargin < 4 || isempty(num_points_per_phase)
                 num_points_per_phase = 200;
             end
@@ -420,7 +434,7 @@ classdef SCFBSumClass < SISOCellClass
             t_phi1 = obj.phi1.get_track_time();
             t_phi2 = obj.phi2.get_track_time();
             vphi1 = obj.predict_phi1_output(vout_prev);
-            phi2_waveform = obj.local_build_phi2_waveform(vin_sampled, vout_prev, num_points_per_phase);
+            phi2_waveform = obj.local_build_phi2_waveform(vin_phi2, vout_prev, num_points_per_phase);
 
             t1 = linspace(0, t_phi1, num_points_per_phase + 1);
             v1 = vphi1 * ones(size(t1));
@@ -439,9 +453,8 @@ classdef SCFBSumClass < SISOCellClass
                 'phi2', phi2_waveform);
         end
 
-        function vopen = predict_phi2_open_circuit_output(obj, vin_sampled, vout_prev)
-            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
-            u = vin_sampled - obj.vcm;
+        function vopen = predict_phi2_open_circuit_output(obj, vin_phi2, vout_prev)
+            u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
             y_prev = vout_prev - obj.vcm;
             q_input = sum(obj.input_signs .* obj.Cs .* u);
             gain_sign = obj.local_sampling_gain_sign();
@@ -455,20 +468,19 @@ classdef SCFBSumClass < SISOCellClass
             vopen = obj.vcm + y;
         end
 
-        function vreconnect = predict_phi2_reconnect_output(obj, vin_sampled, vout_prev)
+        function vreconnect = predict_phi2_reconnect_output(obj, vin_phi2, vout_prev)
             if obj.reset_feedback_each_phi1 || (obj.get_effective_output_load_cap() <= 0)
                 vreconnect = obj.predict_phi1_output(vout_prev);
                 return
             end
 
-            vopen = obj.predict_phi2_open_circuit_output(vin_sampled, vout_prev);
+            vopen = obj.predict_phi2_open_circuit_output(vin_phi2, vout_prev);
             gamma = obj.local_reconnect_charge_sharing_factor();
             vreconnect = obj.vcm + gamma * (vopen - obj.vcm);
         end
 
-        function vtarget = predict_phi2_target_output(obj, vin_sampled, vout_prev)
-            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
-            u = vin_sampled - obj.vcm;
+        function vtarget = predict_phi2_target_output(obj, vin_phi2, vout_prev)
+            u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
             y_prev = vout_prev - obj.vcm;
             den = obj.local_effective_denominator();
             q_input = sum(obj.input_signs .* obj.Cs .* u);
@@ -498,10 +510,10 @@ classdef SCFBSumClass < SISOCellClass
             set_param(block_name + "/Vcm", 'Value', num2str(obj.vcm));
             set_param(block_name + "/A0", 'Value', num2str(obj.ota_dc_gain));
             set_param(block_name + "/InputSigns", 'Value', mat2str(obj.input_signs));
+            set_param(block_name + "/InputOperationModeCodes", 'Value', mat2str(obj.local_input_operation_mode_codes()));
             set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
             set_param(block_name + "/TauPhi2", 'Value', num2str(obj.local_waveform_small_signal_tau(obj.phi2.get_track_time())));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
-            set_param(block_name + "/OperationModeCode", 'Value', num2str(obj.local_operation_mode_code()));
             set_param(block_name + "/SamplingTopologyCode", 'Value', num2str(obj.local_sampling_topology_code()));
         end
 
@@ -580,17 +592,17 @@ classdef SCFBSumClass < SISOCellClass
             c_series = (cs_total * obj.Cf) / (cs_total + obj.Cf);
         end
 
-        function waveform = local_build_phi2_waveform(obj, vin_sampled, vout_prev, num_points)
+        function waveform = local_build_phi2_waveform(obj, vin_phi2, vout_prev, num_points)
             SCFBSumClass.validate_positive_integer(num_points, "num_points");
 
             t_phi2 = obj.phi2.get_track_time();
-            vstart = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
-            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+            vstart = obj.predict_phi2_reconnect_output(vin_phi2, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_phi2, vout_prev);
             tau_small_signal = obj.local_waveform_small_signal_tau(t_phi2);
             t = linspace(0, t_phi2, num_points + 1);
             [vout, settling_profile] = obj.local_predict_phi2_small_signal_waveform(vstart, vtarget, t, tau_small_signal);
 
-            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_sampled);
+            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_phi2);
             [slew_boundary, slew_rate] = obj.local_get_slew_boundary_and_rate();
             slew_active = obj.include_slew_effects && ...
                 isfinite(vin_jump) && isfinite(beta_slew) && isfinite(slew_boundary) && ...
@@ -647,7 +659,7 @@ classdef SCFBSumClass < SISOCellClass
                 'duration', t_phi2, ...
                 'vstart', vstart, ...
                 'vtarget', vtarget, ...
-                'vopen', obj.predict_phi2_open_circuit_output(vin_sampled, vout_prev), ...
+                'vopen', obj.predict_phi2_open_circuit_output(vin_phi2, vout_prev), ...
                 'vreconnect', vstart, ...
                 'tau_small_signal', tau_small_signal, ...
                 'include_slew_effects', obj.include_slew_effects, ...
@@ -744,12 +756,12 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function vphi2 = local_predict_phi2_output_with_slew(obj, vin_sampled, vout_prev)
-            vstart = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
-            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+        function vphi2 = local_predict_phi2_output_with_slew(obj, vin_phi2, vout_prev)
+            vstart = obj.predict_phi2_reconnect_output(vin_phi2, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_phi2, vout_prev);
             t_phi2 = obj.phi2.get_track_time();
 
-            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_sampled);
+            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_phi2);
             [slew_boundary, slew_rate] = obj.local_get_slew_boundary_and_rate();
 
             if ~(isfinite(vin_jump) && isfinite(beta_slew) && isfinite(slew_boundary) && isfinite(slew_rate))
@@ -795,9 +807,8 @@ classdef SCFBSumClass < SISOCellClass
             vphi2 = v_after_slew + fraction_rem * (vtarget - v_after_slew);
         end
 
-        function [vin_jump, beta_slew] = local_predict_initial_input_jump(obj, vin_sampled)
-            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
-            u = vin_sampled - obj.vcm;
+        function [vin_jump, beta_slew] = local_predict_initial_input_jump(obj, vin_phi2)
+            u = obj.local_phi2_input_vector(vin_phi2) - obj.vcm;
             q_input = sum(obj.input_signs .* obj.Cs .* u);
             c_input = sum(obj.Cs) + obj.Cpar_in;
             c_load = obj.get_effective_output_load_cap();
@@ -863,7 +874,13 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function description = local_sampling_description(obj)
-            if obj.is_non_delayed_mode()
+            if obj.has_non_delayed_inputs() && obj.has_delayed_inputs()
+                if obj.is_bottom_plate_sampling()
+                    description = "phi1 samples delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge with live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with noninverting sampled-data gain.";
+                else
+                    description = "phi1 samples delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge with live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with inverting sampled-data gain.";
+                end
+            elseif obj.is_non_delayed_mode()
                 if obj.is_bottom_plate_sampling()
                     description = "phi1 resets Cs near vcm; phi2 connects the live input and closes the OTA loop so the output evolves continuously toward the noninverting capacitor-weighted gain target, while any retained Cf residue is carried into the phase.";
                 else
@@ -876,12 +893,25 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function code = local_operation_mode_code(obj)
+        function codes = local_input_operation_mode_codes(obj)
+            codes = double(matches(obj.input_operation_modes, "non_delayed"));
+        end
+
+        function summary = local_summarize_operation_modes(obj)
             if obj.is_non_delayed_mode()
-                code = 1;
+                summary = "non_delayed";
+            elseif obj.has_non_delayed_inputs()
+                summary = "mixed";
             else
-                code = 0;
+                summary = "delayed";
             end
+        end
+
+        function vin_phi2 = local_phi2_input_vector(obj, vin_input)
+            [vin_sampled, vin_live] = SCFBSumClass.normalize_phi2_input_spec(vin_input, numel(obj.Cs));
+            vin_phi2 = vin_sampled;
+            live_mask = matches(obj.input_operation_modes, "non_delayed");
+            vin_phi2(live_mask) = vin_live(live_mask);
         end
 
         function code = local_sampling_topology_code(obj)
@@ -1013,11 +1043,28 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function operation_mode = validate_operation_mode(operation_mode)
-            operation_mode = lower(string(operation_mode));
-            if ~(matches(operation_mode, "delayed") || matches(operation_mode, "non_delayed"))
+        function operation_modes = validate_operation_modes(operation_modes, expected_len)
+            if ischar(operation_modes) || isstring(operation_modes) || iscellstr(operation_modes)
+                operation_modes = string(operation_modes);
+            else
                 error("SCFBSumClass:invalidOperationMode", ...
-                    "operation_mode must be ""delayed"" or ""non_delayed"".");
+                    "operation_mode must be a string, string vector, or cellstr.");
+            end
+
+            operation_modes = lower(reshape(operation_modes, 1, []));
+            if numel(operation_modes) == 1
+                operation_modes = repmat(operation_modes, 1, expected_len);
+            end
+
+            if numel(operation_modes) ~= expected_len
+                error("SCFBSumClass:invalidOperationMode", ...
+                    "operation_mode must be scalar or match the length of Cs.");
+            end
+
+            valid_mask = matches(operation_modes, "delayed") | matches(operation_modes, "non_delayed");
+            if any(~valid_mask)
+                error("SCFBSumClass:invalidOperationMode", ...
+                    "operation_mode entries must be ""delayed"" or ""non_delayed"".");
             end
         end
 
@@ -1088,6 +1135,21 @@ classdef SCFBSumClass < SISOCellClass
                 error("SCFBSumClass:invalidInputVector", ...
                     "%s must have %d entries to match Cs.", value_name, expected_len);
             end
+        end
+
+        function [vin_sampled, vin_live] = normalize_phi2_input_spec(vin_input, expected_len)
+            if isstruct(vin_input)
+                if ~isfield(vin_input, 'phi1_sampled') || ~isfield(vin_input, 'phi2_live')
+                    error("SCFBSumClass:invalidInputVector", ...
+                        'struct phi2 input must contain fields "phi1_sampled" and "phi2_live".');
+                end
+                vin_sampled = SCFBSumClass.normalize_input_vector(vin_input.phi1_sampled, expected_len, "phi1_sampled");
+                vin_live = SCFBSumClass.normalize_input_vector(vin_input.phi2_live, expected_len, "phi2_live");
+                return
+            end
+
+            vin_live = SCFBSumClass.normalize_input_vector(vin_input, expected_len, "vin_input");
+            vin_sampled = vin_live;
         end
     end
 end

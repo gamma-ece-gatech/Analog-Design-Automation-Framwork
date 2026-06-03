@@ -96,7 +96,19 @@ output.
 
 ## Operation Mode
 
-`operation_mode` accepts:
+`operation_mode` accepts either:
+
+- one scalar mode applied to every `Cs`
+- one mode per `Cs` entry, using a string vector the same length as `Cs`
+
+Examples:
+
+```matlab
+"delayed"
+["delayed" "non_delayed" "delayed"]
+```
+
+The per-cap entries accept:
 
 - `"delayed"` for the original sampled-data shell:
   - `phi1` samples input on `Cs`
@@ -112,6 +124,13 @@ For constant input over the cycle, the phase-end gain target is the same in
 both modes. The main difference is the timing interpretation and the
 availability of a continuous within-`phi2` output trajectory in
 `non_delayed` mode.
+
+With a mixed per-`Cs` declaration, `SCFBSumClass` combines both behaviors
+in the same shell:
+
+- delayed capacitors contribute stored `phi1` charge
+- non-delayed capacitors are reset in `phi1` and contribute live `phi2`
+  charge
 
 `CL` in this shell should be interpreted as the effective output load seen
 during `phi2`. That load can come from:
@@ -150,6 +169,16 @@ time.
 `predict_phi2_output_at_time(...)` is especially useful with
 `operation_mode = "non_delayed"` when you want the continuous output value
 partway through `phi2`.
+
+For mixed-mode shells, you can also pass a struct with explicit delayed and
+live inputs:
+
+```matlab
+vin_spec = struct("phi1_sampled", [0.2 0.0], "phi2_live", [0.2 0.35]);
+```
+
+Delayed `Cs` entries use `phi1_sampled`; non-delayed entries use
+`phi2_live`.
 
 ## Sampling Topology
 

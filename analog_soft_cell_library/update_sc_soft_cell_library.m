@@ -151,10 +151,10 @@ add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Positi
 add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 505 90 535]);
 add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 555 90 585]);
 add_block('simulink/Sources/Constant', [subsys '/InputSigns'], 'Value', '[1]', 'Position', [45 605 90 635]);
-add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 655 90 685]);
-add_block('simulink/Sources/Constant', [subsys '/TauPhi2'], 'Value', '0', 'Position', [45 705 90 735]);
-add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 755 90 785]);
-add_block('simulink/Sources/Constant', [subsys '/OperationModeCode'], 'Value', '0', 'Position', [45 805 90 835]);
+add_block('simulink/Sources/Constant', [subsys '/InputOperationModeCodes'], 'Value', '[0]', 'Position', [45 655 90 685]);
+add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 705 90 735]);
+add_block('simulink/Sources/Constant', [subsys '/TauPhi2'], 'Value', '0', 'Position', [45 755 90 785]);
+add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 805 90 835]);
 add_block('simulink/Sources/Constant', [subsys '/SamplingTopologyCode'], 'Value', '0', 'Position', [45 855 90 885]);
 
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/FB Update'], ...
@@ -162,7 +162,7 @@ add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/FB Update
 add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [615 273 645 287]);
 
 local_set_matlab_function_script([subsys '/FB Update'], [
-    "function y = fcn(vin, phi1, phi2, t_now, cs, cf, cl, cpar_in, vcm, a0, input_signs, alpha_phi2, tau_phi2, reset_cf_each_phi1, operation_mode_code, sampling_topology_code)"
+    "function y = fcn(vin, phi1, phi2, t_now, cs, cf, cl, cpar_in, vcm, a0, input_signs, input_operation_mode_codes, alpha_phi2, tau_phi2, reset_cf_each_phi1, sampling_topology_code)"
     "persistent vin_s state phi1_prev phi2_prev initialized phi2_start_t phi2_start_state"
     "u = 0;"
     "q_input = 0;"
@@ -173,9 +173,13 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "t_rel = 0;"
     "fraction = 0;"
     "vstart = vcm;"
+    "delayed_mask = false;"
+    "live_mask = false;"
+    "has_live = false;"
     "vin = vin(:)';"
     "cs = cs(:)';"
     "input_signs = input_signs(:)';"
+    "input_operation_mode_codes = input_operation_mode_codes(:)';"
     ""
     "if isempty(initialized)"
     "    vin_s = zeros(size(vin)) + vcm;"
@@ -187,23 +191,27 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    initialized = true;"
     "end"
     ""
-    "if (numel(vin) ~= numel(cs)) || (numel(input_signs) ~= numel(cs))"
+    "if (numel(vin) ~= numel(cs)) || (numel(input_signs) ~= numel(cs)) || (numel(input_operation_mode_codes) ~= numel(cs))"
     "    y = state;"
     "    return"
     "end"
+    "delayed_mask = input_operation_mode_codes <= 0.5;"
+    "live_mask = ~delayed_mask;"
+    "has_live = any(live_mask);"
     "if isfinite(a0) && (a0 > 0)"
     "    den = cf + (sum(cs) + cf + cpar_in) / a0;"
     "end"
     ""
     "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
-    "    vin_s = vin;"
+    "    vin_s(delayed_mask) = vin(delayed_mask);"
+    "    vin_s(live_mask) = vcm;"
     "    if reset_cf_each_phi1 > 0.5"
     "        state = vcm;"
     "    end"
     "elseif (phi2_prev <= 0.5) && (phi2 > 0.5)"
     "    phi2_start_t = t_now;"
     "    phi2_start_state = state;"
-    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5) && (operation_mode_code <= 0.5)"
+    "elseif (phi2_prev > 0.5) && (phi2 <= 0.5) && ~has_live"
     "    u = vin_s - vcm;"
     "    if sampling_topology_code > 0.5"
     "        gain_sign = 1;"
@@ -220,8 +228,10 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    end"
     "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
     "    state = vcm + y_state;"
-    "elseif (phi2 > 0.5) && (operation_mode_code > 0.5)"
-    "    u = vin - vcm;"
+    "elseif (phi2 > 0.5) && has_live"
+    "    u = vin_s;"
+    "    u(live_mask) = vin(live_mask);"
+    "    u = u - vcm;"
     "    if sampling_topology_code > 0.5"
     "        gain_sign = 1;"
     "        q_input = sum(input_signs .* cs .* u);"
@@ -264,10 +274,10 @@ add_line(subsys, 'CparIn/1', 'FB Update/8');
 add_line(subsys, 'Vcm/1', 'FB Update/9');
 add_line(subsys, 'A0/1', 'FB Update/10');
 add_line(subsys, 'InputSigns/1', 'FB Update/11');
-add_line(subsys, 'AlphaPhi2/1', 'FB Update/12');
-add_line(subsys, 'TauPhi2/1', 'FB Update/13');
-add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/14');
-add_line(subsys, 'OperationModeCode/1', 'FB Update/15');
+add_line(subsys, 'InputOperationModeCodes/1', 'FB Update/12');
+add_line(subsys, 'AlphaPhi2/1', 'FB Update/13');
+add_line(subsys, 'TauPhi2/1', 'FB Update/14');
+add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/15');
 add_line(subsys, 'SamplingTopologyCode/1', 'FB Update/16');
 add_line(subsys, 'FB Update/1', 'vout/1');
 end

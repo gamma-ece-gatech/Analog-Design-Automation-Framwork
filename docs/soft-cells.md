@@ -296,6 +296,8 @@ What makes it special:
 - models `phi1` sampling and `phi2` charge transfer in one block
 - can also run in `non_delayed` mode where `phi1` resets `Cs` and the live
   input is applied during `phi2`
+- accepts either one operation mode for all `Cs` or one mode per `Cs`
+  entry for mixed delayed/live-input shells
 - can declare either `top_plate` or `bottom_plate` sampling topology
 - supports both:
   - resettable `Cf` for sample-and-hold or residue-amplifier behavior
