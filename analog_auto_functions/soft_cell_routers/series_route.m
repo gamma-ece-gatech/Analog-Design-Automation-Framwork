@@ -46,6 +46,7 @@ function series_route(in, in_num, out, out_num, path)
         in.load_Cout(out_Cin, in_num);
     end
     out.load_Cin(in_Cout, out_num);
+    local_apply_sc_downstream_sampling_load(in, in_num, out, out_num);
 
     if contains(class(out), 'integIV') || contains(class(out), 'integCo')
         % SPECIAL CASE --> POLES ARE DUE TO "INTEGRATORS"
@@ -101,4 +102,35 @@ function series_route(in, in_num, out, out_num, path)
     if isa(in, "HierarchyCellClass")
         in.mirror_external_output(out, out_num);
     end
+end
+
+function local_apply_sc_downstream_sampling_load(in, in_num, out, out_num)
+    if ~ismethod(in, "set_downstream_sampling_load_contribution")
+        return
+    end
+
+    load_contribution = local_get_sc_sampling_load_contribution(out);
+    if ~(isfinite(load_contribution) && (load_contribution >= 0))
+        return
+    end
+
+    load_key = local_get_sc_sampling_load_key(in, in_num, out, out_num);
+    in.set_downstream_sampling_load_contribution(load_key, load_contribution);
+end
+
+function load_contribution = local_get_sc_sampling_load_contribution(out)
+    load_contribution = 0;
+
+    if isa(out, "SCFBSumClass")
+        load_contribution = sum(out.Cs);
+        return
+    end
+
+    if isa(out, "SCMdacClass")
+        load_contribution = sum(out.sample_caps);
+    end
+end
+
+function load_key = local_get_sc_sampling_load_key(in, in_num, out, out_num)
+    load_key = string(in.unique_name) + ":" + num2str(in_num) + "->" + string(out.unique_name) + ":" + num2str(out_num);
 end

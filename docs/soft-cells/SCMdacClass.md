@@ -10,9 +10,13 @@ It models:
 - `phi1` bottom-plate sampling of `Vin` onto a capacitor array
 - `phi2` code-dependent top-plate switching to `VrefP` / `VrefN`
 - charge transfer into `Cf` around an OTA virtual node
+- explicit `CL` plus optional downstream sampled-cap loading
+- output loading disconnected/reset during sampling and reconnected in `phi2`
 - finite OTA DC gain error
 - finite `phi2` settling error
+- optional slew-aware settling during `phi2`
 - optional reuse of a prebuilt OTA object for future explicit netlisting
+- analytical waveform prediction for `phi2` and full-cycle settling review
 
 ## Signal Picture
 
@@ -29,7 +33,7 @@ flowchart LR
 ## Constructor
 
 ```matlab
-mdac = SCMdacClass(name, ota_spec, sample_caps, Cf, CL, phi1, phi2, vrefp, vrefn, vcm, Cpar_in, initial_sampled_input, mymodel, "event", "tf");
+mdac = SCMdacClass(name, ota_spec, sample_caps, Cf, CL, phi1, phi2, vrefp, vrefn, vcm, Cpar_in, initial_sampled_input, mymodel, "waveform", "tf");
 ```
 
 ## When To Use It
@@ -67,13 +71,68 @@ den = Cf + (sum(Cs) + Cf + Cpar_in) / A0
 The actual end-of-phase residue then moves only partway to that target
 according to the selected settling model.
 
+In retain mode with `CL > 0`, the event model now inserts a passive
+reconnect droop before the OTA settling step:
+
+```text
+Vopen = Vcm + (Vout[k-1] - Vcm) + q_residue/Cf       (retain mode)
+Cseries = Cf * sum(Cs) / (Cf + sum(Cs))
+Vreconnect = Vcm + (Cseries / (Cseries + CL)) * (Vopen - Vcm)
+```
+
+So the finite-settling predictor starts from `Vreconnect` rather than the
+previous held output directly.
+
+`CL` in this shell should be interpreted as the effective phi2 output load.
+That load can come from:
+
+- an explicit standalone load capacitor
+- the sampling capacitance of the next stage
+- the sum of both
+
+The class therefore exposes a separate downstream sampled-load term and
+uses `CL_effective = CL + downstream_sampling_load` for output-loading
+effects.
+
+If `include_slew_effects` is enabled, the class also supports a two-piece
+`phi2` settling model:
+
+- estimate the initial OTA-input jump from the switched-cap array, `Cf`,
+  and `CL_effective`
+- compare that jump against a slew boundary, typically `2*ID/gm`
+- if the jump exceeds that boundary, move the output at the slew-rate
+  first, while the OTA input collapses at `beta * SR`
+- when the input error falls back below the slew boundary, finish the
+  remaining `phi2` interval with the usual small-signal settling model
+
+For detailed residue-settling inspection, the class now exposes:
+
+- `predict_phi2_waveform(vin_sampled, code, vout_prev, num_points)`
+- `predict_cycle_waveform(vin_sampled, code, vout_prev, num_points_per_phase)`
+
+These return piecewise closed-form waveform structs with fields such as
+`t`, `vout`, `vin_error`, `vstart`, `vtarget`, `t_slew`, and `tau_small_signal`.
+The small-signal tail is represented by a single effective exponential
+chosen to match the shell's phase-end settling fraction over the available
+`phi2` time.
+
 ## Watch Out For
 
-- The current version is event-driven only.
+- The class is still behavioral; waveform mode is an analytical prediction,
+  not a transistor-level transient simulation.
 - The current code path assumes bottom-plate sampling by default.
 - The DAC action is idealized as direct reference switching during `phi2`.
+- The reconnect droop uses a compact `Cs`-`Cf` series-sharing model and
+  does not include switch resistance, feedthrough, or charge injection.
+- For settling, downstream sampled loading is folded into the effective
+  OTA load when the OTA abstraction comes from `IdealGmClass` or an
+  `SCOTAEquivalent` derived from it.
+- Slew-aware settling is opt-in and currently depends on OTA chart fields
+  such as `gm`, `ID`, `Iout`, `slew_rate`, or `slew_boundary`.
 - Comparator/sub-ADC behavior is not included here.
 - `SCMdacClass` is behavioral only and does not netlist.
+- The current Simulink block remains phase-edge oriented, so the waveform
+  API is most useful from MATLAB scripting today.
 
 ## Netlisting Intent
 

@@ -472,6 +472,63 @@ Main themes:
 - `export_netlist_implementation_spec()` now provides a structured handoff
   for future switched-cap feedback-shell netlist assembly
 
+### 2026-06-02: SC shells now model `CL` reconnect droop
+
+The event-driven switched-capacitor shells now include a compact passive
+droop step for retained-`Cf` operation when `CL` is disconnected/reset
+during sampling and then reconnected at the start of charge transfer.
+
+Main themes:
+
+- `SCFBSumClass` and `SCMdacClass` now compute a phi2 reconnect voltage
+  before OTA settling
+- the reconnect kick uses a `Cs`-`Cf` series-equivalent charge-sharing
+  model against a reset `CL`
+- finite-settling prediction now starts from that reconnect voltage instead
+  of directly from the previous cycle output
+- the new behavior is documented in the switched-cap soft-cell one-pagers
+
+### 2026-06-02: SC shells now absorb downstream sampled loading
+
+The switched-capacitor feedback and MDAC shells now treat next-stage
+sampling capacitance as part of their own effective output loading, in
+line with the repository’s voltage-node loading convention.
+
+Main themes:
+
+- `SCFBSumClass` and `SCMdacClass` now expose a downstream sampled-load
+  term in addition to explicit `CL`
+- both shells use `CL_effective = CL + downstream_sampling_load` for output
+  loading effects
+- the reconnect-droop calculation now uses that effective load
+- when the OTA abstraction comes from `IdealGmClass` or an
+  `SCOTAEquivalent` derived from it, the settling model also uses the
+  effective output load
+- `series_route(...)` now adds downstream sampled-cap loading
+  automatically when an SC shell drives another SC shell
+
+### 2026-06-02: SC shells now support opt-in slew-aware settling
+
+The switched-capacitor feedback and MDAC shells can now switch from a
+purely linear `phi2` settling model to a two-piece slew-plus-linear model.
+
+Main themes:
+
+- both shells now expose an `include_slew_effects` flag
+- the model estimates an initial OTA-input jump from the switched-cap
+  charge step and the `Cs`-`Cf`-`CL_effective` network
+- if that jump exceeds the OTA slew boundary, the output first moves at
+  the slew-rate while the OTA input collapses at `beta * SR`
+- once the input error falls back below the slew boundary, the remaining
+  phase time uses the existing small-signal settling model
+- `SCFBSumClass` and `SCMdacClass` now also accept `simulation_mode =
+  "waveform"` and expose analytical waveform helpers:
+  `predict_phi2_waveform(...)` and `predict_cycle_waveform(...)`
+- the waveform path uses piecewise closed-form equations:
+  optional retain-mode reconnect droop, optional slew-limited output ramp,
+  and an effective exponential small-signal tail chosen to match the
+  existing phase-end settling fraction
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -498,6 +555,8 @@ Main themes:
 | `2026-05-23` | `working tree` | soft-cell transfer-function math audited and documented |
 | `2026-05-25` | `working tree` | initial switched-capacitor event-driven T/H and switched-cap link experiment added |
 | `2026-05-26` | `working tree` | switched-capacitor docs, catalog entries, and one-pagers added |
+| `2026-06-02` | `working tree` | SC feedback shell and MDAC shell gained analytical waveform-mode settling prediction |
+| `2026-06-02` | `working tree` | `SCOTAEquivalent` gained generic transfer-function wrapping and the Miller-family SC equivalence experiment was added |
 
 ## How To Maintain This Log
 

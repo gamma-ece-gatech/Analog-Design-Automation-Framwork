@@ -12,11 +12,16 @@ It models:
 - `phi2` charge transfer into `Cf`
 - an OTA-enforced virtual node during `phi2`
 - optional `Cf` reset in `phi1`
+- explicit `CL` plus optional downstream sampled-cap loading
+- output loading disconnected/reset during `phi1` and reconnected in `phi2`
+- optional slew-aware settling during `phi2`
 - selectable `top_plate` or `bottom_plate` sampling topology
 - optional reuse of a prebuilt OTA object for future explicit netlisting
 
 The first version is behavioral only and uses ideal OTA closure during the
 transfer phase.
+It now supports both phase-end event prediction and an analytical waveform
+view of the `phi2` settling trajectory.
 
 ## Signal Picture
 
@@ -31,7 +36,7 @@ flowchart LR
 ## Constructor
 
 ```matlab
-scfb = SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "event", "tf", input_signs, "bottom_plate");
+scfb = SCFBSumClass(name, ota_spec, Cs, Cf, CL, phi1, phi2, vcm, reset_feedback_each_phi1, mymodel, "waveform", "tf", input_signs, "bottom_plate");
 ```
 
 ## When To Use It
@@ -71,6 +76,52 @@ s = -1 for top-plate sampling, +1 for bottom-plate sampling
 
 So `reset_feedback_each_phi1 = true` behaves like a sample-and-hold or
 residue amplifier, while `false` behaves like a basic SC integrator.
+
+In retain mode with `CL > 0`, the event model now inserts a passive
+reconnect step before the OTA settling step:
+
+```text
+Vopen = Vcm + (Vout[k-1] - Vcm) + s*q_in/Cf          (retain mode)
+Cseries = Cf * sum(Cs) / (Cf + sum(Cs))
+Vreconnect = Vcm + (Cseries / (Cseries + CL)) * (Vopen - Vcm)
+```
+
+The finite-settling predictor then moves from `Vreconnect` toward the
+finite-`A0` target instead of starting directly from the prior cycle’s
+output.
+
+`CL` in this shell should be interpreted as the effective output load seen
+during `phi2`. That load can come from:
+
+- an explicit standalone load capacitor
+- the sampling capacitance of the next stage
+- the sum of both
+
+The class therefore exposes a separate downstream sampled-load term and
+uses `CL_effective = CL + downstream_sampling_load` for output-loading
+effects.
+
+If `include_slew_effects` is enabled, the class also supports a two-piece
+`phi2` settling model:
+
+- estimate the initial OTA-input jump from the `Cs`-`Cf`-`CL_effective`
+  capacitive network
+- compare that jump against a slew boundary, typically `2*ID/gm`
+- if the jump exceeds that boundary, move the output at the slew-rate
+  first, while the OTA input collapses at `beta * SR`
+- when the input error falls back below the slew boundary, finish the
+  remaining `phi2` interval with the usual small-signal settling model
+
+For detailed settling inspection, the class now exposes:
+
+- `predict_phi2_waveform(vin_sampled, vout_prev, num_points)`
+- `predict_cycle_waveform(vin_sampled, vout_prev, num_points_per_phase)`
+
+These return piecewise closed-form waveforms as structs with fields such as
+`t`, `vout`, `vin_error`, `vstart`, `vtarget`, `t_slew`, and `tau_small_signal`.
+The small-signal portion is represented as a single exponential chosen to
+match the shell's phase-end settling fraction over the available `phi2`
+time.
 
 ## Sampling Topology
 
@@ -116,8 +167,16 @@ Helpful API points:
 
 ## Watch Out For
 
-- The current version is event-driven only.
-- The OTA is idealized during `phi2`; finite settling is not modeled yet.
+- The class is still behavioral; waveform mode is an analytical prediction,
+  not a transistor-level transient simulation.
+- The reconnect droop uses a compact `Cs`-`Cf` series-sharing model and
+  does not include switch resistance, feedthrough, or charge injection.
+- For settling, downstream sampled loading is folded into the effective
+  OTA load when the OTA abstraction comes from `IdealGmClass` or an
+  `SCOTAEquivalent` derived from it.
+- Slew-aware settling is opt-in and currently depends on OTA chart fields
+  such as `gm`, `ID`, `Iout`, `slew_rate`, or `slew_boundary`.
 - `SCFBSumClass` is behavioral only and does not netlist.
-- The current Simulink block updates on phase edges rather than showing
-  full within-phase analog waveforms.
+- The current Simulink block still updates on phase edges rather than
+  showing full within-phase analog waveforms, so the waveform API is most
+  useful from MATLAB scripting today.

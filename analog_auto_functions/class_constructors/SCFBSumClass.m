@@ -11,10 +11,12 @@ classdef SCFBSumClass < SISOCellClass
         Cs {mustBeNumeric} = 1e-12
         Cf {mustBeNumeric} = 1e-12
         CL {mustBeNumeric} = 0
+        downstream_sampling_load {mustBeNumeric} = 0
         Cpar_in {mustBeNumeric} = 0
         vcm {mustBeNumeric} = 0
         input_signs {mustBeNumeric} = 1
         reset_feedback_each_phi1 logical = true
+        include_slew_effects logical = false
         simulation_mode string = "event"
         settling_method string = "dominant_pole"
         sampling_topology string = "top_plate"
@@ -31,6 +33,8 @@ classdef SCFBSumClass < SISOCellClass
         ota_chart = struct()
         ota_tf
         ota_dc_gain {mustBeNumeric} = Inf
+        downstream_sampling_load_keys string = strings(1, 0)
+        downstream_sampling_load_values double = zeros(1, 0)
     end
 
     methods
@@ -100,11 +104,11 @@ classdef SCFBSumClass < SISOCellClass
             obj.Rin = Inf;
             obj.Cin = 0;
             obj.Rout = 0;
-            obj.Cout = 0;
+            obj.Cout = obj.get_effective_output_load_cap();
             obj.inherent_Rin = Inf;
             obj.inherent_Cin = 0;
             obj.inherent_Rout = 0;
-            obj.inherent_Cout = 0;
+            obj.inherent_Cout = obj.get_effective_output_load_cap();
             obj.VICM = vcm;
             obj.VOCM = vcm;
 
@@ -125,9 +129,12 @@ classdef SCFBSumClass < SISOCellClass
                 'input_signs', obj.input_signs, ...
                 'Cf', Cf, ...
                 'CL', CL, ...
+                'downstream_sampling_load', obj.downstream_sampling_load, ...
+                'effective_CL', obj.get_effective_output_load_cap(), ...
                 'Cpar_in', obj.Cpar_in, ...
                 'vcm', vcm, ...
                 'reset_feedback_each_phi1', obj.reset_feedback_each_phi1, ...
+                'include_slew_effects', obj.include_slew_effects, ...
                 'phi1', phi1.export_timing(), ...
                 'phi2', phi2.export_timing());
 
@@ -173,23 +180,7 @@ classdef SCFBSumClass < SISOCellClass
 
         function fraction = estimate_phi2_settling_fraction(obj)
             t_phi2 = obj.phi2.get_track_time();
-            method = lower(string(obj.settling_method));
-
-            if matches(method, "tf")
-                fraction = obj.local_estimate_tf_settling_fraction(t_phi2);
-            else
-                tau = obj.estimate_phi2_settling_tau();
-                if ~isfinite(tau) || (tau <= 0)
-                    fraction = 1;
-                else
-                    fraction = 1 - exp(-t_phi2 / tau);
-                end
-            end
-
-            if ~isfinite(fraction)
-                fraction = 1;
-            end
-            fraction = min(max(real(fraction), 0), 1);
+            fraction = obj.local_estimate_settling_fraction_for_time(t_phi2);
         end
 
         function alpha = estimate_phi2_settling_alpha(obj)
@@ -202,6 +193,56 @@ classdef SCFBSumClass < SISOCellClass
 
         function A0 = get_ota_dc_gain(obj)
             A0 = obj.ota_dc_gain;
+        end
+
+        function set_downstream_sampling_load(obj, load_cap)
+            SCFBSumClass.validate_nonnegative_scalar(load_cap, "load_cap");
+            obj.downstream_sampling_load = load_cap;
+            obj.downstream_sampling_load_keys = strings(1, 0);
+            obj.downstream_sampling_load_values = zeros(1, 0);
+            obj.local_refresh_effective_output_load();
+            [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(obj.ota_behavioral_spec);
+            obj.chart.ota_description = obj.ota_description;
+            obj.chart.ota_tf = obj.ota_tf;
+            obj.chart.ota_dc_gain = obj.ota_dc_gain;
+            obj.chart.downstream_sampling_load = obj.downstream_sampling_load;
+            obj.chart.effective_CL = obj.get_effective_output_load_cap();
+            obj.local_update_block();
+        end
+
+        function set_include_slew_effects(obj, include_flag)
+            obj.include_slew_effects = logical(include_flag);
+            obj.chart.include_slew_effects = obj.include_slew_effects;
+            obj.local_update_block();
+        end
+
+        function load_cap = get_downstream_sampling_load(obj)
+            load_cap = obj.downstream_sampling_load;
+        end
+
+        function set_downstream_sampling_load_contribution(obj, load_key, load_cap)
+            load_key = string(load_key);
+            SCFBSumClass.validate_nonnegative_scalar(load_cap, "load_cap");
+
+            idx = find(obj.downstream_sampling_load_keys == load_key, 1);
+            if isempty(idx)
+                obj.downstream_sampling_load_keys(end + 1) = load_key;
+                obj.downstream_sampling_load_values(end + 1) = load_cap;
+            else
+                obj.downstream_sampling_load_values(idx) = load_cap;
+            end
+
+            obj.downstream_sampling_load = sum(obj.downstream_sampling_load_values);
+            obj.local_refresh_effective_output_load();
+            [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(obj.ota_behavioral_spec);
+            obj.chart.ota_description = obj.ota_description;
+            obj.chart.ota_tf = obj.ota_tf;
+            obj.chart.ota_dc_gain = obj.ota_dc_gain;
+            obj.local_update_block();
+        end
+
+        function load_cap = get_effective_output_load_cap(obj)
+            load_cap = obj.CL + obj.downstream_sampling_load;
         end
 
         function set_ota_behavioral_spec(obj, ota_spec)
@@ -267,6 +308,8 @@ classdef SCFBSumClass < SISOCellClass
                 'Cs', obj.Cs, ...
                 'Cf', obj.Cf, ...
                 'CL', obj.CL, ...
+                'downstream_sampling_load', obj.downstream_sampling_load, ...
+                'effective_CL', obj.get_effective_output_load_cap(), ...
                 'Cpar_in', obj.Cpar_in, ...
                 'vcm', obj.vcm, ...
                 'input_signs', obj.input_signs, ...
@@ -320,10 +363,79 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function vphi2 = predict_phi2_output(obj, vin_sampled, vout_prev)
-            vphi1 = obj.predict_phi1_output(vout_prev);
+            if obj.include_slew_effects
+                vphi2 = obj.local_predict_phi2_output_with_slew(vin_sampled, vout_prev);
+                return
+            end
+
+            vphi1 = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
             vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
             fraction = obj.estimate_phi2_settling_fraction();
             vphi2 = vphi1 + fraction * (vtarget - vphi1);
+        end
+
+        function waveform = predict_phi2_waveform(obj, vin_sampled, vout_prev, num_points)
+            if nargin < 4 || isempty(num_points)
+                num_points = 200;
+            end
+
+            waveform = obj.local_build_phi2_waveform(vin_sampled, vout_prev, num_points);
+        end
+
+        function waveform = predict_cycle_waveform(obj, vin_sampled, vout_prev, num_points_per_phase)
+            if nargin < 4 || isempty(num_points_per_phase)
+                num_points_per_phase = 200;
+            end
+
+            SCFBSumClass.validate_positive_integer(num_points_per_phase, "num_points_per_phase");
+
+            t_phi1 = obj.phi1.get_track_time();
+            t_phi2 = obj.phi2.get_track_time();
+            vphi1 = obj.predict_phi1_output(vout_prev);
+            phi2_waveform = obj.local_build_phi2_waveform(vin_sampled, vout_prev, num_points_per_phase);
+
+            t1 = linspace(0, t_phi1, num_points_per_phase + 1);
+            v1 = vphi1 * ones(size(t1));
+
+            t2 = t_phi1 + phi2_waveform.t;
+            v2 = phi2_waveform.vout;
+
+            waveform = struct( ...
+                'mode', "cycle_waveform", ...
+                'simulation_mode', obj.simulation_mode, ...
+                't', [t1 t2(2:end)], ...
+                'vout', [v1 v2(2:end)], ...
+                'phi1_duration', t_phi1, ...
+                'phi2_duration', t_phi2, ...
+                'phi1_value', vphi1, ...
+                'phi2', phi2_waveform);
+        end
+
+        function vopen = predict_phi2_open_circuit_output(obj, vin_sampled, vout_prev)
+            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
+            u = vin_sampled - obj.vcm;
+            y_prev = vout_prev - obj.vcm;
+            q_input = sum(obj.input_signs .* obj.Cs .* u);
+            gain_sign = obj.local_sampling_gain_sign();
+
+            if obj.reset_feedback_each_phi1
+                y = gain_sign * q_input / obj.Cf;
+            else
+                y = y_prev + gain_sign * q_input / obj.Cf;
+            end
+
+            vopen = obj.vcm + y;
+        end
+
+        function vreconnect = predict_phi2_reconnect_output(obj, vin_sampled, vout_prev)
+            if obj.reset_feedback_each_phi1 || (obj.get_effective_output_load_cap() <= 0)
+                vreconnect = obj.predict_phi1_output(vout_prev);
+                return
+            end
+
+            vopen = obj.predict_phi2_open_circuit_output(vin_sampled, vout_prev);
+            gamma = obj.local_reconnect_charge_sharing_factor();
+            vreconnect = obj.vcm + gamma * (vopen - obj.vcm);
         end
 
         function vtarget = predict_phi2_target_output(obj, vin_sampled, vout_prev)
@@ -353,7 +465,7 @@ classdef SCFBSumClass < SISOCellClass
             block_name = obj.get_block_path();
             set_param(block_name + "/Cs", 'Value', mat2str(obj.Cs));
             set_param(block_name + "/Cf", 'Value', num2str(obj.Cf));
-            set_param(block_name + "/CL", 'Value', num2str(obj.CL));
+            set_param(block_name + "/CL", 'Value', num2str(obj.get_effective_output_load_cap()));
             set_param(block_name + "/CparIn", 'Value', num2str(obj.Cpar_in));
             set_param(block_name + "/Vcm", 'Value', num2str(obj.vcm));
             set_param(block_name + "/A0", 'Value', num2str(obj.ota_dc_gain));
@@ -361,6 +473,39 @@ classdef SCFBSumClass < SISOCellClass
             set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
             set_param(block_name + "/SamplingTopologyCode", 'Value', num2str(obj.local_sampling_topology_code()));
+        end
+
+        function local_refresh_effective_output_load(obj)
+            effective_cl = obj.get_effective_output_load_cap();
+            obj.Cout = effective_cl;
+            obj.inherent_Cout = effective_cl;
+            obj.chart.CL = obj.CL;
+            obj.chart.downstream_sampling_load = obj.downstream_sampling_load;
+            obj.chart.effective_CL = effective_cl;
+        end
+
+        function fraction = local_estimate_settling_fraction_for_time(obj, t_settle)
+            if t_settle <= 0
+                fraction = 0;
+                return
+            end
+
+            method = lower(string(obj.settling_method));
+            if matches(method, "tf")
+                fraction = obj.local_estimate_tf_settling_fraction(t_settle);
+            else
+                tau = obj.estimate_phi2_settling_tau();
+                if ~isfinite(tau) || (tau <= 0)
+                    fraction = 1;
+                else
+                    fraction = 1 - exp(-t_settle / tau);
+                end
+            end
+
+            if ~isfinite(fraction)
+                fraction = 1;
+            end
+            fraction = min(max(real(fraction), 0), 1);
         end
 
         function fraction = local_estimate_tf_settling_fraction(obj, t_phi2)
@@ -395,11 +540,258 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
+        function gamma = local_reconnect_charge_sharing_factor(obj)
+            c_series = obj.local_series_share_cap();
+            gamma = c_series / (c_series + obj.get_effective_output_load_cap());
+        end
+
+        function c_series = local_series_share_cap(obj)
+            cs_total = sum(obj.Cs);
+            c_series = (cs_total * obj.Cf) / (cs_total + obj.Cf);
+        end
+
+        function waveform = local_build_phi2_waveform(obj, vin_sampled, vout_prev, num_points)
+            SCFBSumClass.validate_positive_integer(num_points, "num_points");
+
+            t_phi2 = obj.phi2.get_track_time();
+            vstart = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+            tau_small_signal = obj.local_waveform_small_signal_tau(t_phi2);
+            t = linspace(0, t_phi2, num_points + 1);
+            vout = obj.local_predict_small_signal_waveform(vstart, vtarget, t, tau_small_signal);
+
+            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_sampled);
+            [slew_boundary, slew_rate] = obj.local_get_slew_boundary_and_rate();
+            slew_active = obj.include_slew_effects && ...
+                isfinite(vin_jump) && isfinite(beta_slew) && isfinite(slew_boundary) && ...
+                isfinite(slew_rate) && (slew_rate > 0) && (beta_slew > 0) && ...
+                (abs(vin_jump) > slew_boundary) && (vtarget ~= vstart);
+
+            t_slew = 0;
+            v_after_slew = vstart;
+            output_direction = sign(vtarget - vstart);
+            vin_error = vin_jump * ones(size(t));
+            waveform_mode = "small_signal";
+
+            if slew_active
+                input_direction = sign(vin_jump);
+                input_excess = abs(vin_jump) - slew_boundary;
+                input_reduction_rate = beta_slew * slew_rate;
+                t_slew = min(t_phi2, input_excess / input_reduction_rate);
+                v_after_slew = vstart + output_direction * slew_rate * t_slew;
+                if output_direction > 0
+                    v_after_slew = min(v_after_slew, vtarget);
+                else
+                    v_after_slew = max(v_after_slew, vtarget);
+                end
+
+                slew_mask = (t <= t_slew);
+                vout(slew_mask) = vstart + output_direction * slew_rate * t(slew_mask);
+                if output_direction > 0
+                    vout(slew_mask) = min(vout(slew_mask), vtarget);
+                else
+                    vout(slew_mask) = max(vout(slew_mask), vtarget);
+                end
+
+                vin_error(slew_mask) = input_direction * max(abs(vin_jump) - input_reduction_rate * t(slew_mask), slew_boundary);
+
+                if t_slew < t_phi2
+                    tail_time = t(~slew_mask) - t_slew;
+                    vout(~slew_mask) = obj.local_predict_small_signal_waveform(v_after_slew, vtarget, tail_time, tau_small_signal);
+                    vin_error(~slew_mask) = input_direction * slew_boundary * exp(-obj.local_safe_time_division(tail_time, tau_small_signal));
+                    waveform_mode = "slew_then_small_signal";
+                else
+                    waveform_mode = "slew_limited";
+                end
+            else
+                if isfinite(tau_small_signal) && (tau_small_signal > 0)
+                    vin_error = vin_jump * exp(-obj.local_safe_time_division(t, tau_small_signal));
+                end
+            end
+
+            waveform = struct( ...
+                'mode', waveform_mode, ...
+                'simulation_mode', obj.simulation_mode, ...
+                'phase', "phi2", ...
+                't', t, ...
+                'vout', vout, ...
+                'vin_error', vin_error, ...
+                'duration', t_phi2, ...
+                'vstart', vstart, ...
+                'vtarget', vtarget, ...
+                'vopen', obj.predict_phi2_open_circuit_output(vin_sampled, vout_prev), ...
+                'vreconnect', vstart, ...
+                'tau_small_signal', tau_small_signal, ...
+                'include_slew_effects', obj.include_slew_effects, ...
+                'slew_active', slew_active, ...
+                'slew_boundary', slew_boundary, ...
+                'slew_rate', slew_rate, ...
+                'beta_slew', beta_slew, ...
+                'vin_jump', vin_jump, ...
+                't_slew', t_slew, ...
+                'v_after_slew', v_after_slew);
+        end
+
+        function vout = local_predict_small_signal_waveform(~, vstart, vtarget, t, tau_small_signal)
+            if isempty(t)
+                vout = zeros(size(t));
+                return
+            end
+
+            if ~isfinite(tau_small_signal) || (tau_small_signal <= 0)
+                vout = vtarget * ones(size(t));
+                if ~isempty(vout)
+                    vout(1) = vstart;
+                end
+                return
+            end
+
+            vout = vtarget + (vstart - vtarget) * exp(-t / tau_small_signal);
+        end
+
+        function value = local_safe_time_division(~, t, tau_small_signal)
+            if ~isfinite(tau_small_signal) || (tau_small_signal <= 0)
+                value = zeros(size(t));
+            else
+                value = t / tau_small_signal;
+            end
+        end
+
+        function tau_small_signal = local_waveform_small_signal_tau(obj, t_phi2)
+            fraction = obj.local_estimate_settling_fraction_for_time(t_phi2);
+
+            if fraction <= 0
+                tau_small_signal = Inf;
+            elseif fraction >= 1
+                tau_small_signal = 0;
+            else
+                tau_small_signal = -t_phi2 / log(1 - fraction);
+            end
+        end
+
+        function vphi2 = local_predict_phi2_output_with_slew(obj, vin_sampled, vout_prev)
+            vstart = obj.predict_phi2_reconnect_output(vin_sampled, vout_prev);
+            vtarget = obj.predict_phi2_target_output(vin_sampled, vout_prev);
+            t_phi2 = obj.phi2.get_track_time();
+
+            [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_sampled);
+            [slew_boundary, slew_rate] = obj.local_get_slew_boundary_and_rate();
+
+            if ~(isfinite(vin_jump) && isfinite(beta_slew) && isfinite(slew_boundary) && isfinite(slew_rate))
+                fraction = obj.local_estimate_settling_fraction_for_time(t_phi2);
+                vphi2 = vstart + fraction * (vtarget - vstart);
+                return
+            end
+
+            if (slew_rate <= 0) || (beta_slew <= 0) || (abs(vin_jump) <= slew_boundary)
+                fraction = obj.local_estimate_settling_fraction_for_time(t_phi2);
+                vphi2 = vstart + fraction * (vtarget - vstart);
+                return
+            end
+
+            output_direction = sign(vtarget - vstart);
+            if output_direction == 0
+                vphi2 = vstart;
+                return
+            end
+
+            input_excess = abs(vin_jump) - slew_boundary;
+            input_reduction_rate = beta_slew * slew_rate;
+            if input_reduction_rate <= 0
+                fraction = obj.local_estimate_settling_fraction_for_time(t_phi2);
+                vphi2 = vstart + fraction * (vtarget - vstart);
+                return
+            end
+
+            t_slew = min(t_phi2, input_excess / input_reduction_rate);
+            v_after_slew = vstart + output_direction * slew_rate * t_slew;
+            if output_direction > 0
+                v_after_slew = min(v_after_slew, vtarget);
+            else
+                v_after_slew = max(v_after_slew, vtarget);
+            end
+
+            if (t_slew >= t_phi2) || (v_after_slew == vtarget)
+                vphi2 = v_after_slew;
+                return
+            end
+
+            fraction_rem = obj.local_estimate_settling_fraction_for_time(t_phi2 - t_slew);
+            vphi2 = v_after_slew + fraction_rem * (vtarget - v_after_slew);
+        end
+
+        function [vin_jump, beta_slew] = local_predict_initial_input_jump(obj, vin_sampled)
+            vin_sampled = SCFBSumClass.normalize_input_vector(vin_sampled, numel(obj.Cs), "vin_sampled");
+            u = vin_sampled - obj.vcm;
+            q_input = sum(obj.input_signs .* obj.Cs .* u);
+            c_input = sum(obj.Cs) + obj.Cpar_in;
+            c_load = obj.get_effective_output_load_cap();
+
+            if c_load > 0
+                c_bridge = obj.Cf * c_load / (obj.Cf + c_load);
+            else
+                c_bridge = 0;
+            end
+
+            c_total = c_input + c_bridge;
+            if c_total <= 0
+                vin_jump = 0;
+            else
+                vin_jump = q_input / c_total;
+            end
+
+            beta_slew = obj.local_slew_feedback_factor();
+        end
+
+        function beta_slew = local_slew_feedback_factor(obj)
+            c_input = sum(obj.Cs) + obj.Cpar_in;
+            beta_slew = obj.Cf / (c_input + obj.Cf);
+        end
+
+        function [slew_boundary, slew_rate] = local_get_slew_boundary_and_rate(obj)
+            ota_chart_local = obj.ota_chart;
+            slew_boundary = obj.local_pick_first_numeric_field(ota_chart_local, ["slew_boundary", "vin_slew_boundary"]);
+            if ~isfinite(slew_boundary)
+                gm_in = obj.local_pick_first_numeric_field(ota_chart_local, ["gm", "gm1", "Gm", "gm_in"]);
+                id_in = obj.local_pick_first_numeric_field(ota_chart_local, ["ID", "ID1", "Iin"]);
+                if isfinite(gm_in) && (gm_in > 0) && isfinite(id_in) && (id_in > 0)
+                    slew_boundary = 2 * id_in / gm_in;
+                end
+            end
+
+            slew_rate = obj.local_pick_first_numeric_field(ota_chart_local, ["slew_rate", "SR"]);
+            if ~isfinite(slew_rate)
+                iout = obj.local_pick_first_numeric_field(ota_chart_local, ["Iout", "ID", "ID1"]);
+                c_load = obj.get_effective_output_load_cap();
+                if isfinite(iout) && (iout > 0) && (c_load > 0)
+                    slew_rate = iout / c_load;
+                end
+            end
+        end
+
+        function value = local_pick_first_numeric_field(~, data, field_names)
+            value = NaN;
+            if ~isstruct(data)
+                return
+            end
+
+            for idx = 1:numel(field_names)
+                field_name = char(field_names(idx));
+                if isfield(data, field_name)
+                    candidate = data.(field_name);
+                    if isnumeric(candidate) && isscalar(candidate) && isfinite(candidate)
+                        value = candidate;
+                        return
+                    end
+                end
+            end
+        end
+
         function description = local_sampling_description(obj)
             if obj.is_bottom_plate_sampling()
-                description = "phi1 bottom-plate-samples input on Cs with the opposite plate reset near vcm; phi2 transfers the stored charge into Cf around an OTA virtual node with noninverting sampled-data gain.";
+                description = "phi1 bottom-plate-samples input on Cs with the opposite plate reset near vcm; phi2 reconnects any reset CL through Cs-Cf series charge sharing before the OTA settles to the final residue with noninverting sampled-data gain.";
             else
-                description = "phi1 top-plate-samples input on Cs; phi2 transfers charge into Cf around an OTA virtual node using charge conservation at the OTA input node with inverting sampled-data gain.";
+                description = "phi1 top-plate-samples input on Cs; phi2 reconnects any reset CL through Cs-Cf series charge sharing before the OTA settles around the virtual node with inverting sampled-data gain.";
             end
         end
 
@@ -419,7 +811,7 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function [ota_description, ota_chart, ota_tf, ota_dc_gain] = local_describe_ota(~, ota_spec)
+        function [ota_description, ota_chart, ota_tf, ota_dc_gain] = local_describe_ota(obj, ota_spec)
             ota_chart = struct();
             ota_description = "ideal ota closure";
             ota_tf = tf(1e12);
@@ -432,15 +824,19 @@ classdef SCFBSumClass < SISOCellClass
             if isa(ota_spec, "SCOTAEquivalent")
                 ota_description = ota_spec.description;
                 ota_chart = ota_spec.chart;
-                ota_tf = ota_spec.get_tf();
+                ota_tf = obj.local_resolve_ota_tf(ota_spec);
                 ota_dc_gain = ota_spec.get_dc_gain();
+                if ~isequal(ota_tf, ota_spec.get_tf())
+                    ota_dc_gain = dcgain(ota_tf);
+                    ota_chart.effective_output_load_cap = obj.get_effective_output_load_cap();
+                end
                 return
             end
 
             if isa(ota_spec, "IdealGmClass")
                 ota_description = "IdealGmClass";
                 ota_chart = ota_spec.chart;
-                ota_tf = minreal(series(ota_spec.tf, tf(ota_spec.Rout_ideal)), 1e-9);
+                ota_tf = obj.local_build_ideal_gm_ota_tf(ota_spec);
                 ota_dc_gain = dcgain(ota_tf);
                 return
             end
@@ -466,6 +862,34 @@ classdef SCFBSumClass < SISOCellClass
                 end
             end
         end
+
+        function ota_tf = local_resolve_ota_tf(obj, ota_spec)
+            ota_tf = ota_spec.get_tf();
+
+            if isprop(ota_spec, "source_blocks") && ~isempty(ota_spec.source_blocks)
+                source_block = ota_spec.source_blocks{1};
+                if isa(source_block, "IdealGmClass")
+                    ota_tf = obj.local_build_ideal_gm_ota_tf(source_block);
+                end
+            end
+        end
+
+        function ota_tf = local_build_ideal_gm_ota_tf(obj, gm_obj)
+            effective_cl = obj.get_effective_output_load_cap();
+            bw_hz = Inf;
+            if isfinite(gm_obj.Rout_ideal) && (gm_obj.Rout_ideal > 0) && (effective_cl > 0)
+                bw_hz = 1 / (2 * pi * gm_obj.Rout_ideal * effective_cl);
+            end
+
+            if isfinite(bw_hz)
+                s_bw = bw_hz * 2 * pi;
+                gm_tf = tf(gm_obj.Gm, [(1 / s_bw) 1]);
+            else
+                gm_tf = tf(gm_obj.Gm);
+            end
+
+            ota_tf = minreal(series(gm_tf, tf(gm_obj.Rout_ideal)), 1e-9);
+        end
     end
 
     methods (Static, Access = private)
@@ -478,9 +902,9 @@ classdef SCFBSumClass < SISOCellClass
 
         function simulation_mode = validate_simulation_mode(simulation_mode)
             simulation_mode = lower(string(simulation_mode));
-            if ~matches(simulation_mode, "event")
+            if ~(matches(simulation_mode, "event") || matches(simulation_mode, "waveform"))
                 error("SCFBSumClass:invalidMode", ...
-                    "SCFBSumClass currently supports only ""event"" mode.");
+                    "simulation_mode must be either ""event"" or ""waveform"".");
             end
         end
 
@@ -531,6 +955,13 @@ classdef SCFBSumClass < SISOCellClass
             if ~isscalar(value) || ~isfinite(value) || (value < 0)
                 error("SCFBSumClass:invalidValue", ...
                     "%s must be a finite nonnegative scalar.", value_name);
+            end
+        end
+
+        function validate_positive_integer(value, value_name)
+            if ~isscalar(value) || ~isfinite(value) || (value <= 0) || (round(value) ~= value)
+                error("SCFBSumClass:invalidValue", ...
+                    "%s must be a finite positive integer.", value_name);
             end
         end
 
