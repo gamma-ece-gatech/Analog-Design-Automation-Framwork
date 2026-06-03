@@ -173,12 +173,14 @@ Useful examples in the repository:
 - [SC_two_th_option2_sample_script.m](../examples/switched-capacitor/SC_two_th_option2_sample_script.m)
 - [SC_phi1_dual_sample_phi2_share_sample_script.m](../examples/switched-capacitor/SC_phi1_dual_sample_phi2_share_sample_script.m)
 - [SC_back_to_back_th_charge_sharing_sample_script.m](../examples/switched-capacitor/SC_back_to_back_th_charge_sharing_sample_script.m)
+- [SC_miller_ota_equivalent_experiment.m](../examples/experiments/SC_miller_ota_equivalent_experiment.m)
 
 These are the best current references for:
 
 - two-capacitor option-2 composition
 - simultaneous sampling followed by charge sharing
 - single-capacitor option-2 track-and-hold equivalent
+- validating `SCOTAEquivalent` on more complicated Miller-family OTA models
 
 ## Recommended Starting Point
 

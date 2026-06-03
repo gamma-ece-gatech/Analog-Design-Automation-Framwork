@@ -25,6 +25,8 @@ If your goal is:
   [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
 - study the Miller and nested-Miller OTA family example:
   [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
+- test `SCOTAEquivalent` on the active Miller OTA family:
+  [SC_miller_ota_equivalent_experiment.m](../examples/experiments/SC_miller_ota_equivalent_experiment.m)
 - study an active filter example:
   [Analog_filter_sample_script.m](../Analog_filter_sample_script.m)
 - study a delta-sigma example:
@@ -52,7 +54,8 @@ If you are new to the repository, this is the most useful reading order:
 4. if you care about sampled-data work, read [switched-capacitor-modeling.md](switched-capacitor-modeling.md)
 5. open [Amplifier_two_stage_sample_script.m](../Amplifier_two_stage_sample_script.m)
 6. then open [Amplifier_miller_ota_family_sample_script.m](../Amplifier_miller_ota_family_sample_script.m)
-7. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [RCFBShuntShuntClass.m](../analog_auto_functions/class_constructors/RCFBShuntShuntClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
+7. if you care about sampled-data OTA reuse, open [SC_miller_ota_equivalent_experiment.m](../examples/experiments/SC_miller_ota_equivalent_experiment.m)
+8. trace [GmClass.m](../analog_auto_functions/class_constructors/GmClass.m), [integIVzClass.m](../analog_auto_functions/class_constructors/integIVzClass.m), [RCFBShuntShuntClass.m](../analog_auto_functions/class_constructors/RCFBShuntShuntClass.m), [series_route.m](../analog_auto_functions/soft_cell_routers/series_route.m), and [connect_route.m](../analog_auto_functions/soft_cell_routers/connect_route.m)
 
 That path gives the clearest first tour of the active framework flow.
 

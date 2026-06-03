@@ -8,6 +8,10 @@ but do not need to live at the repository root.
 - `experiments/`:
   focused behavioral or architecture experiments, often paired with
   checked-in Simulink model artifacts
+  current active examples here now also include the
+  `SC_miller_ota_equivalent_experiment.m` check that compares explicit
+  Miller-family OTA transfer functions against the `SCOTAEquivalent`
+  wrapper in switched-capacitor event mode
 - `testbenches/`:
   dated reference scripts and exploratory runs that are still useful, but
   are not primary entry points

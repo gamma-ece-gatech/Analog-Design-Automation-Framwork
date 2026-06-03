@@ -599,7 +599,7 @@ classdef SCMdacClass < SoftCellClass
             vtarget = obj.predict_phi2_target_output(vin_sampled, code, vout_prev);
             tau_small_signal = obj.local_waveform_small_signal_tau(t_phi2);
             t = linspace(0, t_phi2, num_points + 1);
-            vout = obj.local_predict_small_signal_waveform(vstart, vtarget, t, tau_small_signal);
+            [vout, settling_profile] = obj.local_predict_phi2_small_signal_waveform(vstart, vtarget, t, tau_small_signal);
 
             [vin_jump, beta_slew] = obj.local_predict_initial_input_jump(vin_sampled, code);
             [slew_boundary, slew_rate] = obj.local_get_slew_boundary_and_rate();
@@ -638,16 +638,14 @@ classdef SCMdacClass < SoftCellClass
 
                 if t_slew < t_phi2
                     tail_time = t(~slew_mask) - t_slew;
-                    vout(~slew_mask) = obj.local_predict_small_signal_waveform(v_after_slew, vtarget, tail_time, tau_small_signal);
-                    vin_error(~slew_mask) = input_direction * slew_boundary * exp(-obj.local_safe_time_division(tail_time, tau_small_signal));
+                    [vout(~slew_mask), tail_profile] = obj.local_predict_phi2_small_signal_waveform(v_after_slew, vtarget, tail_time, tau_small_signal);
+                    vin_error(~slew_mask) = input_direction * slew_boundary * (1 - tail_profile);
                     waveform_mode = "slew_then_small_signal";
                 else
                     waveform_mode = "slew_limited";
                 end
             else
-                if isfinite(tau_small_signal) && (tau_small_signal > 0)
-                    vin_error = vin_jump * exp(-obj.local_safe_time_division(t, tau_small_signal));
-                end
+                vin_error = vin_jump * (1 - settling_profile);
             end
 
             waveform = struct( ...
@@ -673,6 +671,28 @@ classdef SCMdacClass < SoftCellClass
                 'v_after_slew', v_after_slew);
         end
 
+        function [vout, settling_profile] = local_predict_phi2_small_signal_waveform(obj, vstart, vtarget, t, tau_small_signal)
+            if matches(obj.settling_method, "tf")
+                settling_profile = obj.local_predict_tf_settling_profile(t);
+                vout = vstart + settling_profile .* (vtarget - vstart);
+            else
+                vout = obj.local_predict_small_signal_waveform(vstart, vtarget, t, tau_small_signal);
+                settling_profile = zeros(size(t));
+                delta = vtarget - vstart;
+                if delta == 0
+                    settling_profile(:) = 1;
+                else
+                    settling_profile = (vout - vstart) ./ delta;
+                end
+            end
+
+            settling_profile = min(max(real(settling_profile), 0), 1);
+            if ~isempty(vout)
+                vout(1) = vstart;
+                settling_profile(1) = 0;
+            end
+        end
+
         function vout = local_predict_small_signal_waveform(~, vstart, vtarget, t, tau_small_signal)
             if isempty(t)
                 vout = zeros(size(t));
@@ -688,6 +708,31 @@ classdef SCMdacClass < SoftCellClass
             end
 
             vout = vtarget + (vstart - vtarget) * exp(-t / tau_small_signal);
+        end
+
+        function settling_profile = local_predict_tf_settling_profile(obj, t)
+            if isempty(t)
+                settling_profile = zeros(size(t));
+                return
+            end
+
+            cl_tf = obj.get_phi2_closedloop_tf();
+            dc_cl = dcgain(cl_tf);
+
+            if ~isfinite(dc_cl) || (abs(dc_cl) < 1e-18)
+                settling_profile = ones(size(t));
+                settling_profile(1) = 0;
+                return
+            end
+
+            normalized_tf = minreal(cl_tf / dc_cl, 1e-9);
+            try
+                y_step = step(normalized_tf, t(:));
+                settling_profile = reshape(real(y_step), size(t));
+            catch
+                tau_small_signal = obj.local_waveform_small_signal_tau(max(t));
+                settling_profile = 1 - exp(-obj.local_safe_time_division(t, tau_small_signal));
+            end
         end
 
         function value = local_safe_time_division(~, t, tau_small_signal)

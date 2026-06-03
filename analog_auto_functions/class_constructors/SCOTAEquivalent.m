@@ -251,12 +251,14 @@ classdef SCOTAEquivalent < handle
             end
 
             script_prefix = SCOTAEquivalent.local_prepare_script_prefix_for_eval(script_prefix);
-            script_prefix = sprintf('%s\n%s', char(script_prefix), SCOTAEquivalent.local_build_capture_footer());
+            capture_mat_path = SCOTAEquivalent.local_make_temp_capture_mat_path(script_path);
+            script_prefix = sprintf('%s\n%s', char(script_prefix), ...
+                SCOTAEquivalent.local_build_capture_footer(capture_mat_path));
             temp_script_path = SCOTAEquivalent.local_write_temp_prefix_script(script_path, script_prefix);
-            cleanup_obj = onCleanup(@() SCOTAEquivalent.local_delete_temp_script(temp_script_path)); %#ok<NASGU>
+            cleanup_obj = onCleanup(@() SCOTAEquivalent.local_cleanup_temp_capture_artifacts(temp_script_path, capture_mat_path)); %#ok<NASGU>
             evalin('base', sprintf("run('%s');", strrep(temp_script_path, '''', '''''')));
-            vars = evalin('base', 'scota_capture__');
-            evalin('base', 'clear scota_capture__');
+            capture_data = load(capture_mat_path, 'scota_capture__');
+            vars = capture_data.scota_capture__;
         end
 
         function [script_prefix, stop_marker] = local_select_script_prefix(script_text, stop_at_markers)
@@ -297,7 +299,8 @@ classdef SCOTAEquivalent < handle
             script_prefix = regexprep(script_prefix, '^\s*clearvars([^\n\r]*)$', '', 'lineanchors');
         end
 
-        function footer = local_build_capture_footer()
+        function footer = local_build_capture_footer(capture_mat_path)
+            capture_mat_path = strrep(char(capture_mat_path), '''', '''''');
             footer = sprintf([ ...
                 'scota_var_info__ = whos;\n' ...
                 'scota_capture__ = struct();\n' ...
@@ -308,8 +311,9 @@ classdef SCOTAEquivalent < handle
                 '    end\n' ...
                 '    scota_capture__.(scota_name__) = eval(scota_name__);\n' ...
                 'end\n' ...
-                'assignin(''base'', ''scota_capture__'', scota_capture__);\n' ...
+                'save(''%%s'', ''scota_capture__'');\n' ...
                 'clear scota_var_info__ scota_idx__ scota_name__ scota_capture__;\n']);
+            footer = sprintf(footer, capture_mat_path);
         end
 
         function temp_script_path = local_write_temp_prefix_script(script_path, script_prefix)
@@ -329,6 +333,13 @@ classdef SCOTAEquivalent < handle
             fprintf(fid, '%s', char(script_prefix));
         end
 
+        function capture_mat_path = local_make_temp_capture_mat_path(script_path)
+            script_path = char(script_path);
+            [script_dir, script_name] = fileparts(script_path);
+            [~, temp_stub] = fileparts(tempname(script_dir));
+            capture_mat_path = fullfile(script_dir, sprintf('%s_scotaextract_capture_%s.mat', script_name, temp_stub));
+        end
+
         function vars = local_capture_base_workspace()
             vars = struct();
             var_names = evalin('base', 'who');
@@ -338,9 +349,12 @@ classdef SCOTAEquivalent < handle
             end
         end
 
-        function local_delete_temp_script(temp_script_path)
+        function local_cleanup_temp_capture_artifacts(temp_script_path, capture_mat_path)
             if isfile(temp_script_path)
                 delete(temp_script_path);
+            end
+            if nargin > 1 && isfile(capture_mat_path)
+                delete(capture_mat_path);
             end
         end
 

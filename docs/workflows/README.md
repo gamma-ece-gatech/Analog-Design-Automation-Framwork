@@ -24,6 +24,9 @@ Use these pages when you want to understand:
 - [Miller OTA Family Workflow](miller-ota-family.md):
   a behavioral comparison flow for two-stage and three-stage
   Miller-compensated OTA variants built from the current soft-cell library
+- [SCOTAEquivalent On Miller OTA Family](sc-miller-ota-equivalent.md):
+  a focused equivalence check that reuses the Miller OTA family as the
+  OTA source for switched-capacitor SHA and MDAC event-mode shells
 - [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md):
   the current switched-capacitor event-driven and sketch-first modeling direction
 
@@ -38,6 +41,9 @@ If you are new to the repository:
 5. read [two-stage-amplifier.md](two-stage-amplifier.md) for a concrete example
 6. read [miller-ota-family.md](miller-ota-family.md) when you want the
    current architecture-comparison flow for Miller and nested-Miller OTA variants
+7. read [sc-miller-ota-equivalent.md](sc-miller-ota-equivalent.md) when
+   you want to verify that those OTA families collapse cleanly into the
+   sampled-data `SCOTAEquivalent` abstraction
 
 ## Scope
 
