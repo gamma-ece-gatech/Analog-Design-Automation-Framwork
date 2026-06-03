@@ -108,6 +108,7 @@ Examples:
 ```matlab
 "delayed"
 ["delayed" "non_delayed" "delayed"]
+"extra_delayed"
 ```
 
 The per-cap entries accept:
@@ -121,6 +122,12 @@ The per-cap entries accept:
   - the output evolves continuously during `phi2`
   - any retained `Cf` residue still contributes if
     `reset_feedback_each_phi1 = false`
+- `"extra_delayed"` for a one-more-cycle delayed sampled path:
+  - `phi1[k]` samples input on `Cs`
+  - that sampled value is intentionally held through the next transfer
+    opportunity
+  - `phi2[k+1]` settles from that stored prior-cycle sample toward the
+    OTA-closed result
 
 For constant input over the cycle, the timing interpretation differs across
 the modes, and the polarity now differs as well:
@@ -128,6 +135,8 @@ the modes, and the polarity now differs as well:
 - delayed inputs follow the selected sampling-topology polarity
 - non-delayed inputs are inherently inverting, independent of
   `sampling_topology`
+- extra-delayed inputs follow the selected sampling-topology polarity, but
+  use the previous cycle's sampled value at transfer time
 
 The main additional difference is the availability of a continuous
 within-`phi2` output trajectory in `non_delayed` mode.
@@ -138,6 +147,8 @@ in the same shell:
 - delayed capacitors contribute stored `phi1` charge
 - non-delayed capacitors are reset in `phi1` and contribute live `phi2`
   charge
+- extra-delayed capacitors contribute a stored sample from the previous
+  cycle
 
 `CL` in this shell should be interpreted as the effective output load seen
 during `phi2`. That load can come from:
@@ -186,6 +197,18 @@ vin_spec = struct("phi1_sampled", [0.2 0.0], "phi2_live", [0.2 0.35]);
 
 Delayed `Cs` entries use `phi1_sampled`; non-delayed entries use
 `phi2_live`.
+
+If `extra_delayed` entries are present and you want the analytical helper
+functions to reflect the one-cycle offset explicitly, pass:
+
+```matlab
+vin_spec = struct( ...
+    "phi1_sampled", [0.2 0.0 0.4], ...
+    "phi1_sampled_prev", [0.1 0.0 0.3], ...
+    "phi2_live", [0.2 0.35 0.4]);
+```
+
+Extra-delayed `Cs` entries use `phi1_sampled_prev`.
 
 ## Sampling Topology
 

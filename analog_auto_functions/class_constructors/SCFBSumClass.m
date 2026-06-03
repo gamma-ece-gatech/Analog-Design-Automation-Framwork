@@ -339,12 +339,21 @@ classdef SCFBSumClass < SISOCellClass
             tf_flag = all(matches(obj.input_operation_modes, "non_delayed"));
         end
 
+        function tf_flag = is_extra_delayed_mode(obj)
+            tf_flag = all(matches(obj.input_operation_modes, "extra_delayed"));
+        end
+
         function tf_flag = has_non_delayed_inputs(obj)
             tf_flag = any(matches(obj.input_operation_modes, "non_delayed"));
         end
 
         function tf_flag = has_delayed_inputs(obj)
-            tf_flag = any(matches(obj.input_operation_modes, "delayed"));
+            tf_flag = any(matches(obj.input_operation_modes, "delayed") | ...
+                matches(obj.input_operation_modes, "extra_delayed"));
+        end
+
+        function tf_flag = has_extra_delayed_inputs(obj)
+            tf_flag = any(matches(obj.input_operation_modes, "extra_delayed"));
         end
 
         function beta = get_phi2_feedback_factor(obj)
@@ -874,9 +883,15 @@ classdef SCFBSumClass < SISOCellClass
         function description = local_sampling_description(obj)
             if obj.has_non_delayed_inputs() && obj.has_delayed_inputs()
                 if obj.is_bottom_plate_sampling()
-                    description = "phi1 samples delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge with live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with noninverting sampled-data gain.";
+                    description = "phi1 samples delayed and extra-delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge, prior-cycle extra-delayed charge, and live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with noninverting sampled-data gain.";
                 else
-                    description = "phi1 samples delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge with live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with inverting sampled-data gain.";
+                    description = "phi1 samples delayed and extra-delayed Cs inputs while resetting non-delayed Cs near vcm; phi2 combines stored delayed charge, prior-cycle extra-delayed charge, and live non-delayed drive into the OTA/Cf loop so the output can evolve continuously during phi2 with inverting sampled-data gain.";
+                end
+            elseif obj.is_extra_delayed_mode()
+                if obj.is_bottom_plate_sampling()
+                    description = "phi1 samples Cs, then the sampled charge is intentionally held one extra cycle and transferred on phi2 of the following cycle with noninverting sampled-data gain.";
+                else
+                    description = "phi1 samples Cs, then the sampled charge is intentionally held one extra cycle and transferred on phi2 of the following cycle with inverting sampled-data gain.";
                 end
             elseif obj.is_non_delayed_mode()
                 if obj.is_bottom_plate_sampling()
@@ -892,12 +907,16 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function codes = local_input_operation_mode_codes(obj)
-            codes = double(matches(obj.input_operation_modes, "non_delayed"));
+            codes = zeros(size(obj.input_operation_modes));
+            codes(matches(obj.input_operation_modes, "non_delayed")) = 1;
+            codes(matches(obj.input_operation_modes, "extra_delayed")) = 2;
         end
 
         function summary = local_summarize_operation_modes(obj)
             if obj.is_non_delayed_mode()
                 summary = "non_delayed";
+            elseif obj.is_extra_delayed_mode()
+                summary = "extra_delayed";
             elseif obj.has_non_delayed_inputs()
                 summary = "mixed";
             else
@@ -906,10 +925,12 @@ classdef SCFBSumClass < SISOCellClass
         end
 
         function vin_phi2 = local_phi2_input_vector(obj, vin_input)
-            [vin_sampled, vin_live] = SCFBSumClass.normalize_phi2_input_spec(vin_input, numel(obj.Cs));
+            [vin_sampled, vin_live, vin_sampled_prev] = SCFBSumClass.normalize_phi2_input_spec(vin_input, numel(obj.Cs));
             vin_phi2 = vin_sampled;
             live_mask = matches(obj.input_operation_modes, "non_delayed");
+            extra_delayed_mask = matches(obj.input_operation_modes, "extra_delayed");
             vin_phi2(live_mask) = vin_live(live_mask);
+            vin_phi2(extra_delayed_mask) = vin_sampled_prev(extra_delayed_mask);
         end
 
         function effective_input_signs = local_effective_input_signs(obj)
@@ -1065,10 +1086,12 @@ classdef SCFBSumClass < SISOCellClass
                     "operation_mode must be scalar or match the length of Cs.");
             end
 
-            valid_mask = matches(operation_modes, "delayed") | matches(operation_modes, "non_delayed");
+            valid_mask = matches(operation_modes, "delayed") | ...
+                matches(operation_modes, "non_delayed") | ...
+                matches(operation_modes, "extra_delayed");
             if any(~valid_mask)
                 error("SCFBSumClass:invalidOperationMode", ...
-                    "operation_mode entries must be ""delayed"" or ""non_delayed"".");
+                    "operation_mode entries must be ""delayed"", ""non_delayed"", or ""extra_delayed"".");
             end
         end
 
@@ -1141,7 +1164,7 @@ classdef SCFBSumClass < SISOCellClass
             end
         end
 
-        function [vin_sampled, vin_live] = normalize_phi2_input_spec(vin_input, expected_len)
+        function [vin_sampled, vin_live, vin_sampled_prev] = normalize_phi2_input_spec(vin_input, expected_len)
             if isstruct(vin_input)
                 if ~isfield(vin_input, 'phi1_sampled') || ~isfield(vin_input, 'phi2_live')
                     error("SCFBSumClass:invalidInputVector", ...
@@ -1149,11 +1172,17 @@ classdef SCFBSumClass < SISOCellClass
                 end
                 vin_sampled = SCFBSumClass.normalize_input_vector(vin_input.phi1_sampled, expected_len, "phi1_sampled");
                 vin_live = SCFBSumClass.normalize_input_vector(vin_input.phi2_live, expected_len, "phi2_live");
+                if isfield(vin_input, 'phi1_sampled_prev')
+                    vin_sampled_prev = SCFBSumClass.normalize_input_vector(vin_input.phi1_sampled_prev, expected_len, "phi1_sampled_prev");
+                else
+                    vin_sampled_prev = vin_sampled;
+                end
                 return
             end
 
             vin_live = SCFBSumClass.normalize_input_vector(vin_input, expected_len, "vin_input");
             vin_sampled = vin_live;
+            vin_sampled_prev = vin_sampled;
         end
     end
 end

@@ -9,7 +9,7 @@
 % - quantizer: IdealQuantizerClass, triggered by phi1 falling edge
 %
 % Assumptions used to make the loop concrete:
-% - 1-bit ideal quantizer
+% - 4-bit ideal quantizer
 % - bottom-plate sampling for SCFBSum-based stages
 % - unit capacitor ratios chosen so both integrator gains are 1 and the
 %   two feedforward coefficients into the quantizer summer are also 1
