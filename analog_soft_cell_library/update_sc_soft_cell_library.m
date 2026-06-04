@@ -14,6 +14,8 @@ local_rebuild_track_source_link_block(lib_name);
 local_rebuild_switched_cap_link_block(lib_name);
 local_rebuild_sc_fb_sum_block(lib_name);
 local_rebuild_sc_dac_block(lib_name);
+local_rebuild_sc_sar_dac_block(lib_name);
+local_rebuild_sar_logic_block(lib_name);
 local_rebuild_sc_mdac_block(lib_name);
 local_rebuild_ideal_quantizer_block(lib_name);
 
@@ -371,6 +373,195 @@ add_line(subsys, 'DummyCap/1', 'DAC Update/9');
 add_line(subsys, 'ParasiticCap/1', 'DAC Update/10');
 add_line(subsys, 'IC/1', 'DAC Update/11');
 add_line(subsys, 'DAC Update/1', 'vout/1');
+end
+
+function local_rebuild_sc_sar_dac_block(lib_name)
+block_path = lib_name + "/SC SAR DAC";
+local_replace_with_subsystem(block_path, [1880 940 2105 1080]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 58 65 72]);
+add_block('simulink/Sources/In1', [subsys '/bit_states'], 'Position', [35 108 65 122]);
+add_block('simulink/Sources/In1', [subsys '/phi_sample'], 'Position', [35 158 65 172]);
+add_block('simulink/Sources/In1', [subsys '/phi_convert'], 'Position', [35 208 65 222]);
+
+add_block('simulink/Sources/Constant', [subsys '/BitCaps'], 'Value', '[1]', 'Position', [45 255 90 285]);
+add_block('simulink/Sources/Constant', [subsys '/VrefP'], 'Value', '1', 'Position', [45 305 90 335]);
+add_block('simulink/Sources/Constant', [subsys '/VrefN'], 'Value', '-1', 'Position', [45 355 90 385]);
+add_block('simulink/Sources/Constant', [subsys '/VCM'], 'Value', '0', 'Position', [45 405 90 435]);
+add_block('simulink/Sources/Constant', [subsys '/DummyCap'], 'Value', '0', 'Position', [45 455 90 485]);
+add_block('simulink/Sources/Constant', [subsys '/ParasiticCap'], 'Value', '0', 'Position', [45 505 90 535]);
+add_block('simulink/Sources/Constant', [subsys '/IC'], 'Value', '0', 'Position', [45 555 90 585]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/SAR DAC Update'], ...
+    'Position', [190 128 490 372]);
+add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [560 243 590 257]);
+
+local_set_matlab_function_script([subsys '/SAR DAC Update'], [
+    "function y = fcn(vin, bit_states, phi_sample, phi_convert, bit_caps, vrefp, vrefn, vcm, dummy_cap, parasitic_cap, ic)"
+    "persistent vin_s state phi_s_prev phi_c_prev initialized"
+    "nbits = numel(bit_caps);"
+    "total_cap = sum(bit_caps) + dummy_cap + parasitic_cap;"
+    "switched_charge = 0;"
+    ""
+    "if isempty(initialized)"
+    "    vin_s = ic;"
+    "    state = vcm;"
+    "    phi_s_prev = phi_sample;"
+    "    phi_c_prev = phi_convert;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if (phi_s_prev > 0.5) && (phi_sample <= 0.5)"
+    "    vin_s = vin;"
+    "    state = vcm;"
+    "elseif (phi_convert > 0.5) || ((phi_c_prev > 0.5) && (phi_convert <= 0.5))"
+    "    switched_charge = dummy_cap * vcm + parasitic_cap * vcm;"
+    "    if numel(bit_states) == nbits"
+    "        for idx = 1:nbits"
+    "            if isnan(bit_states(idx))"
+    "                bottom_voltage = vcm;"
+    "            elseif bit_states(idx) > 0.5"
+    "                bottom_voltage = vrefp;"
+    "            else"
+    "                bottom_voltage = vrefn;"
+    "            end"
+    "            switched_charge = switched_charge + bit_caps(idx) * bottom_voltage;"
+    "        end"
+    "        state = vcm - vin_s + switched_charge / total_cap;"
+    "    end"
+    "end"
+    ""
+    "y = state;"
+    "phi_s_prev = phi_sample;"
+    "phi_c_prev = phi_convert;"
+]);
+
+add_line(subsys, 'vin/1', 'SAR DAC Update/1');
+add_line(subsys, 'bit_states/1', 'SAR DAC Update/2');
+add_line(subsys, 'phi_sample/1', 'SAR DAC Update/3');
+add_line(subsys, 'phi_convert/1', 'SAR DAC Update/4');
+add_line(subsys, 'BitCaps/1', 'SAR DAC Update/5');
+add_line(subsys, 'VrefP/1', 'SAR DAC Update/6');
+add_line(subsys, 'VrefN/1', 'SAR DAC Update/7');
+add_line(subsys, 'VCM/1', 'SAR DAC Update/8');
+add_line(subsys, 'DummyCap/1', 'SAR DAC Update/9');
+add_line(subsys, 'ParasiticCap/1', 'SAR DAC Update/10');
+add_line(subsys, 'IC/1', 'SAR DAC Update/11');
+add_line(subsys, 'SAR DAC Update/1', 'vout/1');
+end
+
+function local_rebuild_sar_logic_block(lib_name)
+block_path = lib_name + "/SAR Logic";
+local_replace_with_subsystem(block_path, [2140 940 2390 1110]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/cmp_decision'], 'Position', [35 78 65 92]);
+add_block('simulink/Sources/Clock', [subsys '/t_now'], 'Position', [35 128 65 152]);
+
+add_block('simulink/Sources/Constant', [subsys '/BitTemplate'], 'Value', 'zeros(1, 4)', 'Position', [45 205 90 235]);
+add_block('simulink/Sources/Constant', [subsys '/PhaseTemplate'], 'Value', 'zeros(1, 9)', 'Position', [45 255 90 285]);
+add_block('simulink/Sources/Constant', [subsys '/Fs'], 'Value', '100e6', 'Position', [45 305 90 335]);
+add_block('simulink/Sources/Constant', [subsys '/SamplePhaseCount'], 'Value', '2', 'Position', [45 355 90 385]);
+add_block('simulink/Sources/Constant', [subsys '/PhaseNonoverlap'], 'Value', '0.1', 'Position', [45 405 90 435]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/SAR Update'], ...
+    'Position', [175 118 610 512]);
+add_block('simulink/Math Operations/Gain', [subsys '/Custom Phase Decode'], ...
+    'Gain', 'zeros(1, 9)', 'Multiplication', 'Matrix(K*u)', ...
+    'Position', [625 535 690 575]);
+
+output_names = ["phase_bank", "phi_s", "phi_redistribute", "phi_comp", ...
+    "bit_states", "result_bits", "result_code", "busy", "done", "trial_bit"];
+for idx = 1:numel(output_names)
+    y = 68 + (idx - 1) * 42;
+    add_block('simulink/Sinks/Out1', [subsys '/' char(output_names(idx))], ...
+        'Position', [685 y 715 y + 14]);
+end
+add_block('simulink/Sinks/Out1', [subsys '/custom_phases'], 'Position', [735 548 765 562]);
+
+local_set_matlab_function_script([subsys '/SAR Update'], [
+    "function [phase_bank, phi_s, phi_redistribute, phi_comp, bit_states, result_bits, result_code, busy, done, trial_bit] = fcn(cmp_decision, t_now, bit_template, phase_template, Fs, sample_phase_count, phase_nonoverlap)"
+    "persistent resolved_bits valid_bits phase_prev active_prev initialized"
+    "B = numel(bit_template);"
+    "N = numel(phase_template);"
+    "slot_position = mod(t_now * Fs, N);"
+    "phase_index = floor(slot_position) + 1;"
+    "slot_fraction = slot_position - floor(slot_position);"
+    "active = slot_fraction < (1 - phase_nonoverlap);"
+    "trial_start = sample_phase_count + 2;"
+    "trial_stop = sample_phase_count + B + 1;"
+    "phase_bank = zeros(size(phase_template));"
+    "bit_states = nan(size(bit_template));"
+    "result_bits = nan(size(bit_template));"
+    ""
+    "if isempty(initialized)"
+    "    resolved_bits = zeros(1, B);"
+    "    valid_bits = false(1, B);"
+    "    phase_prev = phase_index;"
+    "    active_prev = active;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if (phase_index == 1) && (phase_prev ~= 1)"
+    "    resolved_bits = zeros(1, B);"
+    "    valid_bits = false(1, B);"
+    "end"
+    ""
+    "if active_prev && ~active && (phase_prev >= trial_start) && (phase_prev <= trial_stop)"
+    "    trial_position_prev = phase_prev - trial_start + 1;"
+    "    resolved_bits(trial_position_prev) = double(cmp_decision > 0.5);"
+    "    valid_bits(trial_position_prev) = true;"
+    "end"
+    ""
+    "bit_states(valid_bits) = resolved_bits(valid_bits);"
+    "result_bits(valid_bits) = resolved_bits(valid_bits);"
+    "trial_position = phase_index - trial_start + 1;"
+    "if active && (phase_index >= trial_start) && (phase_index <= trial_stop)"
+    "    bit_states(trial_position) = 1;"
+    "end"
+    ""
+    "if active"
+    "    phase_bank(phase_index) = 1;"
+    "end"
+    ""
+    "phi_s = active && (phase_index <= sample_phase_count);"
+    "phi_redistribute = active && (phase_index == sample_phase_count + 1);"
+    "phi_comp = active && (phase_index >= trial_start) && (phase_index <= trial_stop);"
+    "busy = phase_index <= trial_stop;"
+    "done = phase_index > trial_stop;"
+    "if phi_comp"
+    "    trial_bit = B - trial_position + 1;"
+    "else"
+    "    trial_bit = 0;"
+    "end"
+    "result_code = 0;"
+    "for idx = 1:B"
+    "    if valid_bits(idx)"
+    "        result_code = result_code + resolved_bits(idx) * 2^(B - idx);"
+    "    end"
+    "end"
+    ""
+    "phase_prev = phase_index;"
+    "active_prev = active;"
+]);
+
+add_line(subsys, 'cmp_decision/1', 'SAR Update/1');
+add_line(subsys, 't_now/1', 'SAR Update/2');
+add_line(subsys, 'BitTemplate/1', 'SAR Update/3');
+add_line(subsys, 'PhaseTemplate/1', 'SAR Update/4');
+add_line(subsys, 'Fs/1', 'SAR Update/5');
+add_line(subsys, 'SamplePhaseCount/1', 'SAR Update/6');
+add_line(subsys, 'PhaseNonoverlap/1', 'SAR Update/7');
+for idx = 1:numel(output_names)
+    add_line(subsys, "SAR Update/" + string(idx), output_names(idx) + "/1");
+end
+add_line(subsys, 'SAR Update/1', 'Custom Phase Decode/1');
+add_line(subsys, 'Custom Phase Decode/1', 'custom_phases/1');
 end
 
 function local_rebuild_sc_mdac_block(lib_name)

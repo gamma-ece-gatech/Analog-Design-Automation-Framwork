@@ -122,6 +122,8 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `SwitchedCapLinkClass`
 - `SCFBSumClass`
 - `SCMdacClass`
+- `SCSARDACClass`
+- `SARLogicClass`
 
 ### Active switched-capacitor experimental cells
 
@@ -133,6 +135,8 @@ These are the current sampled-data and switched-capacitor modeling blocks:
 - `SwitchedCapLinkClass`
 - `SCFBSumClass`
 - `SCMdacClass`
+- `SCSARDACClass`
+- `SARLogicClass`
 
 They are currently:
 
@@ -340,6 +344,60 @@ What makes it special:
 See also:
 
 - [soft-cells/SCMdacClass.md](soft-cells/SCMdacClass.md)
+
+### `SCSARDACClass`
+
+- `Role`: three-state sampled-capacitor DAC for SAR ADC conversion loops
+- `Signal flow`: sampled input voltage plus one independent state per bit to
+  top-plate output voltage
+- `Use it when`: SAR logic must trial or resolve each capacitor separately
+- `Avoid it when`: one integer code driving only `VrefP` and `VrefN` is enough
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCSARDACClass(name, nbits, unit_cap, phi_sample, phi_convert, vrefp, vrefn, vcm)
+```
+
+What makes it special:
+
+- creates binary MSB-first weights by default
+- accepts custom positive per-bit weights through `set_bit_weights(...)`
+- accepts `1`, `x`, and `0` states for `VrefP`, `VCM`, and `VrefN`
+- exposes `[1 NaN 0]` as the matching numeric Simulink state encoding
+
+See also:
+
+- [soft-cells/SCSARDACClass.md](soft-cells/SCSARDACClass.md)
+
+### `SARLogicClass`
+
+- `Role`: N-phase behavioral timing and decision controller for SAR ADCs
+- `Signal flow`: comparator decision to DAC states, result code, and clocks
+- `Use it when`: coordinating sampling, redistribution, sequential bit trials,
+  and custom end-of-frame phases
+- `Avoid it when`: an externally supplied SAR controller already defines timing
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SARLogicClass(name, B, N, Fs, sample_phase_count, custom_phases, mymodel, phase_nonoverlap)
+```
+
+What makes it special:
+
+- creates `N` nonoverlapping phase clocks, each repeating at `Fs/N`
+- reserves sampling, all-`x` redistribution, and `B` MSB-to-LSB trial phases
+- captures comparator decisions and emits `SCSARDACClass`-compatible states
+- validates custom phases while allowing remaining phases to stay unused
+
+See also:
+
+- [soft-cells/SARLogicClass.md](soft-cells/SARLogicClass.md)
 
 ### Legacy SC Compatibility Block
 

@@ -23,6 +23,8 @@ The active classes are:
 - [SwitchedCapLinkClass](soft-cells/SwitchedCapLinkClass.md)
 - [SCFBSumClass](soft-cells/SCFBSumClass.md)
 - [SCMdacClass](soft-cells/SCMdacClass.md)
+- [SCSARDACClass](soft-cells/SCSARDACClass.md)
+- [SARLogicClass](soft-cells/SARLogicClass.md)
 
 ## Current Modeling Philosophy
 

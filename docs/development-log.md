@@ -584,6 +584,35 @@ Main themes:
 - both shells now provide `report_phi2_loopgain(...)` as a compact console
   summary plus returned data struct for plotting or regression scripts
 
+### 2026-06-04: Three-state SAR CDAC soft cell added
+
+`SCSARDACClass` now provides an SAR-oriented variation of `SCDacClass`.
+
+Main themes:
+
+- binary-weighted unit-cap arrays by default, with APIs for custom per-bit
+  weights and unit-cap scaling
+- independent MSB-first `1`, `x`, and `0` bit states selecting `VrefP`,
+  `VCM`, and `VrefN`
+- a matching `SC SAR DAC` Simulink library block using `[1 NaN 0]` numeric
+  state encoding and live per-bit updates during the conversion phase
+- a code-only API regression example
+
+### 2026-06-04: Three-layer behavioral SAR logic added
+
+`SARLogicClass` now coordinates phase generation, SAR phase roles, and
+comparator-decision feedback for `SCSARDACClass`.
+
+Main themes:
+
+- `N` one-hot nonoverlapping phase clocks with per-phase repetition at `Fs/N`
+- configurable sampling duration, one all-`x` redistribution phase, and `B`
+  MSB-to-LSB bit-trial phases
+- named customizable phases in remaining slots, with strict overlap and
+  phase-count validation while allowing unused phases
+- comparator decision capture, tentative-`1` DAC trials, result registration,
+  and a matching `SAR Logic` Simulink block
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -614,6 +643,8 @@ Main themes:
 | `2026-06-02` | `working tree` | `SCOTAEquivalent` gained generic transfer-function wrapping and the Miller-family SC equivalence experiment was added |
 | `2026-06-04` | `working tree` | DT CIFF DSM gained continuous waveform-mode Simulink and code-only MATLAB workflows |
 | `2026-06-04` | `working tree` | `SCFBSumClass` and `SCMdacClass` gained `phi2` loop-gain frequency-response and phase-margin reporting |
+| `2026-06-04` | `working tree` | `SCSARDACClass` added independent three-state SAR CDAC bit control and custom weights |
+| `2026-06-04` | `working tree` | `SARLogicClass` added N-phase scheduling, custom phases, and SAR decision feedback |
 
 ## How To Maintain This Log
 

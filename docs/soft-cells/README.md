@@ -43,6 +43,7 @@ Most of the active one-pagers now include:
 - [RCFBShuntShuntClass](RCFBShuntShuntClass.md)
 - [SCFBSumClass](SCFBSumClass.md)
 - [SCMdacClass](SCMdacClass.md)
+- [SCSARDACClass](SCSARDACClass.md)
 - [RCFBVoltageGainShellClass](RCFBVoltageGainShellClass.md)
 - [RCnetNSumClass](RCnetNSumClass.md)
 - [MvClass](MvClass.md)
@@ -53,6 +54,7 @@ Most of the active one-pagers now include:
 - [ClkCompClass](ClkCompClass.md)
 - [IdealQuantizerClass](IdealQuantizerClass.md)
 - [RdacClass](RdacClass.md)
+- [SARLogicClass](SARLogicClass.md)
 
 ## Specialty Pass-Element Cells
 
@@ -93,3 +95,5 @@ If you are specifically exploring sampled-data behavior, read:
 4. [SwitchedCapLinkClass](SwitchedCapLinkClass.md)
 5. [SCFBSumClass](SCFBSumClass.md)
 6. [SCMdacClass](SCMdacClass.md)
+7. [SCSARDACClass](SCSARDACClass.md)
+8. [SARLogicClass](SARLogicClass.md)

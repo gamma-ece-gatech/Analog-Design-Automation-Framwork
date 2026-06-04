@@ -117,6 +117,14 @@ classdef SCDacClass < SoftCellClass
             weights = obj.normalized_weights;
         end
 
+        function set_bit_caps(obj, bit_caps)
+            obj.bit_caps = SCDacClass.validate_bit_caps(bit_caps);
+            obj.local_update_weights();
+            obj.chart.bit_caps = obj.bit_caps;
+            obj.chart.normalized_weights = obj.normalized_weights;
+            obj.local_update_block();
+        end
+
         function sampled = predict_sampled_input(obj, vin)
             sampled = vin;
         end
