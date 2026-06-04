@@ -569,6 +569,21 @@ Main themes:
 - the code-only scheduler matches the event-mode Simulink quantizer output
   sample-for-sample for the documented 1024-cycle setup
 
+### 2026-06-04: SC shells gained phi2 loop-gain and phase-margin reporting
+
+The switched-capacitor feedback and MDAC behavioral shells now expose the
+small-signal OTA loop used during `phi2` transfer.
+
+Main themes:
+
+- `SCFBSumClass` and `SCMdacClass` now provide
+  `get_phi2_loopgain_frequency_response(...)`
+- both shells now provide `get_phi2_phase_margin()` for direct unity-gain
+  and phase-margin extraction from the stored OTA transfer function and SC
+  feedback factor
+- both shells now provide `report_phi2_loopgain(...)` as a compact console
+  summary plus returned data struct for plotting or regression scripts
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -598,6 +613,7 @@ Main themes:
 | `2026-06-02` | `working tree` | SC feedback shell and MDAC shell gained analytical waveform-mode settling prediction |
 | `2026-06-02` | `working tree` | `SCOTAEquivalent` gained generic transfer-function wrapping and the Miller-family SC equivalence experiment was added |
 | `2026-06-04` | `working tree` | DT CIFF DSM gained continuous waveform-mode Simulink and code-only MATLAB workflows |
+| `2026-06-04` | `working tree` | `SCFBSumClass` and `SCMdacClass` gained `phi2` loop-gain frequency-response and phase-margin reporting |
 
 ## How To Maintain This Log
 

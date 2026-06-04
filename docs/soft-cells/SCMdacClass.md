@@ -116,12 +116,25 @@ For detailed residue-settling inspection, the class now exposes:
 
 - `predict_phi2_waveform(vin_sampled, code, vout_prev, num_points)`
 - `predict_cycle_waveform(vin_sampled, code, vout_prev, num_points_per_phase)`
+- `get_phi2_loopgain_frequency_response(freq_hz)`
+- `get_phi2_phase_margin()`
+- `report_phi2_loopgain(freq_hz)`
 
 These return piecewise closed-form waveform structs with fields such as
 `t`, `vout`, `vin_error`, `vstart`, `vtarget`, `t_slew`, and `tau_small_signal`.
 The small-signal tail is represented by a single effective exponential
 chosen to match the shell's phase-end settling fraction over the available
 `phi2` time.
+
+For small-signal loop-stability review, the shell now also exposes the
+`phi2` OTA loop directly:
+
+- `get_phi2_loopgain_frequency_response(...)` returns a struct with
+  `freq_hz`, `loop_response`, `magnitude_db`, and unwrapped `phase_deg`
+- `get_phi2_phase_margin()` returns `beta`, DC loop gain, gain margin, and
+  phase margin summary fields
+- `report_phi2_loopgain(...)` prints a compact summary and returns both the
+  summary struct and the sampled frequency response
 
 ## Watch Out For
 

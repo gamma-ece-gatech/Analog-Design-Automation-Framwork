@@ -373,6 +373,76 @@ classdef SCFBSumClass < SISOCellClass
             loop_tf = minreal(obj.ota_tf * obj.get_phi2_feedback_factor_tf(), 1e-9);
         end
 
+        function response = get_phi2_loopgain_frequency_response(obj, freq_hz)
+            if nargin < 2 || isempty(freq_hz)
+                response = obj.local_default_loopgain_response();
+                return
+            end
+
+            freq_hz = SCFBSumClass.validate_positive_vector(freq_hz, "freq_hz");
+            response = obj.local_build_loopgain_response(freq_hz);
+        end
+
+        function summary = get_phi2_phase_margin(obj)
+            loop_tf = obj.get_phi2_loopgain_tf();
+            [gm, pm, wgc, wpc] = margin(loop_tf);
+
+            unity_freq_hz = obj.local_scalar_from_margin_frequency(wpc);
+            phase_cross_freq_hz = obj.local_scalar_from_margin_frequency(wgc);
+            gain_margin = obj.local_scalar_from_margin_value(gm);
+            phase_margin_deg = obj.local_scalar_from_margin_value(pm);
+
+            if isempty(gain_margin)
+                gain_margin = NaN;
+            end
+            if isempty(phase_margin_deg)
+                phase_margin_deg = NaN;
+            end
+
+            if isfinite(gain_margin) && (gain_margin > 0)
+                gain_margin_db = 20 * log10(gain_margin);
+            elseif isinf(gain_margin)
+                gain_margin_db = Inf;
+            else
+                gain_margin_db = NaN;
+            end
+
+            summary = struct( ...
+                'beta', obj.get_phi2_feedback_factor(), ...
+                'loopgain_dc', local_scalarize_tf_gain(dcgain(loop_tf)), ...
+                'gain_margin', gain_margin, ...
+                'gain_margin_db', gain_margin_db, ...
+                'phase_margin_deg', phase_margin_deg, ...
+                'unity_gain_frequency_hz', unity_freq_hz, ...
+                'phase_cross_frequency_hz', phase_cross_freq_hz, ...
+                'loop_tf', loop_tf);
+        end
+
+        function report = report_phi2_loopgain(obj, freq_hz)
+            if nargin < 2
+                freq_hz = [];
+            end
+
+            summary = obj.get_phi2_phase_margin();
+            response = obj.get_phi2_loopgain_frequency_response(freq_hz);
+
+            fprintf('SCFBSum %s phi2 loop gain summary:\\n', obj.unique_name);
+            fprintf('  beta = %.6g\\n', summary.beta);
+            fprintf('  dc loop gain = %.6g V/V\\n', summary.loopgain_dc);
+            if isfinite(summary.unity_gain_frequency_hz) && (summary.unity_gain_frequency_hz > 0)
+                fprintf('  unity-gain frequency = %sHz\\n', num2spectre(summary.unity_gain_frequency_hz));
+            else
+                fprintf('  unity-gain frequency = not found\\n');
+            end
+            if isfinite(summary.phase_margin_deg)
+                fprintf('  phase margin = %.2f deg\\n', summary.phase_margin_deg);
+            else
+                fprintf('  phase margin = not found\\n');
+            end
+
+            report = struct('summary', summary, 'response', response);
+        end
+
         function cl_tf = get_phi2_closedloop_tf(obj)
             if isempty(obj.ota_tf)
                 cl_tf = tf(0);
@@ -678,6 +748,74 @@ classdef SCFBSumClass < SISOCellClass
                 'vin_jump', vin_jump, ...
                 't_slew', t_slew, ...
                 'v_after_slew', v_after_slew);
+        end
+
+        function response = local_default_loopgain_response(obj)
+            loop_tf = obj.get_phi2_loopgain_tf();
+            try
+                poles = pole(loop_tf);
+            catch
+                poles = [];
+            end
+
+            poles = poles(isfinite(poles) & (abs(poles) > 0));
+            if isempty(poles)
+                freq_hz = logspace(1, 9, 200);
+            else
+                pole_freq_hz = abs(poles) / (2 * pi);
+                pole_freq_hz = pole_freq_hz(isfinite(pole_freq_hz) & (pole_freq_hz > 0));
+                if isempty(pole_freq_hz)
+                    freq_hz = logspace(1, 9, 200);
+                else
+                    fmin = max(min(pole_freq_hz) / 100, 1);
+                    fmax = max(pole_freq_hz) * 100;
+                    if ~(isfinite(fmax) && (fmax > fmin))
+                        fmax = fmin * 1e6;
+                    end
+                    freq_hz = logspace(log10(fmin), log10(fmax), 400);
+                end
+            end
+
+            response = obj.local_build_loopgain_response(freq_hz);
+        end
+
+        function response = local_build_loopgain_response(obj, freq_hz)
+            loop_tf = obj.get_phi2_loopgain_tf();
+            omega = 2 * pi * reshape(freq_hz, 1, []);
+            loop_resp = squeeze(freqresp(loop_tf, omega));
+            loop_resp = reshape(loop_resp, 1, []);
+
+            mag = abs(loop_resp);
+            mag_db = 20 * log10(max(mag, realmin));
+            phase_deg = unwrap(angle(loop_resp)) * 180 / pi;
+
+            response = struct( ...
+                'freq_hz', reshape(freq_hz, 1, []), ...
+                'omega_rad_s', omega, ...
+                'loop_response', loop_resp, ...
+                'magnitude', mag, ...
+                'magnitude_db', mag_db, ...
+                'phase_deg', phase_deg);
+        end
+
+        function freq_hz = local_scalar_from_margin_frequency(~, omega)
+            omega = omega(:);
+            omega = omega(isfinite(omega) & (omega > 0));
+            if isempty(omega)
+                freq_hz = NaN;
+            else
+                freq_hz = omega(1) / (2 * pi);
+            end
+        end
+
+        function value = local_scalar_from_margin_value(~, raw_value)
+            raw_value = raw_value(:);
+            raw_value = raw_value(isfinite(raw_value) | isinf(raw_value));
+            if isempty(raw_value)
+                value = NaN;
+            else
+                value = raw_value(1);
+            end
         end
 
         function [vout, settling_profile] = local_predict_phi2_small_signal_waveform(obj, vstart, vtarget, t, tau_small_signal)
@@ -1199,4 +1337,19 @@ end
 repo_root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 lib_path = fullfile(repo_root, 'analog_soft_cell_library', 'analog_soft_cells.slx');
 load_system(lib_path);
+end
+
+function scalar_gain = local_scalarize_tf_gain(loop_gain)
+scalar_gain = NaN;
+if isempty(loop_gain)
+    return
+end
+
+flat_gain = loop_gain(:);
+finite_idx = find(isfinite(flat_gain), 1, 'first');
+if isempty(finite_idx)
+    return
+end
+
+scalar_gain = real(flat_gain(finite_idx));
 end
