@@ -96,6 +96,11 @@ The class therefore exposes a separate downstream sampled-load term and
 uses `CL_effective = CL + downstream_sampling_load` for output-loading
 effects.
 
+`SCMdacClass` is a voltage-input, voltage-output `SISOCellClass`, so direct
+analog connections to or from the shell can use `series_route`. When an
+`SCMdacClass` is the downstream block, `series_route` automatically
+registers its total sampling capacitance as load on the upstream block.
+
 If `include_slew_effects` is enabled, the class also supports a two-piece
 `phi2` settling model:
 

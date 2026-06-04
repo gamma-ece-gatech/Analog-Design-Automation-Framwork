@@ -140,6 +140,12 @@ sumff = SCFBSumClass("sumff", sum_ota, sum_Cs, sum_Cf, sum_CL, ...
     "event", "tf", sum_input_signs, sum_sampling_topology, sum_operation_modes);
 set_param(sumff.get_block_path(), 'Position', [690 82 920 282]);
 
+% The CIFF summer uses one vector input through a Mux, so those two
+% per-cap branches cannot use direct series_route calls. Register only
+% their branch-specific sampling loads explicitly.
+int1.set_downstream_sampling_load_contribution("sumff_delayed_cs", sumff.Cs(1));
+int2.set_downstream_sampling_load_contribution("sumff_live_cs", sumff.Cs(2));
+
 adc1 = IdealQuantizerClass("adc1", nbits, phi1, vrefp, vrefn, quantizer_initial_code, mymodel, "event");
 set_param(adc1.get_block_path(), 'Position', [1010 82 1210 182]);
 
@@ -158,7 +164,7 @@ add_line(mymodel, 'phi1_gate/1', 'int1/3');
 add_line(mymodel, 'phi2_gate/1', 'int1/4');
 
 add_line(mymodel, 'int1/1', 'int1_mon/1');
-add_line(mymodel, 'int1/1', 'int2/1');
+series_route(int1, 1, int2, 1, mymodel);
 add_line(mymodel, 'int1/1', 'sum_mux/1');
 
 add_line(mymodel, 'phi2_gate/1', 'int2/2');
@@ -170,7 +176,7 @@ add_line(mymodel, 'sum_mux/1', 'sumff/1');
 add_line(mymodel, 'phi2_gate/1', 'sumff/2');
 add_line(mymodel, 'phi1_gate/1', 'sumff/3');
 add_line(mymodel, 'sumff/1', 'sum_mon/1');
-add_line(mymodel, 'sumff/1', 'adc1/1');
+series_route(sumff, 1, adc1, 1, mymodel);
 
 add_line(mymodel, 'phi1_gate/1', 'adc1/2');
 add_line(mymodel, 'adc1/1', 'code_mon/1');
@@ -279,6 +285,8 @@ fprintf('Quantizer levels = %d\n', adc1.get_nlevels());
 fprintf('Quantizer LSB = %0.4f V\n', adc1.get_lsb());
 fprintf('Integrator 1 phi2 settling tau = %0.3e s\n', int1.estimate_phi2_settling_tau());
 fprintf('Integrator 2 transfer-phase settling tau = %0.3e s\n', int2.estimate_phi2_settling_tau());
+fprintf('Integrator 1 downstream sampling load = %0.3e F\n', int1.get_downstream_sampling_load());
+fprintf('Integrator 2 downstream sampling load = %0.3e F\n', int2.get_downstream_sampling_load());
 fprintf('Sampled output points captured = %d\n', sample_count);
 
 sampled_fig = figure('Visible', 'on');

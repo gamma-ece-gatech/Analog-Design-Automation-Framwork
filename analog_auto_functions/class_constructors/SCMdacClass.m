@@ -1,4 +1,4 @@
-classdef SCMdacClass < SoftCellClass
+classdef SCMdacClass < SISOCellClass
     % Event-driven switched-capacitor MDAC / residue-amplifier shell.
     %
     % The shell models:
@@ -36,9 +36,6 @@ classdef SCMdacClass < SoftCellClass
         ota_dc_gain {mustBeNumeric} = Inf
         total_sample_cap {mustBeNumeric} = 0
         normalized_weights = []
-        chart = struct()
-        Cout {mustBeNumeric} = 0
-        inherent_Cout {mustBeNumeric} = 0
         downstream_sampling_load_keys string = strings(1, 0)
         downstream_sampling_load_values double = zeros(1, 0)
     end
@@ -92,7 +89,7 @@ classdef SCMdacClass < SoftCellClass
             simulation_mode = SCMdacClass.validate_simulation_mode(simulation_mode);
             settling_method = SCMdacClass.validate_settling_method(settling_method);
 
-            obj@SoftCellClass(unique_name, tf(1), path);
+            obj@SISOCellClass(unique_name, tf(1), path);
 
             obj.sample_phase = sample_phase;
             obj.amplify_phase = amplify_phase;
@@ -110,8 +107,18 @@ classdef SCMdacClass < SoftCellClass
             obj.is_netlistable = false;
             obj.real_sizing = false;
             obj.ota_behavioral_spec = ota_spec;
+            obj.input_type = "voltage";
+            obj.output_type = "voltage";
+            obj.Rin = Inf;
+            obj.Cin = 0;
+            obj.Rout = 0;
             obj.Cout = obj.get_effective_output_load_cap();
+            obj.inherent_Rin = Inf;
+            obj.inherent_Cin = 0;
+            obj.inherent_Rout = 0;
             obj.inherent_Cout = obj.get_effective_output_load_cap();
+            obj.VICM = vcm;
+            obj.VOCM = vcm;
 
             obj.local_update_cap_weights();
             [obj.ota_description, obj.ota_chart, obj.ota_tf, obj.ota_dc_gain] = obj.local_describe_ota(ota_spec);

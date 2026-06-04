@@ -27,6 +27,9 @@ Use these pages when you want to understand:
 - [SCOTAEquivalent On Miller OTA Family](sc-miller-ota-equivalent.md):
   a focused equivalence check that reuses the Miller OTA family as the
   OTA source for switched-capacitor SHA and MDAC event-mode shells
+- [DT CIFF DSM Workflow](dt-ciff-dsm.md):
+  a second-order discrete-time CIFF delta-sigma modulator flow using
+  `SCMdacClass`, `SCFBSumClass`, and `IdealQuantizerClass`
 - [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md):
   the current switched-capacitor event-driven and sketch-first modeling direction
 
@@ -44,6 +47,8 @@ If you are new to the repository:
 7. read [sc-miller-ota-equivalent.md](sc-miller-ota-equivalent.md) when
    you want to verify that those OTA families collapse cleanly into the
    sampled-data `SCOTAEquivalent` abstraction
+8. read [dt-ciff-dsm.md](dt-ciff-dsm.md) when you want a complete
+   second-order DT-DSM example assembled from switched-capacitor shells
 
 ## Scope
 
