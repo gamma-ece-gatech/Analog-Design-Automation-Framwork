@@ -267,7 +267,8 @@ Helpful API points:
 - Slew-aware settling is opt-in and currently depends on OTA chart fields
   such as `gm`, `ID`, `Iout`, `slew_rate`, or `slew_boundary`.
 - `SCFBSumClass` is behavioral only and does not netlist.
-- The current Simulink block still updates on phase edges rather than
-  showing exact full analog dynamics. In `non_delayed` mode it now exposes
-  a continuous within-`phi2` exponential response, but that remains a
-  compact behavioral approximation of the closed-loop settling.
+- In event mode, delayed paths publish their phase-end value at the
+  transfer-phase rising edge. In waveform mode, delayed and non-delayed
+  paths expose a continuous within-transfer-phase exponential response.
+  That response uses an equivalent small-signal time constant and remains
+  a compact behavioral approximation of the closed-loop settling.

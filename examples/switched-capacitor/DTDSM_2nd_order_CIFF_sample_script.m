@@ -18,7 +18,17 @@
 % - the non-reset Cf behavior of SCMdacClass and SCFBSumClass is held
 %   internally by the library blocks' persistent state
 
-clear; clc; fclose('all');
+if exist('dtdsm_run_configuration', 'var')
+    run_cfg = dtdsm_run_configuration;
+else
+    run_cfg = struct( ...
+        'simulation_mode', "event", ...
+        'settling_method', "tf", ...
+        'model_name', "DTDSM_2nd_order_CIFF_sample", ...
+        'artifact_prefix', "dtdsm_2nd_order_ciff");
+end
+clearvars -except run_cfg;
+clc; fclose('all');
 
 repo_root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
@@ -94,7 +104,7 @@ vin_ts = setinterpmethod(vin_ts, 'linear');
 %% BUILD SIMULINK MODEL
 update_sc_soft_cell_library();
 
-mymodel = "DTDSM_2nd_order_CIFF_sample";
+mymodel = run_cfg.model_name;
 try
     open_system(new_system(mymodel));
 catch
@@ -127,17 +137,17 @@ set_param(mymodel + "/code_fb_memory", 'Position', [930 92 980 118]);
 
 int1 = SCMdacClass("int1", int1_ota, int1_sample_caps, int1_Cf, int1_CL, ...
     phi1, phi2, vrefp, vrefn, vcm, int1_Cpar_in, vcm, mymodel, ...
-    "event", "tf", int1_reset_feedback_each_phi1);
+    run_cfg.simulation_mode, run_cfg.settling_method, int1_reset_feedback_each_phi1);
 set_param(int1.get_block_path(), 'Position', [220 62 450 202]);
 
 int2 = SCFBSumClass("int2", int2_ota, int2_Cs, int2_Cf, int2_CL, ...
     phi2, phi1, vcm, int2_reset_feedback_each_phi1, mymodel, ...
-    "event", "tf", 1, int2_sampling_topology, int2_operation_mode);
+    run_cfg.simulation_mode, run_cfg.settling_method, 1, int2_sampling_topology, int2_operation_mode);
 set_param(int2.get_block_path(), 'Position', [480 232 700 362]);
 
 sumff = SCFBSumClass("sumff", sum_ota, sum_Cs, sum_Cf, sum_CL, ...
     phi2, phi1, vcm, sum_reset_feedback_each_phi1, mymodel, ...
-    "event", "tf", sum_input_signs, sum_sampling_topology, sum_operation_modes);
+    run_cfg.simulation_mode, run_cfg.settling_method, sum_input_signs, sum_sampling_topology, sum_operation_modes);
 set_param(sumff.get_block_path(), 'Position', [690 82 920 282]);
 
 % The CIFF summer uses one vector input through a Mux, so those two
@@ -266,8 +276,8 @@ legend('phi1', 'phi2', 'Location', 'best');
 grid on;
 hold off;
 
-plot_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_response.png');
-fig_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_response.fig');
+plot_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_response.png");
+fig_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_response.fig");
 drawnow;
 saveas(gcf, plot_path);
 savefig(fig, fig_path);
@@ -278,6 +288,8 @@ end
 fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
+fprintf('SC simulation mode = %s\n', run_cfg.simulation_mode);
+fprintf('SC settling method = %s\n', run_cfg.settling_method);
 fprintf('Integrator 1 ideal gain = %0.4f V/V\n', int1.get_ideal_residue_gain());
 fprintf('Integrator 2 ideal gain = %0.4f V/V\n', int2.get_closed_loop_gain());
 fprintf('Feedforward gains = [%0.4f, %0.4f] V/V\n', sumff.get_closed_loop_gain());
@@ -305,8 +317,8 @@ xlabel('Sample index');
 ylabel('Summer output (V)');
 grid on;
 
-sampled_plot_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_sampled_output_1024.png');
-sampled_fig_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_sampled_output_1024.fig');
+sampled_plot_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_sampled_output_1024.png");
+sampled_fig_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_sampled_output_1024.fig");
 drawnow;
 saveas(sampled_fig, sampled_plot_path);
 savefig(sampled_fig, sampled_fig_path);
@@ -332,8 +344,8 @@ ylabel('Magnitude (dBFS-like)');
 title(sprintf('DT DSM Output FFT (%d-point, fin = Fs*11/1024)', fft_len));
 grid on;
 
-fft_plot_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_output_fft_1024.png');
-fft_fig_path = fullfile(cfg.paths.dump_dir, 'dtdsm_2nd_order_ciff_output_fft_1024.fig');
+fft_plot_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_output_fft_1024.png");
+fft_fig_path = fullfile(cfg.paths.dump_dir, run_cfg.artifact_prefix + "_output_fft_1024.fig");
 drawnow;
 saveas(fft_fig, fft_plot_path);
 savefig(fft_fig, fft_fig_path);
@@ -343,3 +355,5 @@ end
 
 fprintf('Saved output FFT plot to %s\n', fft_plot_path);
 fprintf('Saved output FFT MATLAB figure to %s\n', fft_fig_path);
+
+clear run_cfg;

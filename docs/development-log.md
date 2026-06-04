@@ -553,6 +553,22 @@ Main themes:
   and an effective exponential small-signal tail chosen to match the
   existing phase-end settling fraction
 
+### 2026-06-04: DT CIFF DSM gained waveform and code-only flows
+
+The second-order DT CIFF DSM workflow now supports both continuous
+within-phase Simulink settling and a pure MATLAB phase scheduler.
+
+Main themes:
+
+- `SCFBSumClass` and `SCMdacClass` now expose continuous transfer-phase
+  settling in Simulink waveform mode while preserving event-mode behavior
+- a waveform-mode DTDSM entry point builds the same CIFF loop with
+  TF-derived settling
+- a code-only entry point creates no Simulink model and reuses the soft-cell
+  prediction APIs for phase-end state updates and dense settling traces
+- the code-only scheduler matches the event-mode Simulink quantizer output
+  sample-for-sample for the documented 1024-cycle setup
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -581,6 +597,7 @@ Main themes:
 | `2026-05-26` | `working tree` | switched-capacitor docs, catalog entries, and one-pagers added |
 | `2026-06-02` | `working tree` | SC feedback shell and MDAC shell gained analytical waveform-mode settling prediction |
 | `2026-06-02` | `working tree` | `SCOTAEquivalent` gained generic transfer-function wrapping and the Miller-family SC equivalence experiment was added |
+| `2026-06-04` | `working tree` | DT CIFF DSM gained continuous waveform-mode Simulink and code-only MATLAB workflows |
 
 ## How To Maintain This Log
 

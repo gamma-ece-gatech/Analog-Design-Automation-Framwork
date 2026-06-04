@@ -28,6 +28,9 @@ that were previously cluttering the repository root.
   multi-`Cs` SCFBSum with mixed delayed and non-delayed capacitor roles
 - `DTDSM_2nd_order_CIFF_sample_script.m`:
   second-order DT-DSM using SCMdac, SCFBSum, and IdealQuantizerClass
+- `DTDSM_2nd_order_CIFF_code_sample_script.m`:
+  code-only second-order DT-DSM using the same soft-cell prediction APIs
+  without creating or running a Simulink model
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.

@@ -1,5 +1,5 @@
 classdef SCMdacClass < SISOCellClass
-    % Event-driven switched-capacitor MDAC / residue-amplifier shell.
+    % Event- or waveform-mode switched-capacitor MDAC / residue shell.
     %
     % The shell models:
     %   1. phi1 bottom-plate sampling of Vin onto a capacitor array
@@ -553,8 +553,10 @@ classdef SCMdacClass < SISOCellClass
             set_param(block_name + "/VrefP", 'Value', num2str(obj.vrefp));
             set_param(block_name + "/VrefN", 'Value', num2str(obj.vrefn));
             set_param(block_name + "/AlphaPhi2", 'Value', num2str(obj.estimate_phi2_settling_alpha()));
+            set_param(block_name + "/TauPhi2", 'Value', num2str(obj.local_waveform_small_signal_tau(obj.amplify_phase.get_track_time())));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
             set_param(block_name + "/IC", 'Value', num2str(obj.initial_sampled_input));
+            set_param(block_name + "/SimulationModeCode", 'Value', num2str(double(matches(obj.simulation_mode, "waveform"))));
         end
 
         function fraction = local_estimate_tf_settling_fraction(obj, t_phi2)
@@ -756,7 +758,10 @@ classdef SCMdacClass < SISOCellClass
             if fraction <= 0
                 tau_small_signal = Inf;
             elseif fraction >= 1
-                tau_small_signal = 0;
+                tau_small_signal = obj.estimate_phi2_settling_tau();
+                if ~isfinite(tau_small_signal) || (tau_small_signal <= 0)
+                    tau_small_signal = 0;
+                end
             else
                 tau_small_signal = -t_phi2 / log(1 - fraction);
             end

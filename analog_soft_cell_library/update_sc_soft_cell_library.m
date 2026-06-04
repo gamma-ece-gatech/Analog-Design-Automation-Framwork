@@ -156,14 +156,15 @@ add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Pos
 add_block('simulink/Sources/Constant', [subsys '/TauPhi2'], 'Value', '0', 'Position', [45 755 90 785]);
 add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 805 90 835]);
 add_block('simulink/Sources/Constant', [subsys '/SamplingTopologyCode'], 'Value', '0', 'Position', [45 855 90 885]);
+add_block('simulink/Sources/Constant', [subsys '/SimulationModeCode'], 'Value', '0', 'Position', [45 905 90 935]);
 
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/FB Update'], ...
     'Position', [180 128 580 492]);
 add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [615 273 645 287]);
 
 local_set_matlab_function_script([subsys '/FB Update'], [
-    "function y = fcn(vin, phi1, phi2, t_now, cs, cf, cl, cpar_in, vcm, a0, input_signs, input_operation_mode_codes, alpha_phi2, tau_phi2, reset_cf_each_phi1, sampling_topology_code)"
-    "persistent vin_s vin_s_prev state phi1_prev phi2_prev initialized phi2_start_t phi2_start_state"
+    "function y = fcn(vin, phi1, phi2, t_now, cs, cf, cl, cpar_in, vcm, a0, input_signs, input_operation_mode_codes, alpha_phi2, tau_phi2, reset_cf_each_phi1, sampling_topology_code, simulation_mode_code)"
+    "persistent vin_s vin_s_prev state phi1_prev phi2_prev initialized phi2_start_t phi2_start_state phi2_target_state"
     "u = 0;"
     "q_input = 0;"
     "effective_input_signs = 0;"
@@ -173,6 +174,7 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "t_rel = 0;"
     "fraction = 0;"
     "vstart = vcm;"
+    "target_state = vcm;"
     "delayed_mask = false;"
     "live_mask = false;"
     "extra_delayed_mask = false;"
@@ -191,6 +193,7 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    phi2_prev = phi2;"
     "    phi2_start_t = t_now;"
     "    phi2_start_state = state;"
+    "    phi2_target_state = state;"
     "    initialized = true;"
     "end"
     ""
@@ -221,6 +224,8 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "        state = vcm;"
     "    end"
     "elseif (phi2_prev <= 0.5) && (phi2 > 0.5) && ~has_live"
+    "    phi2_start_t = t_now;"
+    "    phi2_start_state = state;"
     "    u = vin_s - vcm;"
     "    u(extra_delayed_mask) = vin_s_prev(extra_delayed_mask) - vcm;"
     "    q_input = sum(effective_input_signs .* cs .* u);"
@@ -230,22 +235,32 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    else"
     "        y_target = (cf * y_state + q_input) / den;"
     "    end"
-    "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
-    "    state = vcm + y_state;"
+    "    phi2_target_state = vcm + y_target;"
+    "    if simulation_mode_code > 0.5"
+    "        state = phi2_start_state;"
+    "    else"
+    "        y_state = y_target + alpha_phi2 * (y_state - y_target);"
+    "        state = vcm + y_state;"
+    "    end"
     "elseif (phi2_prev <= 0.5) && (phi2 > 0.5)"
     "    phi2_start_t = t_now;"
     "    phi2_start_state = state;"
-    "elseif (phi2 > 0.5) && has_live"
-    "    u = vin_s;"
-    "    u(extra_delayed_mask) = vin_s_prev(extra_delayed_mask);"
-    "    u(live_mask) = vin(live_mask);"
-    "    u = u - vcm;"
-    "    q_input = sum(effective_input_signs .* cs .* u);"
-    "    y_state = phi2_start_state - vcm;"
-    "    if reset_cf_each_phi1 > 0.5"
-    "        y_target = q_input / den;"
+    "elseif ((phi2 > 0.5) || ((simulation_mode_code > 0.5) && (phi2_prev > 0.5) && (phi2 <= 0.5))) && (has_live || (simulation_mode_code > 0.5))"
+    "    if has_live"
+    "        u = vin_s;"
+    "        u(extra_delayed_mask) = vin_s_prev(extra_delayed_mask);"
+    "        u(live_mask) = vin(live_mask);"
+    "        u = u - vcm;"
+    "        q_input = sum(effective_input_signs .* cs .* u);"
+    "        y_state = phi2_start_state - vcm;"
+    "        if reset_cf_each_phi1 > 0.5"
+    "            y_target = q_input / den;"
+    "        else"
+    "            y_target = (cf * y_state + q_input) / den;"
+    "        end"
+    "        target_state = vcm + y_target;"
     "    else"
-    "        y_target = (cf * y_state + q_input) / den;"
+    "        target_state = phi2_target_state;"
     "    end"
     "    t_rel = max(t_now - phi2_start_t, 0);"
     "    if (tau_phi2 <= 0) || ~isfinite(tau_phi2)"
@@ -255,7 +270,7 @@ local_set_matlab_function_script([subsys '/FB Update'], [
     "    end"
     "    fraction = min(max(fraction, 0), 1);"
     "    vstart = phi2_start_state;"
-    "    state = vstart + fraction * ((vcm + y_target) - vstart);"
+    "    state = vstart + fraction * (target_state - vstart);"
     "end"
     ""
     "y = state;"
@@ -279,6 +294,7 @@ add_line(subsys, 'AlphaPhi2/1', 'FB Update/13');
 add_line(subsys, 'TauPhi2/1', 'FB Update/14');
 add_line(subsys, 'ResetCfEachPhi1/1', 'FB Update/15');
 add_line(subsys, 'SamplingTopologyCode/1', 'FB Update/16');
+add_line(subsys, 'SimulationModeCode/1', 'FB Update/17');
 add_line(subsys, 'FB Update/1', 'vout/1');
 end
 
@@ -368,26 +384,29 @@ add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 68 65 82]);
 add_block('simulink/Sources/In1', [subsys '/code'], 'Position', [35 118 65 132]);
 add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 168 65 182]);
 add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 218 65 232]);
+add_block('simulink/Sources/Clock', [subsys '/t_now'], 'Position', [35 268 65 292]);
 
-add_block('simulink/Sources/Constant', [subsys '/SampleCaps'], 'Value', '[1]', 'Position', [45 275 90 305]);
-add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 325 90 355]);
-add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 375 90 405]);
-add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 425 90 455]);
-add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 475 90 505]);
-add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 525 90 555]);
-add_block('simulink/Sources/Constant', [subsys '/VrefP'], 'Value', '1', 'Position', [45 575 90 605]);
-add_block('simulink/Sources/Constant', [subsys '/VrefN'], 'Value', '-1', 'Position', [45 625 90 655]);
-add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 675 90 705]);
-add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 725 90 755]);
-add_block('simulink/Sources/Constant', [subsys '/IC'], 'Value', '0', 'Position', [45 775 90 805]);
+add_block('simulink/Sources/Constant', [subsys '/SampleCaps'], 'Value', '[1]', 'Position', [45 325 90 355]);
+add_block('simulink/Sources/Constant', [subsys '/Cf'], 'Value', '1e-12', 'Position', [45 375 90 405]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], 'Value', '0', 'Position', [45 425 90 455]);
+add_block('simulink/Sources/Constant', [subsys '/CparIn'], 'Value', '0', 'Position', [45 475 90 505]);
+add_block('simulink/Sources/Constant', [subsys '/Vcm'], 'Value', '0', 'Position', [45 525 90 555]);
+add_block('simulink/Sources/Constant', [subsys '/A0'], 'Value', 'inf', 'Position', [45 575 90 605]);
+add_block('simulink/Sources/Constant', [subsys '/VrefP'], 'Value', '1', 'Position', [45 625 90 655]);
+add_block('simulink/Sources/Constant', [subsys '/VrefN'], 'Value', '-1', 'Position', [45 675 90 705]);
+add_block('simulink/Sources/Constant', [subsys '/AlphaPhi2'], 'Value', '0', 'Position', [45 725 90 755]);
+add_block('simulink/Sources/Constant', [subsys '/TauPhi2'], 'Value', '0', 'Position', [45 775 90 805]);
+add_block('simulink/Sources/Constant', [subsys '/ResetCfEachPhi1'], 'Value', '1', 'Position', [45 825 90 855]);
+add_block('simulink/Sources/Constant', [subsys '/IC'], 'Value', '0', 'Position', [45 875 90 905]);
+add_block('simulink/Sources/Constant', [subsys '/SimulationModeCode'], 'Value', '0', 'Position', [45 925 90 955]);
 
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/MDAC Update'], ...
     'Position', [190 178 610 508]);
 add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [680 333 710 347]);
 
 local_set_matlab_function_script([subsys '/MDAC Update'], [
-    "function y = fcn(vin, code, phi1, phi2, sample_caps, cf, cl, cpar_in, vcm, a0, vrefp, vrefn, alpha_phi2, reset_cf_each_phi1, ic)"
-    "persistent vin_s state phi1_prev phi2_prev initialized"
+    "function y = fcn(vin, code, phi1, phi2, t_now, sample_caps, cf, cl, cpar_in, vcm, a0, vrefp, vrefn, alpha_phi2, tau_phi2, reset_cf_each_phi1, ic, simulation_mode_code)"
+    "persistent vin_s state phi1_prev phi2_prev initialized phi2_start_t phi2_start_state phi2_target_state"
     "sample_caps = sample_caps(:)';"
     "q_sample = 0;"
     "q_dac = 0;"
@@ -396,12 +415,17 @@ local_set_matlab_function_script([subsys '/MDAC Update'], [
     "y_target = 0;"
     "total_cap = sum(sample_caps);"
     "den = cf;"
+    "t_rel = 0;"
+    "fraction = 0;"
     ""
     "if isempty(initialized)"
     "    vin_s = ic;"
     "    state = vcm;"
     "    phi1_prev = phi1;"
     "    phi2_prev = phi2;"
+    "    phi2_start_t = t_now;"
+    "    phi2_start_state = state;"
+    "    phi2_target_state = state;"
     "    initialized = true;"
     "end"
     ""
@@ -419,6 +443,8 @@ local_set_matlab_function_script([subsys '/MDAC Update'], [
     "        state = vcm;"
     "    end"
     "elseif (phi2_prev <= 0.5) && (phi2 > 0.5)"
+    "    phi2_start_t = t_now;"
+    "    phi2_start_state = state;"
     "    code_uint = uint32(max(round(code), 0));"
     "    q_sample = total_cap * (vin_s - vcm);"
     "    for idx = 1:numel(sample_caps)"
@@ -436,8 +462,22 @@ local_set_matlab_function_script([subsys '/MDAC Update'], [
     "    else"
     "        y_target = (cf * y_state + q_residue) / den;"
     "    end"
-    "    y_state = y_target + alpha_phi2 * (y_state - y_target);"
-    "    state = vcm + y_state;"
+    "    phi2_target_state = vcm + y_target;"
+    "    if simulation_mode_code > 0.5"
+    "        state = phi2_start_state;"
+    "    else"
+    "        y_state = y_target + alpha_phi2 * (y_state - y_target);"
+    "        state = vcm + y_state;"
+    "    end"
+    "elseif (simulation_mode_code > 0.5) && ((phi2 > 0.5) || ((phi2_prev > 0.5) && (phi2 <= 0.5)))"
+    "    t_rel = max(t_now - phi2_start_t, 0);"
+    "    if (tau_phi2 <= 0) || ~isfinite(tau_phi2)"
+    "        fraction = double(tau_phi2 <= 0);"
+    "    else"
+    "        fraction = 1 - exp(-t_rel / tau_phi2);"
+    "    end"
+    "    fraction = min(max(fraction, 0), 1);"
+    "    state = phi2_start_state + fraction * (phi2_target_state - phi2_start_state);"
     "end"
     ""
     "y = state;"
@@ -449,17 +489,20 @@ add_line(subsys, 'vin/1', 'MDAC Update/1');
 add_line(subsys, 'code/1', 'MDAC Update/2');
 add_line(subsys, 'phi1/1', 'MDAC Update/3');
 add_line(subsys, 'phi2/1', 'MDAC Update/4');
-add_line(subsys, 'SampleCaps/1', 'MDAC Update/5');
-add_line(subsys, 'Cf/1', 'MDAC Update/6');
-add_line(subsys, 'CL/1', 'MDAC Update/7');
-add_line(subsys, 'CparIn/1', 'MDAC Update/8');
-add_line(subsys, 'Vcm/1', 'MDAC Update/9');
-add_line(subsys, 'A0/1', 'MDAC Update/10');
-add_line(subsys, 'VrefP/1', 'MDAC Update/11');
-add_line(subsys, 'VrefN/1', 'MDAC Update/12');
-add_line(subsys, 'AlphaPhi2/1', 'MDAC Update/13');
-add_line(subsys, 'ResetCfEachPhi1/1', 'MDAC Update/14');
-add_line(subsys, 'IC/1', 'MDAC Update/15');
+add_line(subsys, 't_now/1', 'MDAC Update/5');
+add_line(subsys, 'SampleCaps/1', 'MDAC Update/6');
+add_line(subsys, 'Cf/1', 'MDAC Update/7');
+add_line(subsys, 'CL/1', 'MDAC Update/8');
+add_line(subsys, 'CparIn/1', 'MDAC Update/9');
+add_line(subsys, 'Vcm/1', 'MDAC Update/10');
+add_line(subsys, 'A0/1', 'MDAC Update/11');
+add_line(subsys, 'VrefP/1', 'MDAC Update/12');
+add_line(subsys, 'VrefN/1', 'MDAC Update/13');
+add_line(subsys, 'AlphaPhi2/1', 'MDAC Update/14');
+add_line(subsys, 'TauPhi2/1', 'MDAC Update/15');
+add_line(subsys, 'ResetCfEachPhi1/1', 'MDAC Update/16');
+add_line(subsys, 'IC/1', 'MDAC Update/17');
+add_line(subsys, 'SimulationModeCode/1', 'MDAC Update/18');
 add_line(subsys, 'MDAC Update/1', 'vout/1');
 end
 

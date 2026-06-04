@@ -138,8 +138,9 @@ chosen to match the shell's phase-end settling fraction over the available
   such as `gm`, `ID`, `Iout`, `slew_rate`, or `slew_boundary`.
 - Comparator/sub-ADC behavior is not included here.
 - `SCMdacClass` is behavioral only and does not netlist.
-- The current Simulink block remains phase-edge oriented, so the waveform
-  API is most useful from MATLAB scripting today.
+- In event mode, the Simulink block publishes its phase-end residue at the
+  amplify-phase rising edge. In waveform mode, it exposes continuous
+  equivalent-exponential settling throughout the amplify phase.
 
 ## Netlisting Intent
 

@@ -1,5 +1,5 @@
 classdef SCFBSumClass < SISOCellClass
-    % Event-driven switched-capacitor feedback shell for SHA/integrator work.
+    % Event- or waveform-mode SC feedback shell for SHA/integrator work.
     %
     % The shell models:
     %   1. phi1 sampling or reset behavior around Cs
@@ -522,6 +522,7 @@ classdef SCFBSumClass < SISOCellClass
             set_param(block_name + "/TauPhi2", 'Value', num2str(obj.local_waveform_small_signal_tau(obj.phi2.get_track_time())));
             set_param(block_name + "/ResetCfEachPhi1", 'Value', num2str(double(obj.reset_feedback_each_phi1)));
             set_param(block_name + "/SamplingTopologyCode", 'Value', num2str(obj.local_sampling_topology_code()));
+            set_param(block_name + "/SimulationModeCode", 'Value', num2str(double(matches(obj.simulation_mode, "waveform"))));
         end
 
         function local_refresh_effective_output_load(obj)
@@ -757,7 +758,10 @@ classdef SCFBSumClass < SISOCellClass
             if fraction <= 0
                 tau_small_signal = Inf;
             elseif fraction >= 1
-                tau_small_signal = 0;
+                tau_small_signal = obj.estimate_phi2_settling_tau();
+                if ~isfinite(tau_small_signal) || (tau_small_signal <= 0)
+                    tau_small_signal = 0;
+                end
             else
                 tau_small_signal = -t_phi2 / log(1 - fraction);
             end
