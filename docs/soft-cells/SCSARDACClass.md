@@ -4,6 +4,11 @@
 single-ended sampled-capacitor array whose bits are driven independently to
 `VrefP`, `VCM`, or `VrefN`.
 
+The behavioral output is the redistributed top-plate residual relative to
+`VCM`. After sampling, the array stores `Vin - VCM`; with all bits left at
+`x`, the first redistribution state is therefore exactly that sampled
+residual.
+
 ## Constructor
 
 ```matlab
@@ -17,11 +22,16 @@ The default bit weights are binary and MSB first:
 SCSARDACClass.binary_weights(4)   % [8 4 2 1]
 ```
 
+By default the class also adds a unit dummy / common-mode capacitor, so a
+4-bit binary array behaves like a `16C` SAR DAC and produces the expected
+trial steps of `1/2`, `1/4`, `1/8`, and `1/16` full scale.
+
 ## Three-State Bit Input
 
 Code-only APIs accept readable MSB-first states:
 
 ```matlab
+vin_sampled = dac.predict_sampled_input(vin);
 dac.predict_output(vin_sampled, "1x00")
 dac.decode_bit_states(["1", "x", "0", "0"])
 ```

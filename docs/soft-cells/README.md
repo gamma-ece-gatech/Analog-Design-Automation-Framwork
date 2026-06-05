@@ -55,6 +55,7 @@ Most of the active one-pagers now include:
 - [IdealQuantizerClass](IdealQuantizerClass.md)
 - [RdacClass](RdacClass.md)
 - [SARLogicClass](SARLogicClass.md)
+- [SCSARAdcClass](SCSARAdcClass.md)
 
 ## Specialty Pass-Element Cells
 
@@ -97,3 +98,4 @@ If you are specifically exploring sampled-data behavior, read:
 6. [SCMdacClass](SCMdacClass.md)
 7. [SCSARDACClass](SCSARDACClass.md)
 8. [SARLogicClass](SARLogicClass.md)
+9. [SCSARAdcClass](SCSARAdcClass.md)

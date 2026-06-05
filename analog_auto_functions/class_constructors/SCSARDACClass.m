@@ -32,7 +32,7 @@ classdef SCSARDACClass < SCDacClass
                 vcm = 0;
             end
             if nargin < 9 || isempty(dummy_cap)
-                dummy_cap = 0;
+                dummy_cap = unit_cap;
             end
             if nargin < 10 || isempty(parasitic_cap)
                 parasitic_cap = 0;
@@ -75,6 +75,7 @@ classdef SCSARDACClass < SCDacClass
                 "Independent MSB-first bit states select VrefP, VCM, or VrefN.";
             obj.chart.unit_cap = unit_cap;
             obj.chart.bit_weights = bit_weights;
+            obj.chart.default_dummy_cap = unit_cap;
             obj.chart.simulink_state_encoding = "1 = VrefP, NaN = VCM, 0 = VrefN";
         end
 
@@ -100,11 +101,12 @@ classdef SCSARDACClass < SCDacClass
             bottom_voltages(states == 0) = obj.vrefn;
         end
 
+        function sampled = predict_sampled_input(obj, vin)
+            sampled = (2 * obj.vcm) - vin;
+        end
+
         function vout = predict_output(obj, vin_sampled, bit_states)
-            bottom_voltages = obj.decode_bit_states(bit_states);
-            switched_charge = sum(obj.bit_caps .* bottom_voltages) + ...
-                obj.dummy_cap * obj.vcm + obj.parasitic_cap * obj.vcm;
-            vout = obj.vcm - vin_sampled + switched_charge / obj.get_total_cap();
+            vout = vin_sampled + obj.predict_reference_shift(bit_states);
         end
 
         function delta_v = predict_reference_shift(obj, bit_states)

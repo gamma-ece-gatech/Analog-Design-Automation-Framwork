@@ -25,6 +25,7 @@ The active classes are:
 - [SCMdacClass](soft-cells/SCMdacClass.md)
 - [SCSARDACClass](soft-cells/SCSARDACClass.md)
 - [SARLogicClass](soft-cells/SARLogicClass.md)
+- [SCSARAdcClass](soft-cells/SCSARAdcClass.md)
 
 ## Current Modeling Philosophy
 

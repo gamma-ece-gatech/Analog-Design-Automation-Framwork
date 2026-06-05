@@ -124,6 +124,7 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `SCMdacClass`
 - `SCSARDACClass`
 - `SARLogicClass`
+- `SCSARAdcClass`
 
 ### Active switched-capacitor experimental cells
 
@@ -137,6 +138,7 @@ These are the current sampled-data and switched-capacitor modeling blocks:
 - `SCMdacClass`
 - `SCSARDACClass`
 - `SARLogicClass`
+- `SCSARAdcClass`
 
 They are currently:
 
@@ -398,6 +400,32 @@ What makes it special:
 See also:
 
 - [soft-cells/SARLogicClass.md](soft-cells/SARLogicClass.md)
+
+### `SCSARAdcClass`
+
+- `Role`: complete behavioral single-ended SAR ADC loop
+- `Signal flow`: sampled analog input to final SAR code
+- `Use it when`: you want SAR logic, SAR DAC, and an ideal comparator closed together
+- `Avoid it when`: you need transistor-level comparator effects or differential CDAC behavior
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCSARAdcClass(name, nbits, unit_cap, Fs, sample_phase_count, N, vrefp, vrefn, vcm, dummy_cap, parasitic_cap, custom_phases, phase_nonoverlap, comparator_offset, mymodel)
+```
+
+What makes it special:
+
+- reuses `SARLogicClass` for phase scheduling and result registration
+- reuses `SCSARDACClass` for three-state MSB-first switching
+- uses an ideal comparator with the repository's single-ended top-plate polarity
+- supports both code-only conversion prediction and full Simulink closed-loop assembly
+
+See also:
+
+- [soft-cells/SCSARAdcClass.md](soft-cells/SCSARAdcClass.md)
 
 ### Legacy SC Compatibility Block
 

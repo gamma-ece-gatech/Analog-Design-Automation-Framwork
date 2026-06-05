@@ -10,8 +10,9 @@ classdef SARLogicClass < SoftCellClass
     %   k+2:k+B+1           MSB-to-LSB bit trials and comparator clocks
     %   remaining phases    optional named custom phases or unused
     %
-    % Layer 3 performs tentative-1 trials, captures comparator decisions,
-    % and feeds resolved states back to an SCSARDACClass-compatible vector.
+    % Layer 3 performs sign-following SAR trials, captures comparator
+    % decisions, and feeds resolved states back to an
+    % SCSARDACClass-compatible vector.
 
     properties
         B {mustBeNumeric} = 4
@@ -169,8 +170,22 @@ classdef SARLogicClass < SoftCellClass
                 'custom', custom);
         end
 
-        function frame = predict_frame(obj, comparator_decisions)
+        function frame = predict_frame(obj, comparator_decisions, trial_states)
             decisions = SARLogicClass.validate_decisions(comparator_decisions, obj.B);
+            if nargin < 3 || isempty(trial_states)
+                trial_states = nan(1, obj.B);
+                next_trial_state = 0;
+                for idx = 1:obj.B
+                    trial_states(idx) = next_trial_state;
+                    if idx < obj.B
+                        if decisions(idx) > 0.5
+                            next_trial_state = 0;
+                        else
+                            next_trial_state = 1;
+                        end
+                    end
+                end
+            end
             bit_states = nan(1, obj.B);
             result_code = nan(1, obj.B);
             phase_states = nan(obj.N, obj.B);
@@ -179,10 +194,10 @@ classdef SARLogicClass < SoftCellClass
             for phase_index = 1:obj.N
                 trial_position = find(obj.trial_phase_indices == phase_index, 1);
                 if ~isempty(trial_position)
-                    bit_states(trial_position) = 1;
+                    bit_states(trial_position) = trial_states(trial_position);
                     phase_states(phase_index, :) = bit_states;
-                    result_code(trial_position) = decisions(trial_position);
-                    bit_states(trial_position) = decisions(trial_position);
+                    result_code(trial_position) = trial_states(trial_position);
+                    bit_states(trial_position) = trial_states(trial_position);
                     phase_results(phase_index, :) = result_code;
                 elseif phase_index > obj.trial_phase_indices(end)
                     phase_states(phase_index, :) = bit_states;

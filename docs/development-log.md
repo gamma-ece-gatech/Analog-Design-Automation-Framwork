@@ -613,6 +613,19 @@ Main themes:
 - comparator decision capture, tentative-`1` DAC trials, result registration,
   and a matching `SAR Logic` Simulink block
 
+### 2026-06-05: Complete behavioral SAR ADC loop added
+
+`SCSARAdcClass` now closes `SARLogicClass` and `SCSARDACClass` with an ideal
+single-ended comparator.
+
+Main themes:
+
+- code-only full-conversion prediction for scalar or vector input samples
+- ideal comparator polarity matched to the repository's SC top-plate DAC convention
+- a complete Simulink example that wires the `SAR Logic` and `SC SAR DAC`
+  blocks into a closed conversion loop
+- regression coverage for the top-level ADC behavior
+
 ## Milestone Table
 
 | Date | Commit | Milestone |
@@ -645,6 +658,7 @@ Main themes:
 | `2026-06-04` | `working tree` | `SCFBSumClass` and `SCMdacClass` gained `phi2` loop-gain frequency-response and phase-margin reporting |
 | `2026-06-04` | `working tree` | `SCSARDACClass` added independent three-state SAR CDAC bit control and custom weights |
 | `2026-06-04` | `working tree` | `SARLogicClass` added N-phase scheduling, custom phases, and SAR decision feedback |
+| `2026-06-05` | `working tree` | `SCSARAdcClass` added a complete behavioral SAR ADC loop and Simulink example |
 
 ## How To Maintain This Log
 
