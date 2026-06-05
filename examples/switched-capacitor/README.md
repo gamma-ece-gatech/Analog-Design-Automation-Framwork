@@ -39,6 +39,10 @@ that were previously cluttering the repository root.
   code-only regression for the complete SAR ADC loop
 - `SC_sar_adc_sample_script.m`:
   full Simulink closed-loop behavioral SAR ADC example using SAR logic, SC SAR DAC, and an ideal comparator
+- `SC_sar_adc_diff_sample_script.m`:
+  full Simulink closed-loop fully differential behavioral SAR ADC example
+  using one SAR logic block, complementary SC SAR DAC halves, and an ideal
+  differential comparator
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.
