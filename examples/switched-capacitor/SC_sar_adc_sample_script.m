@@ -109,18 +109,27 @@ dac1 = SCSARDACClass("dac1", nbits, unit_cap, logic1.phase_clocks{1}, ...
     logic1.phase_clocks{logic1.redistribute_phase_index}, ...
     vrefp, vrefn, vcm, [], 0, 0, mymodel, "event");
 set_param(dac1.get_block_path(), 'Position', [520 120 730 250]);
+
+phi1_lv = ClockPhaseClass("phi_lv_sample", frame_rate, ...
+    sample_phase_count / Nphases, 0, phase_nonoverlap / Nphases);
+phi2_lv = ClockPhaseClass("phi_lv_convert", frame_rate, ...
+    (Nphases - sample_phase_count) / Nphases, ...
+    sample_phase_count / Nphases, phase_nonoverlap / Nphases);
+lv1 = SCLVShift1Class("lv_shift1", unit_cap, unit_cap, ...
+    phi1_lv, phi1_lv, phi2_lv, mymodel, 0, 0, "event");
+set_param(lv1.get_block_path(), 'Position', [770 112 980 282]);
+
 add_block('simulink/Logic and Bit Operations/Logical Operator', mymodel + "/phi_convert_or");
 set_param(mymodel + "/phi_convert_or", 'Operator', 'OR', 'Inputs', '2', ...
     'Position', [470 208 515 252]);
 
 add_block('simulink/Logic and Bit Operations/Relational Operator', mymodel + "/cmp_ideal");
 set_param(mymodel + "/cmp_ideal", 'Operator', '>');
-set_param(mymodel + "/cmp_ideal", 'Position', [800 138 860 182]);
+set_param(mymodel + "/cmp_ideal", 'Position', [1040 138 1100 182]);
 add_block('simulink/Sources/Constant', mymodel + "/vcm_cmp");
-set_param(mymodel + "/vcm_cmp", 'Value', '0', 'Position', [760 210 815 240]);
-add_block('simulink/Discrete/Memory', mymodel + "/cmp_memory");
-set_param(mymodel + "/cmp_memory", 'Position', [900 138 955 182]);
-
+set_param(mymodel + "/vcm_cmp", 'Value', '0', 'Position', [1000 210 1055 240]);
+add_block('simulink/Sources/Constant', mymodel + "/lv_zero");
+set_param(mymodel + "/lv_zero", 'Value', '0', 'Position', [720 305 775 335]);
 sc_add_toworkspace(mymodel, "code_mon", "code_mon", [500 18 620 48]);
 sc_add_toworkspace(mymodel, "done_mon", "done_mon", [500 318 620 348]);
 sc_add_toworkspace(mymodel, "vtop_mon", "vtop_mon", [760 98 880 128]);
@@ -132,11 +141,19 @@ add_line(mymodel, 'logic1/2', 'dac1/3');
 add_line(mymodel, 'logic1/3', 'phi_convert_or/1');
 add_line(mymodel, 'logic1/4', 'phi_convert_or/2');
 add_line(mymodel, 'phi_convert_or/1', 'dac1/4');
-add_line(mymodel, 'dac1/1', 'vtop_mon/1');
-add_line(mymodel, 'dac1/1', 'cmp_ideal/1');
+add_line(mymodel, 'phi_convert_or/1', 'logic1/2');
+add_line(mymodel, 'dac1/1', 'lv_shift1/1');
+add_line(mymodel, 'lv_zero/1', 'lv_shift1/2');
+add_line(mymodel, 'lv_zero/1', 'lv_shift1/3');
+add_line(mymodel, 'lv_zero/1', 'lv_shift1/4');
+add_line(mymodel, 'lv_zero/1', 'lv_shift1/5');
+add_line(mymodel, 'logic1/2', 'lv_shift1/6');
+add_line(mymodel, 'logic1/2', 'lv_shift1/7');
+add_line(mymodel, 'phi_convert_or/1', 'lv_shift1/8');
+add_line(mymodel, 'lv_shift1/1', 'vtop_mon/1');
+add_line(mymodel, 'lv_shift1/1', 'cmp_ideal/1');
 add_line(mymodel, 'vcm_cmp/1', 'cmp_ideal/2');
-add_line(mymodel, 'cmp_ideal/1', 'cmp_memory/1');
-add_line(mymodel, 'cmp_memory/1', 'logic1/1');
+add_line(mymodel, 'cmp_ideal/1', 'logic1/1');
 add_line(mymodel, 'cmp_ideal/1', 'cmp_mon/1');
 add_line(mymodel, 'logic1/7', 'code_mon/1');
 add_line(mymodel, 'logic1/9', 'done_mon/1');

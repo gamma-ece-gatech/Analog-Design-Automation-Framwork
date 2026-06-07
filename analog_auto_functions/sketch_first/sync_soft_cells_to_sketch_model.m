@@ -64,7 +64,7 @@ function local_sync_one_block(block_path, cell_obj)
             local_sync_sine(block_path, cell_obj);
         case "ConstSource"
             local_sync_const(block_path, cell_obj);
-        case {"ActiveAvClass", "PassiveAvClass", "IdealAvClass"}
+        case {"ActiveAvClass", "PassiveAvClass", "IdealAvClass", "ClockedAvClass"}
             local_sync_av(block_path, cell_obj);
         case {"GmClass", "IdealGmClass"}
             local_sync_gm(block_path, cell_obj);

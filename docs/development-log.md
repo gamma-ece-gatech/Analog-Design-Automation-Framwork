@@ -13,14 +13,34 @@ Scope notes:
 
 ## Timeline Summary
 
+### 2026-06-07: First-order error-feedback NS-SAR workflow
+
+The switched-capacitor SAR examples now include an 8-bit first-order
+error-feedback noise-shaping SAR ADC workflow.
+
+Main themes:
+
+- 19-phase SAR frame with five sampling phases, eight conversion phases,
+  and five reserved residue-sampling phases
+- `SCLVShift1Class` inserted between the CDAC and comparator input for the
+  residue-injection path
+- `ClockedAvClass` added for eventful residue gain without direct
+  feedthrough
+- residue feedback uses `Cfly:CL = 15:1`, `Vcla = -16 * VB_final`, and
+  `Vclb = 0`
+- direct 1024-sample coherent FFT script added for output-code spectrum
+  checks
+- workflow documentation now records the timing boundaries that keep
+  current-frame `VB` isolated while the next-frame residue is sampled
+
 ### 2026-06-07: Load-aware SC level-shift variant
 
 The switched-capacitor level-shift family now includes `SCLVShift1Class`.
 
 Main themes:
 
-- `Cfly` stores the phi1 level-shift voltage
-- `CL` samples `Vclb - Vcla` during phi2
+- `Cfly` stores the level-shift voltage during its own `phi1_fly` pulse
+- `CL` samples `Vclb - Vcla` during its own `phi1_cl` pulse
 - phi2 output is computed from capacitor-weighted charge sharing:
   `(Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)`
 - current status is behavioral-only and event-mode only

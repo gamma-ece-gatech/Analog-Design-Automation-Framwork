@@ -115,6 +115,7 @@ These are useful for system modeling, but they are intentionally excluded from t
 
 - `IdealGmClass`
 - `IdealAvClass`
+- `ClockedAvClass`
 - `IdealintegIVClass`
 - `ClockPhaseClass`
 - `SampleCapClass`
@@ -314,7 +315,7 @@ See also:
 
 - `Role`: switched-capacitor level shifter with explicit load-cap charge sharing
 - `Signal flow`: `VA`, optional `VA_set`, `VB_set`, `Vcla`, and `Vclb` to shifted output `VB`
-- `Use it when`: the level-shift result should include charge sharing between a flying capacitor and a load capacitor
+- `Use it when`: the level-shift result should include charge sharing between a flying capacitor and a load capacitor with independently timed sampling phases
 - `Avoid it when`: the load capacitor can be treated as an ideal high-impedance observation node
 - `Behavioral model`: yes
 - `Netlisting`: no
@@ -322,15 +323,17 @@ See also:
 Constructor:
 
 ```matlab
-SCLVShift1Class(name, Cfly, CL, phi1, phi2, model_path, initial_fly_delta, initial_cl_delta, simulation_mode)
+SCLVShift1Class(name, Cfly, CL, phi1_fly, phi1_cl, phi2, model_path, initial_fly_delta, initial_cl_delta, simulation_mode)
 ```
 
 What makes it special:
 
-- stores `fly_delta = VB_set - VA_set` on `Cfly` during `phi1`
-- samples `cl_delta = Vclb - Vcla` on `CL` during `phi2`
+- stores `fly_delta = VB_set - VA_set` on `Cfly` during `phi1_fly`
+- samples `cl_delta = Vclb - Vcla` on `CL` during `phi1_cl`
 - computes `shared_delta = (Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)`
 - produces `VB = VA + shared_delta`
+- allows `phi2` to overlap `phi1_cl`, but rejects overlap between `phi2`
+  and `phi1_fly`
 - creates the paired `analog_soft_cells/LV Shift 1` Simulink block when a
   model path is supplied
 
@@ -713,6 +716,33 @@ What it assumes:
 
 Why it matters:
 This is the cleanest way to drop an op-amp abstraction into a larger system model when you already know the gain and output loading assumptions and do not want the sizing flow involved.
+
+### `ClockedAvClass`
+
+- `Role`: clocked behavioral voltage gain with held output
+- `Signal flow`: `voltage, clock -> voltage`
+- `Use it when`: a sampled-data feedback path needs an eventful gain block
+- `Avoid it when`: the gain should be continuous or transistor-level
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+ClockedAvClass(name, gain, Rout, CL, differential, clock_phase, model, initial_output, trigger_edge)
+```
+
+What it assumes:
+
+- `Rin = Inf`
+- `Cin = 0`
+- `Rout` is the assigned output impedance facing downstream
+- `Cout = CL`
+- output updates on the selected clock edge and holds between updates
+
+Why it matters:
+This is useful in sampled residue feedback loops where a continuous
+`IdealAvClass` would create direct feedthrough.
 
 ### `IdealintegIVClass`
 

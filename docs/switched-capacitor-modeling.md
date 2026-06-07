@@ -29,6 +29,9 @@ The active classes are:
 - [SARLogicClass](soft-cells/SARLogicClass.md)
 - [SCSARAdcClass](soft-cells/SCSARAdcClass.md)
 
+For the active first-order error-feedback noise-shaping SAR example, see
+[workflows/first-order-ns-sar.md](workflows/first-order-ns-sar.md).
+
 ## Current Modeling Philosophy
 
 The switched-capacitor work now uses two different abstraction styles.
@@ -75,8 +78,8 @@ The newer direction separates storage from connection behavior:
 - `SwitchedCapLinkClass`: predicts end-of-share capacitor redistribution
 - `SCLVShiftClass`: stores a capacitor offset in `phi1` and applies it as
   a level shift in `phi2`
-- `SCLVShift1Class`: extends the level shifter with load-cap sampling and
-  `Cfly`/`CL` charge sharing
+- `SCLVShift1Class`: extends the level shifter with independently timed
+  `Cfly` and load-cap sampling plus `Cfly`/`CL` charge sharing
 
 This is the active preferred composition style for new switched-capacitor
 experiments because it is:
@@ -182,19 +185,19 @@ double sampling, offset/noise cancellation, and charge-pump modeling.
 
 Load-aware capacitor level-shift predictor.
 
-It stores a flying-capacitor voltage in `phi1`:
+It stores a flying-capacitor voltage in `phi1_fly`:
 
 ```text
 fly_delta = VB_set - VA_set
 ```
 
-During `phi2`, the load capacitor samples:
+During `phi1_cl`, the load capacitor samples:
 
 ```text
 cl_delta = Vclb - Vcla
 ```
 
-The two capacitors then merge by charge sharing:
+During `phi2`, the two capacitors merge by charge sharing:
 
 ```text
 shared_delta = (Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)
@@ -203,6 +206,15 @@ VB = VA_phi2 + shared_delta
 
 This is useful when the output/load capacitance is part of the sampled
 charge state rather than just a probe.
+
+`phi2` may overlap `phi1_cl` for this model, but it must not overlap
+`phi1_fly`; otherwise the flying capacitor would be sampled and shared at
+the same time.
+
+When `phi1_cl` overlaps `phi2`, the newly sampled CL state is staged for
+the next `phi2` interval. The current `VB` output is held during the
+overlap, so changing `Vcla` during the reserved/sample window does not
+perturb the conversion residue that is being sampled.
 
 ### `TrackHoldClass`
 

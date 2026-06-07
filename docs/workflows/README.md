@@ -30,6 +30,9 @@ Use these pages when you want to understand:
 - [DT CIFF DSM Workflow](dt-ciff-dsm.md):
   a second-order discrete-time CIFF delta-sigma modulator flow using
   `SCMdacClass`, `SCFBSumClass`, and `IdealQuantizerClass`
+- [First-Order Error-Feedback NS-SAR Workflow](first-order-ns-sar.md):
+  an 8-bit first-order error-feedback noise-shaping SAR ADC model using
+  `SCSARDACClass`, `SARLogicClass`, `SCLVShift1Class`, and `ClockedAvClass`
 - [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md):
   the current switched-capacitor event-driven and sketch-first modeling direction
 
@@ -49,6 +52,8 @@ If you are new to the repository:
    sampled-data `SCOTAEquivalent` abstraction
 8. read [dt-ciff-dsm.md](dt-ciff-dsm.md) when you want a complete
    second-order DT-DSM example assembled from switched-capacitor shells
+9. read [first-order-ns-sar.md](first-order-ns-sar.md) when you want the
+   active first-order error-feedback noise-shaping SAR example
 
 ## Scope
 

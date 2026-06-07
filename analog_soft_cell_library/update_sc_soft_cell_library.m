@@ -12,6 +12,7 @@ set_param(lib_name, 'Lock', 'off');
 local_rebuild_sample_cap_block(lib_name);
 local_rebuild_track_source_link_block(lib_name);
 local_rebuild_switched_cap_link_block(lib_name);
+local_rebuild_clocked_voltage_gain_block(lib_name);
 local_rebuild_sc_lvshift_block(lib_name);
 local_rebuild_lvshift1_block(lib_name);
 local_rebuild_sc_fb_sum_block(lib_name);
@@ -136,6 +137,65 @@ add_line(subsys, 'V1 Next/1', 'v1_next/1');
 add_line(subsys, 'V2 Next/1', 'v2_next/1');
 end
 
+function local_rebuild_clocked_voltage_gain_block(lib_name)
+block_path = lib_name + "/Clocked Voltage Gain";
+local_replace_with_subsystem(block_path, [1840 320 2070 450]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/vin'], 'Position', [35 68 65 82]);
+add_block('simulink/Sources/In1', [subsys '/clk'], 'Position', [35 138 65 152]);
+add_block('simulink/Sources/Constant', [subsys '/Av'], ...
+    'Value', '1', 'Position', [45 195 90 225]);
+add_block('simulink/Sources/Constant', [subsys '/IC'], ...
+    'Value', '0', 'Position', [45 245 90 275]);
+add_block('simulink/Sources/Constant', [subsys '/TriggerEdgeCode'], ...
+    'Value', '0', 'Position', [45 295 120 325]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/Clocked Gain Update'], ...
+    'Position', [180 88 440 282]);
+add_block('simulink/Discrete/Memory', [subsys '/HeldOutput'], ...
+    'InitialCondition', '0', 'Position', [485 128 540 172]);
+add_block('simulink/Sinks/Out1', [subsys '/vout'], 'Position', [600 143 630 157]);
+
+local_set_matlab_function_script([subsys '/Clocked Gain Update'], [
+    "function y_next = fcn(vin, clk, vheld, av, ic, trigger_edge_code)"
+    "persistent clk_prev initialized"
+    "falling_edge = false;"
+    "rising_edge = false;"
+    "sample_now = false;"
+    ""
+    "if isempty(initialized)"
+    "    clk_prev = clk;"
+    "    initialized = true;"
+    "end"
+    ""
+    "falling_edge = (clk_prev > 0.5) && (clk <= 0.5);"
+    "rising_edge = (clk_prev <= 0.5) && (clk > 0.5);"
+    "if trigger_edge_code > 0.5"
+    "    sample_now = rising_edge;"
+    "else"
+    "    sample_now = falling_edge;"
+    "end"
+    ""
+    "y_next = vheld;"
+    "if sample_now"
+    "    y_next = av * vin;"
+    "end"
+    "clk_prev = clk;"
+]);
+
+add_line(subsys, 'vin/1', 'Clocked Gain Update/1');
+add_line(subsys, 'clk/1', 'Clocked Gain Update/2');
+add_line(subsys, 'HeldOutput/1', 'Clocked Gain Update/3');
+add_line(subsys, 'Av/1', 'Clocked Gain Update/4');
+add_line(subsys, 'IC/1', 'Clocked Gain Update/5');
+add_line(subsys, 'TriggerEdgeCode/1', 'Clocked Gain Update/6');
+add_line(subsys, 'Clocked Gain Update/1', 'HeldOutput/1');
+add_line(subsys, 'HeldOutput/1', 'vout/1');
+end
+
 function local_rebuild_sc_lvshift_block(lib_name)
 block_path = lib_name + "/SC LV Shift";
 local_replace_with_subsystem(block_path, [1600 740 1810 880]);
@@ -204,16 +264,17 @@ add_block('simulink/Sources/In1', [subsys '/VA_set'], 'Position', [35 88 65 102]
 add_block('simulink/Sources/In1', [subsys '/VB_set'], 'Position', [35 138 65 152]);
 add_block('simulink/Sources/In1', [subsys '/Vcla'], 'Position', [35 188 65 202]);
 add_block('simulink/Sources/In1', [subsys '/Vclb'], 'Position', [35 238 65 252]);
-add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 288 65 302]);
-add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 338 65 352]);
+add_block('simulink/Sources/In1', [subsys '/phi1_fly'], 'Position', [35 288 65 302]);
+add_block('simulink/Sources/In1', [subsys '/phi1_cl'], 'Position', [35 338 65 352]);
+add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 388 65 402]);
 add_block('simulink/Sources/Constant', [subsys '/Cfly'], ...
-    'Value', '1e-12', 'Position', [45 395 100 425]);
-add_block('simulink/Sources/Constant', [subsys '/CL'], ...
     'Value', '1e-12', 'Position', [45 445 100 475]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], ...
+    'Value', '1e-12', 'Position', [45 495 100 525]);
 add_block('simulink/Sources/Constant', [subsys '/InitialFlyDelta'], ...
-    'Value', '0', 'Position', [45 495 120 525]);
-add_block('simulink/Sources/Constant', [subsys '/InitialCLDelta'], ...
     'Value', '0', 'Position', [45 545 120 575]);
+add_block('simulink/Sources/Constant', [subsys '/InitialCLDelta'], ...
+    'Value', '0', 'Position', [45 595 120 625]);
 
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/LV Shift Share Update'], ...
     'Position', [190 98 510 392]);
@@ -223,44 +284,58 @@ add_block('simulink/Sinks/Out1', [subsys '/cl_delta'], 'Position', [585 293 615 
 add_block('simulink/Sinks/Out1', [subsys '/shared_delta'], 'Position', [585 363 615 377]);
 
 local_set_matlab_function_script([subsys '/LV Shift Share Update'], [
-    "function [vb, fly_delta_out, cl_delta_out, shared_delta_out] = fcn(va, va_set, vb_set, vcla, vclb, phi1, phi2, cfly, cl, initial_fly_delta, initial_cl_delta)"
-    "persistent fly_delta cl_delta shared_delta output_state phi1_prev initialized"
+    "function [vb, fly_delta_out, cl_delta_out, shared_delta_out] = fcn(va, va_set, vb_set, vcla, vclb, phi1_fly, phi1_cl, phi2, cfly, cl, initial_fly_delta, initial_cl_delta)"
+    "persistent fly_delta cl_delta_pending cl_delta_active shared_delta output_state phi1_fly_prev phi1_cl_prev phi2_prev initialized"
     "total_cap = cfly + cl;"
     ""
     "if isempty(initialized)"
     "    fly_delta = initial_fly_delta;"
-    "    cl_delta = initial_cl_delta;"
+    "    cl_delta_pending = initial_cl_delta;"
+    "    cl_delta_active = initial_cl_delta;"
     "    if total_cap > 0"
-    "        shared_delta = (cfly * fly_delta + cl * cl_delta) / total_cap;"
+    "        shared_delta = (cfly * fly_delta + cl * cl_delta_active) / total_cap;"
     "    else"
     "        shared_delta = 0;"
     "    end"
     "    output_state = vb_set;"
-    "    phi1_prev = phi1;"
+    "    phi1_fly_prev = phi1_fly;"
+    "    phi1_cl_prev = phi1_cl;"
+    "    phi2_prev = phi2;"
     "    initialized = true;"
     "end"
     ""
-    "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
+    "if (phi2_prev <= 0.5) && (phi2 > 0.5)"
+    "    cl_delta_active = cl_delta_pending;"
+    "end"
+    ""
+    "if (phi1_fly_prev > 0.5) && (phi1_fly <= 0.5)"
     "    fly_delta = vb_set - va_set;"
     "end"
     ""
     "if phi2 > 0.5"
-    "    cl_delta = vclb - vcla;"
-    "    if total_cap > 0"
-    "        shared_delta = (cfly * fly_delta + cl * cl_delta) / total_cap;"
-    "    else"
-    "        shared_delta = 0;"
+    "    if phi1_cl <= 0.5"
+    "        if total_cap > 0"
+    "            shared_delta = (cfly * fly_delta + cl * cl_delta_active) / total_cap;"
+    "        else"
+    "            shared_delta = 0;"
+    "        end"
+    "        output_state = va + shared_delta;"
     "    end"
-    "    output_state = va + shared_delta;"
-    "elseif phi1 > 0.5"
+    "elseif phi1_fly > 0.5"
     "    output_state = vb_set;"
+    "end"
+    ""
+    "if (phi1_cl_prev > 0.5) && (phi1_cl <= 0.5)"
+    "    cl_delta_pending = vclb - vcla;"
     "end"
     ""
     "vb = output_state;"
     "fly_delta_out = fly_delta;"
-    "cl_delta_out = cl_delta;"
+    "cl_delta_out = cl_delta_active;"
     "shared_delta_out = shared_delta;"
-    "phi1_prev = phi1;"
+    "phi1_fly_prev = phi1_fly;"
+    "phi1_cl_prev = phi1_cl;"
+    "phi2_prev = phi2;"
 ]);
 
 add_line(subsys, 'VA/1', 'LV Shift Share Update/1');
@@ -268,12 +343,13 @@ add_line(subsys, 'VA_set/1', 'LV Shift Share Update/2');
 add_line(subsys, 'VB_set/1', 'LV Shift Share Update/3');
 add_line(subsys, 'Vcla/1', 'LV Shift Share Update/4');
 add_line(subsys, 'Vclb/1', 'LV Shift Share Update/5');
-add_line(subsys, 'phi1/1', 'LV Shift Share Update/6');
-add_line(subsys, 'phi2/1', 'LV Shift Share Update/7');
-add_line(subsys, 'Cfly/1', 'LV Shift Share Update/8');
-add_line(subsys, 'CL/1', 'LV Shift Share Update/9');
-add_line(subsys, 'InitialFlyDelta/1', 'LV Shift Share Update/10');
-add_line(subsys, 'InitialCLDelta/1', 'LV Shift Share Update/11');
+add_line(subsys, 'phi1_fly/1', 'LV Shift Share Update/6');
+add_line(subsys, 'phi1_cl/1', 'LV Shift Share Update/7');
+add_line(subsys, 'phi2/1', 'LV Shift Share Update/8');
+add_line(subsys, 'Cfly/1', 'LV Shift Share Update/9');
+add_line(subsys, 'CL/1', 'LV Shift Share Update/10');
+add_line(subsys, 'InitialFlyDelta/1', 'LV Shift Share Update/11');
+add_line(subsys, 'InitialCLDelta/1', 'LV Shift Share Update/12');
 add_line(subsys, 'LV Shift Share Update/1', 'VB/1');
 add_line(subsys, 'LV Shift Share Update/2', 'fly_delta/1');
 add_line(subsys, 'LV Shift Share Update/3', 'cl_delta/1');
@@ -606,8 +682,9 @@ subsys = char(block_path);
 
 local_delete_default_subsystem_contents(subsys);
 
-add_block('simulink/Sources/In1', [subsys '/cmp_decision'], 'Position', [35 78 65 92]);
-add_block('simulink/Sources/Clock', [subsys '/t_now'], 'Position', [35 128 65 152]);
+add_block('simulink/Sources/In1', [subsys '/cmp_decision'], 'Position', [35 68 65 82]);
+add_block('simulink/Sources/In1', [subsys '/cmp_latch'], 'Position', [35 118 65 132]);
+add_block('simulink/Sources/Clock', [subsys '/t_now'], 'Position', [35 168 65 192]);
 
 add_block('simulink/Sources/Constant', [subsys '/BitTemplate'], 'Value', 'zeros(1, 4)', 'Position', [45 205 90 235]);
 add_block('simulink/Sources/Constant', [subsys '/PhaseTemplate'], 'Value', 'zeros(1, 9)', 'Position', [45 255 90 285]);
@@ -615,6 +692,10 @@ add_block('simulink/Sources/Constant', [subsys '/Fs'], 'Value', '100e6', 'Positi
 add_block('simulink/Sources/Constant', [subsys '/SamplePhaseCount'], 'Value', '2', 'Position', [45 355 90 385]);
 add_block('simulink/Sources/Constant', [subsys '/PhaseNonoverlap'], 'Value', '0.1', 'Position', [45 405 90 435]);
 
+add_block('simulink/Discrete/Memory', [subsys '/CmpDecisionRegister'], ...
+    'Position', [95 58 150 92]);
+add_block('simulink/Discrete/Memory', [subsys '/CmpLatchRegister'], ...
+    'Position', [95 108 150 142]);
 add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/SAR Update'], ...
     'Position', [175 118 610 512]);
 add_block('simulink/Math Operations/Gain', [subsys '/Custom Phase Decode'], ...
@@ -631,8 +712,8 @@ end
 add_block('simulink/Sinks/Out1', [subsys '/custom_phases'], 'Position', [735 548 765 562]);
 
 local_set_matlab_function_script([subsys '/SAR Update'], [
-    "function [phase_bank, phi_s, phi_redistribute, phi_comp, bit_states, result_bits, result_code, busy, done, trial_bit] = fcn(cmp_decision, t_now, bit_template, phase_template, Fs, sample_phase_count, phase_nonoverlap)"
-    "persistent resolved_bits valid_bits phase_prev active_prev initialized next_trial_state trial_state_prev"
+    "function [phase_bank, phi_s, phi_redistribute, phi_comp, bit_states, result_bits, result_code, busy, done, trial_bit] = fcn(cmp_decision, cmp_latch, t_now, bit_template, phase_template, Fs, sample_phase_count, phase_nonoverlap)"
+    "persistent resolved_bits valid_bits phase_prev active_prev initialized next_trial_state trial_state_prev cmp_latch_prev cmp_registered"
     "B = numel(bit_template);"
     "N = numel(phase_template);"
     "slot_position = mod(t_now * Fs, N);"
@@ -652,7 +733,13 @@ local_set_matlab_function_script([subsys '/SAR Update'], [
     "    trial_state_prev = 0;"
     "    phase_prev = phase_index;"
     "    active_prev = active;"
+    "    cmp_latch_prev = cmp_latch;"
+    "    cmp_registered = 0;"
     "    initialized = true;"
+    "end"
+    ""
+    "if cmp_latch > 0.5"
+    "    cmp_registered = double(cmp_decision > 0.5);"
     "end"
     ""
     "if (phase_index == 1) && (phase_prev ~= 1)"
@@ -663,7 +750,7 @@ local_set_matlab_function_script([subsys '/SAR Update'], [
     "end"
     ""
     "if active && (phase_index == sample_phase_count + 1)"
-    "    if cmp_decision > 0.5"
+    "    if cmp_registered > 0.5"
     "        next_trial_state = 0;"
     "    else"
     "        next_trial_state = 1;"
@@ -675,7 +762,7 @@ local_set_matlab_function_script([subsys '/SAR Update'], [
     "    resolved_bits(trial_position_prev) = trial_state_prev;"
     "    valid_bits(trial_position_prev) = true;"
     "    if trial_position_prev < B"
-    "        if cmp_decision > 0.5"
+    "        if cmp_registered > 0.5"
     "            next_trial_state = 0;"
     "        else"
     "            next_trial_state = 1;"
@@ -714,15 +801,19 @@ local_set_matlab_function_script([subsys '/SAR Update'], [
     ""
     "phase_prev = phase_index;"
     "active_prev = active;"
+    "cmp_latch_prev = cmp_latch;"
 ]);
 
-add_line(subsys, 'cmp_decision/1', 'SAR Update/1');
-add_line(subsys, 't_now/1', 'SAR Update/2');
-add_line(subsys, 'BitTemplate/1', 'SAR Update/3');
-add_line(subsys, 'PhaseTemplate/1', 'SAR Update/4');
-add_line(subsys, 'Fs/1', 'SAR Update/5');
-add_line(subsys, 'SamplePhaseCount/1', 'SAR Update/6');
-add_line(subsys, 'PhaseNonoverlap/1', 'SAR Update/7');
+add_line(subsys, 'cmp_decision/1', 'CmpDecisionRegister/1');
+add_line(subsys, 'CmpDecisionRegister/1', 'SAR Update/1');
+add_line(subsys, 'cmp_latch/1', 'CmpLatchRegister/1');
+add_line(subsys, 'CmpLatchRegister/1', 'SAR Update/2');
+add_line(subsys, 't_now/1', 'SAR Update/3');
+add_line(subsys, 'BitTemplate/1', 'SAR Update/4');
+add_line(subsys, 'PhaseTemplate/1', 'SAR Update/5');
+add_line(subsys, 'Fs/1', 'SAR Update/6');
+add_line(subsys, 'SamplePhaseCount/1', 'SAR Update/7');
+add_line(subsys, 'PhaseNonoverlap/1', 'SAR Update/8');
 for idx = 1:numel(output_names)
     add_line(subsys, "SAR Update/" + string(idx), output_names(idx) + "/1");
 end

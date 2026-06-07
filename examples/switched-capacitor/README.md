@@ -45,6 +45,16 @@ that were previously cluttering the repository root.
   full Simulink closed-loop fully differential behavioral SAR ADC example
   using one SAR logic block, complementary SC SAR DAC halves, and an ideal
   differential comparator
+- `SC_sar_adc_8bit_5sample_5reserve_sample_script.m`:
+  8-bit first-order error-feedback noise-shaping SAR ADC model, with five
+  sampling phases, eight conversion phases, and five reserved
+  post-conversion residue-sampling phases
+- `SC_sar_adc_8bit_lvshift_fft_1024_direct_script.m`:
+  standalone 1024-sample FFT run for the first-order error-feedback
+  noise-shaping SAR model using a coherent bin-23 sine input
 
 Use the paired `.slx` files when you want the original Simulink model for
 the same sample flow.
+
+For the workflow and timing assumptions behind the noise-shaping SAR model,
+see [../../docs/workflows/first-order-ns-sar.md](../../docs/workflows/first-order-ns-sar.md).

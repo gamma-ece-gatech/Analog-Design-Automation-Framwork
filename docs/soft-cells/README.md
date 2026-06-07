@@ -25,6 +25,7 @@ Most of the active one-pagers now include:
 - [GmClass](GmClass.md)
 - [IdealGmClass](IdealGmClass.md)
 - [ActiveAvClass](ActiveAvClass.md)
+- [ClockedAvClass](ClockedAvClass.md)
 - [IdealAvClass](IdealAvClass.md)
 - [PassiveAvClass](PassiveAvClass.md)
 - [IdealintegIVClass](IdealintegIVClass.md)

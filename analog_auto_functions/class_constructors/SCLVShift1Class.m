@@ -1,9 +1,10 @@
 classdef SCLVShift1Class < SoftCellClass
     % Behavioral switched-capacitor level shifter with load-cap sharing.
     %
-    % Cfly stores the requested level-shift voltage during phi1. During
-    % phi2, CL samples its own voltage, merges with Cfly, and creates the
-    % final level-shift voltage through charge sharing.
+    % Cfly stores the requested level-shift voltage during phi1_fly. CL
+    % samples its own voltage during phi1_cl. During phi2, the two stored
+    % capacitor voltages merge and create the final level-shift voltage
+    % through charge sharing.
 
     properties
         Cfly {mustBeNumeric} = 1e-12
@@ -14,30 +15,33 @@ classdef SCLVShift1Class < SoftCellClass
     end
 
     properties (Hidden = true)
-        phi1 = []
+        phi1_fly = []
+        phi1_cl = []
         phi2 = []
         chart = struct()
     end
 
     methods
-        function obj = SCLVShift1Class(unique_name, Cfly, CL, phi1, phi2, path, initial_fly_delta, initial_cl_delta, simulation_mode)
-            if nargin < 6 || isempty(path)
+        function obj = SCLVShift1Class(unique_name, Cfly, CL, phi1_fly, phi1_cl, phi2, path, initial_fly_delta, initial_cl_delta, simulation_mode)
+            if nargin < 7 || isempty(path)
                 path = "";
             end
-            if nargin < 7 || isempty(initial_fly_delta)
+            if nargin < 8 || isempty(initial_fly_delta)
                 initial_fly_delta = 0;
             end
-            if nargin < 8 || isempty(initial_cl_delta)
+            if nargin < 9 || isempty(initial_cl_delta)
                 initial_cl_delta = 0;
             end
-            if nargin < 9 || isempty(simulation_mode)
+            if nargin < 10 || isempty(simulation_mode)
                 simulation_mode = "event";
             end
 
             SCLVShift1Class.validate_positive_scalar(Cfly, "Cfly");
             SCLVShift1Class.validate_nonnegative_scalar(CL, "CL");
-            SCLVShift1Class.validate_clock_phase(phi1, "phi1");
+            SCLVShift1Class.validate_clock_phase(phi1_fly, "phi1_fly");
+            SCLVShift1Class.validate_clock_phase(phi1_cl, "phi1_cl");
             SCLVShift1Class.validate_clock_phase(phi2, "phi2");
+            SCLVShift1Class.validate_no_phase_overlap(phi1_fly, phi2, "phi1_fly", "phi2");
             SCLVShift1Class.validate_finite_scalar(initial_fly_delta, "initial_fly_delta");
             SCLVShift1Class.validate_finite_scalar(initial_cl_delta, "initial_cl_delta");
             simulation_mode = SCLVShift1Class.validate_simulation_mode(simulation_mode);
@@ -46,7 +50,8 @@ classdef SCLVShift1Class < SoftCellClass
 
             obj.Cfly = Cfly;
             obj.CL = CL;
-            obj.phi1 = phi1;
+            obj.phi1_fly = phi1_fly;
+            obj.phi1_cl = phi1_cl;
             obj.phi2 = phi2;
             obj.initial_fly_delta = initial_fly_delta;
             obj.initial_cl_delta = initial_cl_delta;
@@ -69,7 +74,8 @@ classdef SCLVShift1Class < SoftCellClass
                 'CL', CL, ...
                 'initial_fly_delta', initial_fly_delta, ...
                 'initial_cl_delta', initial_cl_delta, ...
-                'phi1', phi1.export_timing(), ...
+                'phi1_fly', phi1_fly.export_timing(), ...
+                'phi1_cl', phi1_cl.export_timing(), ...
                 'phi2', phi2.export_timing());
 
             obj.local_update_block();
@@ -111,8 +117,12 @@ classdef SCLVShift1Class < SoftCellClass
             fly_delta = VB_set - VA_set;
         end
 
-        function cl_delta = predict_phi2_cl_delta(~, Vcla, Vclb)
+        function cl_delta = predict_phi1_cl_delta(~, Vcla, Vclb)
             cl_delta = Vclb - Vcla;
+        end
+
+        function cl_delta = predict_phi2_cl_delta(obj, Vcla, Vclb)
+            cl_delta = obj.predict_phi1_cl_delta(Vcla, Vclb);
         end
 
         function shared_delta = predict_phi2_shared_delta(obj, fly_delta, cl_delta)
@@ -125,19 +135,20 @@ classdef SCLVShift1Class < SoftCellClass
             VB = VA + shared_delta;
         end
 
-        function [VB, fly_delta, cl_delta, shared_delta] = predict_cycle(obj, VA_phi1, VB_set, VA_phi2, Vcla, Vclb, VA_set)
+        function [VB, fly_delta, cl_delta, shared_delta] = predict_cycle(obj, VA_phi1_fly, VB_set, VA_phi2, Vcla, Vclb, VA_set)
             if nargin < 7
                 VA_set = [];
             end
 
-            fly_delta = obj.predict_phi1_fly_delta(VA_phi1, VB_set, VA_set);
-            cl_delta = obj.predict_phi2_cl_delta(Vcla, Vclb);
+            fly_delta = obj.predict_phi1_fly_delta(VA_phi1_fly, VB_set, VA_set);
+            cl_delta = obj.predict_phi1_cl_delta(Vcla, Vclb);
             [VB, shared_delta] = obj.predict_phi2_output(VA_phi2, fly_delta, cl_delta);
         end
 
         function timing = export_clock_timing(obj)
             timing = struct( ...
-                'phi1', obj.phi1.export_timing(), ...
+                'phi1_fly', obj.phi1_fly.export_timing(), ...
+                'phi1_cl', obj.phi1_cl.export_timing(), ...
                 'phi2', obj.phi2.export_timing());
         end
     end
@@ -161,6 +172,40 @@ classdef SCLVShift1Class < SoftCellClass
             if ~isa(clock_phase, "ClockPhaseClass")
                 error("SCLVShift1Class:invalidClockPhase", ...
                     "%s must be a ClockPhaseClass object.", value_name);
+            end
+        end
+
+        function validate_no_phase_overlap(phase_a, phase_b, phase_a_name, phase_b_name)
+            if abs(phase_a.get_period() - phase_b.get_period()) > eps(max(phase_a.get_period(), phase_b.get_period()))
+                error("SCLVShift1Class:phasePeriodMismatch", ...
+                    "%s and %s must use the same period.", phase_a_name, phase_b_name);
+            end
+
+            Ts = phase_a.get_period();
+            windows_a = SCLVShift1Class.expand_phase_window(phase_a, Ts);
+            windows_b = SCLVShift1Class.expand_phase_window(phase_b, Ts);
+
+            for idx = 1:size(windows_a, 1)
+                for jdx = 1:size(windows_b, 1)
+                    overlap = min(windows_a(idx, 2), windows_b(jdx, 2)) - ...
+                        max(windows_a(idx, 1), windows_b(jdx, 1));
+                    if overlap > (1e-12 * Ts)
+                        error("SCLVShift1Class:invalidPhaseOverlap", ...
+                            "%s must not overlap %s.", phase_a_name, phase_b_name);
+                    end
+                end
+            end
+        end
+
+        function windows = expand_phase_window(clock_phase, Ts)
+            [t_start, t_stop] = clock_phase.get_track_window();
+            t_start = mod(t_start, Ts);
+            t_stop = t_start + clock_phase.get_track_time();
+
+            if t_stop <= Ts
+                windows = [t_start, t_stop];
+            else
+                windows = [t_start, Ts; 0, t_stop - Ts];
             end
         end
 
