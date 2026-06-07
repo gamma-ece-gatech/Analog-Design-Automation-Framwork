@@ -21,6 +21,8 @@ The active classes are:
 - [SampleCapClass](soft-cells/SampleCapClass.md)
 - [TrackSourceLinkClass](soft-cells/TrackSourceLinkClass.md)
 - [SwitchedCapLinkClass](soft-cells/SwitchedCapLinkClass.md)
+- [SCLVShiftClass](soft-cells/SCLVShiftClass.md)
+- [SCLVShift1Class](soft-cells/SCLVShift1Class.md)
 - [SCFBSumClass](soft-cells/SCFBSumClass.md)
 - [SCMdacClass](soft-cells/SCMdacClass.md)
 - [SCSARDACClass](soft-cells/SCSARDACClass.md)
@@ -71,6 +73,10 @@ The newer direction separates storage from connection behavior:
 - `SampleCapClass`: owns sampled capacitor state
 - `TrackSourceLinkClass`: predicts end-of-track acquisition result
 - `SwitchedCapLinkClass`: predicts end-of-share capacitor redistribution
+- `SCLVShiftClass`: stores a capacitor offset in `phi1` and applies it as
+  a level shift in `phi2`
+- `SCLVShift1Class`: extends the level shifter with load-cap sampling and
+  `Cfly`/`CL` charge sharing
 
 This is the active preferred composition style for new switched-capacitor
 experiments because it is:
@@ -147,6 +153,57 @@ It models charge-sharing behavior using capacitor-weighted charge
 conservation and a finite equalization factor over the enabled share
 window.
 
+### `SCLVShiftClass`
+
+Capacitor level-shift predictor.
+
+It stores the capacitor voltage in `phi1`:
+
+```text
+stored_delta = VB_set - VA_set
+```
+
+If `VA_set` is omitted, it uses the live `A` terminal value:
+
+```text
+stored_delta = VB_set - VA_phi1
+```
+
+Then in `phi2` it applies that stored offset:
+
+```text
+VB = VA_phi2 + stored_delta
+```
+
+This makes it a compact behavioral primitive for auto-zeroing, correlated
+double sampling, offset/noise cancellation, and charge-pump modeling.
+
+### `SCLVShift1Class`
+
+Load-aware capacitor level-shift predictor.
+
+It stores a flying-capacitor voltage in `phi1`:
+
+```text
+fly_delta = VB_set - VA_set
+```
+
+During `phi2`, the load capacitor samples:
+
+```text
+cl_delta = Vclb - Vcla
+```
+
+The two capacitors then merge by charge sharing:
+
+```text
+shared_delta = (Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)
+VB = VA_phi2 + shared_delta
+```
+
+This is useful when the output/load capacitance is part of the sampled
+charge state rather than just a probe.
+
 ### `TrackHoldClass`
 
 Legacy combined track-and-hold abstraction retained only for
@@ -177,6 +234,7 @@ Useful examples in the repository:
 - [SC_two_th_option2_sample_script.m](../examples/switched-capacitor/SC_two_th_option2_sample_script.m)
 - [SC_phi1_dual_sample_phi2_share_sample_script.m](../examples/switched-capacitor/SC_phi1_dual_sample_phi2_share_sample_script.m)
 - [SC_back_to_back_th_charge_sharing_sample_script.m](../examples/switched-capacitor/SC_back_to_back_th_charge_sharing_sample_script.m)
+- [SC_lvshift_voltage_doubler_sample_script.m](../examples/switched-capacitor/SC_lvshift_voltage_doubler_sample_script.m)
 - [SC_miller_ota_equivalent_experiment.m](../examples/experiments/SC_miller_ota_equivalent_experiment.m)
 
 These are the best current references for:
@@ -184,6 +242,7 @@ These are the best current references for:
 - two-capacitor option-2 composition
 - simultaneous sampling followed by charge sharing
 - single-capacitor option-2 track-and-hold equivalent
+- flying-capacitor level shifting with `SCLVShiftClass`
 - validating `SCOTAEquivalent` on more complicated Miller-family OTA models
 
 ## Recommended Starting Point

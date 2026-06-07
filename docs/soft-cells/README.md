@@ -74,6 +74,8 @@ Most of the active one-pagers now include:
 - [SampleCapClass](SampleCapClass.md)
 - [TrackSourceLinkClass](TrackSourceLinkClass.md)
 - [SwitchedCapLinkClass](SwitchedCapLinkClass.md)
+- [SCLVShiftClass](SCLVShiftClass.md)
+- [SCLVShift1Class](SCLVShift1Class.md)
 
 ## Suggested Reading Order
 
@@ -94,8 +96,10 @@ If you are specifically exploring sampled-data behavior, read:
 2. [SampleCapClass](SampleCapClass.md)
 3. [TrackSourceLinkClass](TrackSourceLinkClass.md)
 4. [SwitchedCapLinkClass](SwitchedCapLinkClass.md)
-5. [SCFBSumClass](SCFBSumClass.md)
-6. [SCMdacClass](SCMdacClass.md)
-7. [SCSARDACClass](SCSARDACClass.md)
-8. [SARLogicClass](SARLogicClass.md)
-9. [SCSARAdcClass](SCSARAdcClass.md)
+5. [SCLVShiftClass](SCLVShiftClass.md)
+6. [SCLVShift1Class](SCLVShift1Class.md)
+7. [SCFBSumClass](SCFBSumClass.md)
+8. [SCMdacClass](SCMdacClass.md)
+9. [SCSARDACClass](SCSARDACClass.md)
+10. [SARLogicClass](SARLogicClass.md)
+11. [SCSARAdcClass](SCSARAdcClass.md)

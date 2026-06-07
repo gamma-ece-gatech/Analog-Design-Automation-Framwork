@@ -13,6 +13,31 @@ Scope notes:
 
 ## Timeline Summary
 
+### 2026-06-07: Load-aware SC level-shift variant
+
+The switched-capacitor level-shift family now includes `SCLVShift1Class`.
+
+Main themes:
+
+- `Cfly` stores the phi1 level-shift voltage
+- `CL` samples `Vclb - Vcla` during phi2
+- phi2 output is computed from capacitor-weighted charge sharing:
+  `(Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)`
+- current status is behavioral-only and event-mode only
+
+### 2026-06-06: Switched-capacitor level-shift primitive
+
+The switched-capacitor behavioral library now has an initial
+`SCLVShiftClass` contract for capacitor level shifting.
+
+Main themes:
+
+- phi1 stores `VB_set - VA_set`, or `VB_set - VA` when `VA_set` is omitted
+- phi2 produces `VB = VA + stored_delta`
+- intended uses are auto-zeroing, correlated double sampling,
+  noise/offset cancellation, and charge-pump modeling
+- current status is behavioral-only and event-mode only
+
 ### 2026-06-01: Project-root sample cleanup
 
 The working tree now keeps the repository root focused on the four most

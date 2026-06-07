@@ -120,6 +120,8 @@ These are useful for system modeling, but they are intentionally excluded from t
 - `SampleCapClass`
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
+- `SCLVShiftClass`
+- `SCLVShift1Class`
 - `SCFBSumClass`
 - `SCMdacClass`
 - `SCSARDACClass`
@@ -134,6 +136,8 @@ These are the current sampled-data and switched-capacitor modeling blocks:
 - `SampleCapClass`
 - `TrackSourceLinkClass`
 - `SwitchedCapLinkClass`
+- `SCLVShiftClass`
+- `SCLVShift1Class`
 - `SCFBSumClass`
 - `SCMdacClass`
 - `SCSARDACClass`
@@ -278,6 +282,61 @@ What makes it special:
 See also:
 
 - [soft-cells/SwitchedCapLinkClass.md](soft-cells/SwitchedCapLinkClass.md)
+
+### `SCLVShiftClass`
+
+- `Role`: switched-capacitor level shifter
+- `Signal flow`: `VA`, optional `VA_set`, and `VB_set` to shifted output `VB`
+- `Use it when`: you want auto-zeroing, correlated double sampling, noise-cancellation, or charge-pump style behavior at the sampled-data level
+- `Avoid it when`: switch-level effects such as charge injection, feedthrough, leakage, or finite-resistance acquisition must be modeled explicitly
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCLVShiftClass(name, Cshift, phi1, phi2, model_path, initial_delta, simulation_mode)
+```
+
+What makes it special:
+
+- stores `VB_set - VA_set` across the capacitor in `phi1`
+- uses the live `VA` value as `VA_set` when the `VA_set` input is omitted
+- produces `VB = VA + VB_set - VA_set` in `phi2`
+- creates the paired `analog_soft_cells/SC LV Shift` Simulink block when a
+  model path is supplied
+
+See also:
+
+- [soft-cells/SCLVShiftClass.md](soft-cells/SCLVShiftClass.md)
+
+### `SCLVShift1Class`
+
+- `Role`: switched-capacitor level shifter with explicit load-cap charge sharing
+- `Signal flow`: `VA`, optional `VA_set`, `VB_set`, `Vcla`, and `Vclb` to shifted output `VB`
+- `Use it when`: the level-shift result should include charge sharing between a flying capacitor and a load capacitor
+- `Avoid it when`: the load capacitor can be treated as an ideal high-impedance observation node
+- `Behavioral model`: yes
+- `Netlisting`: no
+
+Constructor:
+
+```matlab
+SCLVShift1Class(name, Cfly, CL, phi1, phi2, model_path, initial_fly_delta, initial_cl_delta, simulation_mode)
+```
+
+What makes it special:
+
+- stores `fly_delta = VB_set - VA_set` on `Cfly` during `phi1`
+- samples `cl_delta = Vclb - Vcla` on `CL` during `phi2`
+- computes `shared_delta = (Cfly*fly_delta + CL*cl_delta) / (Cfly + CL)`
+- produces `VB = VA + shared_delta`
+- creates the paired `analog_soft_cells/LV Shift 1` Simulink block when a
+  model path is supplied
+
+See also:
+
+- [soft-cells/SCLVShift1Class.md](soft-cells/SCLVShift1Class.md)
 
 ### `SCFBSumClass`
 

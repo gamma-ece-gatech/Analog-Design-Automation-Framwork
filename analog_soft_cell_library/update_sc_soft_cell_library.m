@@ -12,6 +12,8 @@ set_param(lib_name, 'Lock', 'off');
 local_rebuild_sample_cap_block(lib_name);
 local_rebuild_track_source_link_block(lib_name);
 local_rebuild_switched_cap_link_block(lib_name);
+local_rebuild_sc_lvshift_block(lib_name);
+local_rebuild_lvshift1_block(lib_name);
 local_rebuild_sc_fb_sum_block(lib_name);
 local_rebuild_sc_dac_block(lib_name);
 local_rebuild_sc_sar_dac_block(lib_name);
@@ -132,6 +134,150 @@ add_line(subsys, 'Vavg/1', 'V2 Next/1');
 add_line(subsys, 'Weight 2/1', 'V2 Next/2');
 add_line(subsys, 'V1 Next/1', 'v1_next/1');
 add_line(subsys, 'V2 Next/1', 'v2_next/1');
+end
+
+function local_rebuild_sc_lvshift_block(lib_name)
+block_path = lib_name + "/SC LV Shift";
+local_replace_with_subsystem(block_path, [1600 740 1810 880]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/VA'], 'Position', [35 48 65 62]);
+add_block('simulink/Sources/In1', [subsys '/VA_set'], 'Position', [35 98 65 112]);
+add_block('simulink/Sources/In1', [subsys '/VB_set'], 'Position', [35 148 65 162]);
+add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 198 65 212]);
+add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 248 65 262]);
+add_block('simulink/Sources/Constant', [subsys '/InitialDelta'], ...
+    'Value', '0', 'Position', [45 305 95 335]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/LV Shift Update'], ...
+    'Position', [180 88 455 292]);
+add_block('simulink/Sinks/Out1', [subsys '/VB'], 'Position', [525 143 555 157]);
+add_block('simulink/Sinks/Out1', [subsys '/stored_delta'], 'Position', [525 223 555 237]);
+
+local_set_matlab_function_script([subsys '/LV Shift Update'], [
+    "function [vb, stored_delta_out] = fcn(va, va_set, vb_set, phi1, phi2, initial_delta)"
+    "persistent stored_delta output_state phi1_prev initialized"
+    ""
+    "if isempty(initialized)"
+    "    stored_delta = initial_delta;"
+    "    output_state = vb_set;"
+    "    phi1_prev = phi1;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
+    "    stored_delta = vb_set - va_set;"
+    "end"
+    ""
+    "if phi2 > 0.5"
+    "    output_state = va + stored_delta;"
+    "elseif phi1 > 0.5"
+    "    output_state = vb_set;"
+    "end"
+    ""
+    "vb = output_state;"
+    "stored_delta_out = stored_delta;"
+    "phi1_prev = phi1;"
+]);
+
+add_line(subsys, 'VA/1', 'LV Shift Update/1');
+add_line(subsys, 'VA_set/1', 'LV Shift Update/2');
+add_line(subsys, 'VB_set/1', 'LV Shift Update/3');
+add_line(subsys, 'phi1/1', 'LV Shift Update/4');
+add_line(subsys, 'phi2/1', 'LV Shift Update/5');
+add_line(subsys, 'InitialDelta/1', 'LV Shift Update/6');
+add_line(subsys, 'LV Shift Update/1', 'VB/1');
+add_line(subsys, 'LV Shift Update/2', 'stored_delta/1');
+end
+
+function local_rebuild_lvshift1_block(lib_name)
+block_path = lib_name + "/LV Shift 1";
+local_replace_with_subsystem(block_path, [1840 740 2070 900]);
+subsys = char(block_path);
+
+local_delete_default_subsystem_contents(subsys);
+
+add_block('simulink/Sources/In1', [subsys '/VA'], 'Position', [35 38 65 52]);
+add_block('simulink/Sources/In1', [subsys '/VA_set'], 'Position', [35 88 65 102]);
+add_block('simulink/Sources/In1', [subsys '/VB_set'], 'Position', [35 138 65 152]);
+add_block('simulink/Sources/In1', [subsys '/Vcla'], 'Position', [35 188 65 202]);
+add_block('simulink/Sources/In1', [subsys '/Vclb'], 'Position', [35 238 65 252]);
+add_block('simulink/Sources/In1', [subsys '/phi1'], 'Position', [35 288 65 302]);
+add_block('simulink/Sources/In1', [subsys '/phi2'], 'Position', [35 338 65 352]);
+add_block('simulink/Sources/Constant', [subsys '/Cfly'], ...
+    'Value', '1e-12', 'Position', [45 395 100 425]);
+add_block('simulink/Sources/Constant', [subsys '/CL'], ...
+    'Value', '1e-12', 'Position', [45 445 100 475]);
+add_block('simulink/Sources/Constant', [subsys '/InitialFlyDelta'], ...
+    'Value', '0', 'Position', [45 495 120 525]);
+add_block('simulink/Sources/Constant', [subsys '/InitialCLDelta'], ...
+    'Value', '0', 'Position', [45 545 120 575]);
+
+add_block('simulink/User-Defined Functions/MATLAB Function', [subsys '/LV Shift Share Update'], ...
+    'Position', [190 98 510 392]);
+add_block('simulink/Sinks/Out1', [subsys '/VB'], 'Position', [585 153 615 167]);
+add_block('simulink/Sinks/Out1', [subsys '/fly_delta'], 'Position', [585 223 615 237]);
+add_block('simulink/Sinks/Out1', [subsys '/cl_delta'], 'Position', [585 293 615 307]);
+add_block('simulink/Sinks/Out1', [subsys '/shared_delta'], 'Position', [585 363 615 377]);
+
+local_set_matlab_function_script([subsys '/LV Shift Share Update'], [
+    "function [vb, fly_delta_out, cl_delta_out, shared_delta_out] = fcn(va, va_set, vb_set, vcla, vclb, phi1, phi2, cfly, cl, initial_fly_delta, initial_cl_delta)"
+    "persistent fly_delta cl_delta shared_delta output_state phi1_prev initialized"
+    "total_cap = cfly + cl;"
+    ""
+    "if isempty(initialized)"
+    "    fly_delta = initial_fly_delta;"
+    "    cl_delta = initial_cl_delta;"
+    "    if total_cap > 0"
+    "        shared_delta = (cfly * fly_delta + cl * cl_delta) / total_cap;"
+    "    else"
+    "        shared_delta = 0;"
+    "    end"
+    "    output_state = vb_set;"
+    "    phi1_prev = phi1;"
+    "    initialized = true;"
+    "end"
+    ""
+    "if (phi1_prev > 0.5) && (phi1 <= 0.5)"
+    "    fly_delta = vb_set - va_set;"
+    "end"
+    ""
+    "if phi2 > 0.5"
+    "    cl_delta = vclb - vcla;"
+    "    if total_cap > 0"
+    "        shared_delta = (cfly * fly_delta + cl * cl_delta) / total_cap;"
+    "    else"
+    "        shared_delta = 0;"
+    "    end"
+    "    output_state = va + shared_delta;"
+    "elseif phi1 > 0.5"
+    "    output_state = vb_set;"
+    "end"
+    ""
+    "vb = output_state;"
+    "fly_delta_out = fly_delta;"
+    "cl_delta_out = cl_delta;"
+    "shared_delta_out = shared_delta;"
+    "phi1_prev = phi1;"
+]);
+
+add_line(subsys, 'VA/1', 'LV Shift Share Update/1');
+add_line(subsys, 'VA_set/1', 'LV Shift Share Update/2');
+add_line(subsys, 'VB_set/1', 'LV Shift Share Update/3');
+add_line(subsys, 'Vcla/1', 'LV Shift Share Update/4');
+add_line(subsys, 'Vclb/1', 'LV Shift Share Update/5');
+add_line(subsys, 'phi1/1', 'LV Shift Share Update/6');
+add_line(subsys, 'phi2/1', 'LV Shift Share Update/7');
+add_line(subsys, 'Cfly/1', 'LV Shift Share Update/8');
+add_line(subsys, 'CL/1', 'LV Shift Share Update/9');
+add_line(subsys, 'InitialFlyDelta/1', 'LV Shift Share Update/10');
+add_line(subsys, 'InitialCLDelta/1', 'LV Shift Share Update/11');
+add_line(subsys, 'LV Shift Share Update/1', 'VB/1');
+add_line(subsys, 'LV Shift Share Update/2', 'fly_delta/1');
+add_line(subsys, 'LV Shift Share Update/3', 'cl_delta/1');
+add_line(subsys, 'LV Shift Share Update/4', 'shared_delta/1');
 end
 
 function local_rebuild_sc_fb_sum_block(lib_name)
