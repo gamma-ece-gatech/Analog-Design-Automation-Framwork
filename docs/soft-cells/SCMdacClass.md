@@ -36,6 +36,18 @@ flowchart LR
 mdac = SCMdacClass(name, ota_spec, sample_caps, Cf, CL, phi1, phi2, vrefp, vrefn, vcm, Cpar_in, initial_sampled_input, mymodel, "waveform", "tf");
 ```
 
+For binary MDAC arrays, the helper includes the dummy unit-cap position at
+the end:
+
+```matlab
+sample_caps = SCMdacClass.binary_weighted_caps(4, unit_cap);
+% [8 4 2 1 1] * unit_cap
+```
+
+The first four entries are decoded from the digital code. The final `1C`
+entry is held at `VCM`, included in `sum(Cs)`, and reported through
+`get_dummy_cap_indices()`.
+
 ## When To Use It
 
 - You want a compact pipelined-ADC residue-amplifier model.
@@ -57,8 +69,8 @@ with the code-dependent DAC level:
 VDAC = sum_i Cs_i * VDAC_i / sum(Cs)
 ```
 
-where each `VDAC_i` is decoded from the digital code onto `VrefP` or
-`VrefN`.
+where each code-controlled `VDAC_i` is decoded from the digital code onto
+`VrefP` or `VrefN`; a trailing dummy cap, when present, stays at `VCM`.
 
 The finite-DC-gain target during `phi2` is:
 
@@ -116,6 +128,9 @@ For detailed residue-settling inspection, the class now exposes:
 
 - `predict_phi2_waveform(vin_sampled, code, vout_prev, num_points)`
 - `predict_cycle_waveform(vin_sampled, code, vout_prev, num_points_per_phase)`
+- `get_physical_cap_array()`
+- `get_code_cap_count()`
+- `get_dummy_cap_indices()`
 - `get_phi2_loopgain_frequency_response(freq_hz)`
 - `get_phi2_phase_margin()`
 - `report_phi2_loopgain(freq_hz)`

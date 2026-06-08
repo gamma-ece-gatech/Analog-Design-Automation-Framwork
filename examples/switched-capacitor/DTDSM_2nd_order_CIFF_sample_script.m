@@ -18,6 +18,9 @@
 % - the non-reset Cf behavior of SCMdacClass and SCFBSumClass is held
 %   internally by the library blocks' persistent state
 
+% Optional wrapper scripts can predefine dtdsm_run_configuration to run the
+% same topology in different SC simulation modes or settling models. When no
+% wrapper is present, this script uses the event-mode CIFF sample settings.
 if exist('dtdsm_run_configuration', 'var')
     run_cfg = dtdsm_run_configuration;
 else
@@ -39,6 +42,9 @@ warning('off', 'all');
 warning('on', 'SoftCells:general');
 
 %% PARAMETERS
+% The modulator is clocked by two nonoverlapping phases at Fs. Each loop
+% iteration samples the input/feedback in one phase and transfers charge in
+% the other, so all state updates are tied to phi1/phi2 edge events.
 Fs = 10e6;
 N_cycles = 1024;
 nbits = 4;
@@ -49,7 +55,8 @@ vrefp = 0.5;
 vrefn = -0.5;
 
 % Use a modest coherent sine so the behavioral loop stays well inside the
-% quantizer range for a first architecture-level shakeout.
+% quantizer range for a first architecture-level shakeout. The 11/1024 bin
+% choice also makes the sampled-code FFT easier to interpret.
 fin = Fs * 11 / 1024;
 vin_amp = 0.18;
 vin_offset = vcm;
@@ -57,6 +64,10 @@ vin_offset = vcm;
 % Integrator 1: MDAC-like SC integrator with gain = sum(Cs)/Cf = 1.
 % For an N-bit quantizer, the feedback DAC in int1 must expose N weighted
 % capacitors so the full code word is actually used.
+% This stage performs input sampling and feedback-DAC subtraction in one
+% shell: Vin is sampled during phi1, the previous quantizer code switches
+% the cap array during phi2, and the non-reset feedback capacitor integrates
+% the residue.
 int1_sample_caps = SCMdacClass.binary_weighted_caps(nbits, unit_cap);
 int1_Cf = sum(int1_sample_caps);
 int1_CL = 0;
@@ -64,6 +75,9 @@ int1_Cpar_in = 0;
 int1_reset_feedback_each_phi1 = false;
 
 % Integrator 2: SCFBSum integrator with gain = Cs/Cf = 1.
+% It samples int1 during phi2 and transfers/integrates during phi1. This
+% opposite phase ordering avoids direct feedthrough through both integrators
+% in the same half-cycle.
 int2_Cs = unit_cap;
 int2_Cf = unit_cap;
 int2_CL = 0;
@@ -75,6 +89,8 @@ int2_operation_mode = "delayed";
 % then phi1 passes the int2 output in non-delayed mode while transferring
 % charge. The non-delayed path is inherently inverting in SCFBSumClass, so
 % we apply an explicit second flip on the int2 branch to realize int1+int2.
+% The quantizer therefore sees a feedforward sum of the first and second
+% loop-filter states, which is the "FF" part of CIFF.
 sum_Cs = [unit_cap unit_cap];
 sum_Cf = unit_cap;
 sum_CL = 0;
@@ -85,6 +101,8 @@ sum_operation_modes = ["delayed" "non_delayed"];
 
 % Use explicit IdealGm OTA abstractions for the integrators and size them
 % for near-complete settling over the active clock windows.
+% The large gm/rout values make this script mostly about loop topology and
+% SC timing. Lower values can be used later to study finite-settling effects.
 integ_ota_gm = 10e-3;
 integ_ota_rout = 1e9;
 sum_ota_gm = 10e-3;
@@ -102,6 +120,8 @@ vin_ts = timeseries(vin_plot(:), t_sim(:));
 vin_ts = setinterpmethod(vin_ts, 'linear');
 
 %% BUILD SIMULINK MODEL
+% Rebuild the library before instantiating blocks so the generated MATLAB
+% Function internals match the current class definitions.
 update_sc_soft_cell_library();
 
 mymodel = run_cfg.model_name;
@@ -135,16 +155,24 @@ add_block('simulink/Discrete/Memory', mymodel + "/code_fb_memory");
 set_param(mymodel + "/code_fb_memory", 'X0', num2str(quantizer_initial_code));
 set_param(mymodel + "/code_fb_memory", 'Position', [930 92 980 118]);
 
+% int1 is the input/feedback-DAC integrator. Its code input is driven by the
+% delayed quantizer output below, so it subtracts the previous conversion's
+% DAC value from the current input sample.
 int1 = SCMdacClass("int1", int1_ota, int1_sample_caps, int1_Cf, int1_CL, ...
     phi1, phi2, vrefp, vrefn, vcm, int1_Cpar_in, vcm, mymodel, ...
     run_cfg.simulation_mode, run_cfg.settling_method, int1_reset_feedback_each_phi1);
 set_param(int1.get_block_path(), 'Position', [220 62 450 202]);
 
+% int2 is a plain SC integrator. It receives int1 through series_route so
+% upstream/downstream loading metadata remains consistent.
 int2 = SCFBSumClass("int2", int2_ota, int2_Cs, int2_Cf, int2_CL, ...
     phi2, phi1, vcm, int2_reset_feedback_each_phi1, mymodel, ...
     run_cfg.simulation_mode, run_cfg.settling_method, 1, int2_sampling_topology, int2_operation_mode);
 set_param(int2.get_block_path(), 'Position', [480 232 700 362]);
 
+% sumff is the CIFF feedforward summer. Input 1 is a delayed sample of int1;
+% input 2 is the live int2 path with sign correction, so the quantizer input
+% approximates int1 + int2 at the decision instant.
 sumff = SCFBSumClass("sumff", sum_ota, sum_Cs, sum_Cf, sum_CL, ...
     phi2, phi1, vcm, sum_reset_feedback_each_phi1, mymodel, ...
     run_cfg.simulation_mode, run_cfg.settling_method, sum_input_signs, sum_sampling_topology, sum_operation_modes);
@@ -159,6 +187,9 @@ int2.set_downstream_sampling_load_contribution("sumff_live_cs", sumff.Cs(2));
 adc1 = IdealQuantizerClass("adc1", nbits, phi1, vrefp, vrefn, quantizer_initial_code, mymodel, "event");
 set_param(adc1.get_block_path(), 'Position', [1010 82 1210 182]);
 
+% Workspace monitors are placed on every architectural state: input,
+% integrator states, feedforward sum, quantizer output, feedback code, and
+% both clock phases.
 sc_add_toworkspace(mymodel, "vin_mon", "vin_mon", [165 32 275 62]);
 sc_add_toworkspace(mymodel, "int1_mon", "int1_mon", [480 32 590 62]);
 sc_add_toworkspace(mymodel, "int2_mon", "int2_mon", [730 232 840 262]);
@@ -188,6 +219,8 @@ add_line(mymodel, 'phi1_gate/1', 'sumff/3');
 add_line(mymodel, 'sumff/1', 'sum_mon/1');
 series_route(sumff, 1, adc1, 1, mymodel);
 
+% The quantizer samples on phi1. Its output is both monitored directly and
+% delayed by one Memory block before feeding int1's DAC code input.
 add_line(mymodel, 'phi1_gate/1', 'adc1/2');
 add_line(mymodel, 'adc1/1', 'code_mon/1');
 add_line(mymodel, 'adc1/1', 'code_fb_memory/1');
@@ -201,6 +234,8 @@ Simulink.BlockDiagram.arrangeSystem(mymodel);
 save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
 
 %% RUN
+% Request output on the dense t_sim grid so the plotted waveforms show both
+% phase activity and event-driven state updates.
 simout = sim(mymodel, ...
     'StopTime', num2str(Tstop), ...
     'OutputOption', 'SpecifiedOutputTimes', ...
@@ -236,6 +271,9 @@ sampled_sum = sum_sim(sample_idx);
 sampled_code_centered = sampled_code - mean(sampled_code);
 
 %% PLOT
+% The first figure is a time-domain sanity check: integrator states should
+% remain bounded, the feedforward sum should drive the quantizer, and the
+% feedback code should lag the quantizer output by one Memory state.
 fig = figure('Visible', 'on');
 tiledlayout(5, 1);
 
@@ -301,6 +339,9 @@ fprintf('Integrator 1 downstream sampling load = %0.3e F\n', int1.get_downstream
 fprintf('Integrator 2 downstream sampling load = %0.3e F\n', int2.get_downstream_sampling_load());
 fprintf('Sampled output points captured = %d\n', sample_count);
 
+% Extract the true output sequence at the quantizer decision edge. This is
+% the sequence used for the sampled-code plot and FFT, rather than every
+% dense solver output point.
 sampled_fig = figure('Visible', 'on');
 tiledlayout(2, 1);
 
@@ -330,11 +371,18 @@ fprintf('Saved sampled-output plot to %s\n', sampled_plot_path);
 fprintf('Saved sampled-output MATLAB figure to %s\n', sampled_fig_path);
 
 fft_len = sample_count;
+
+% Window the centered output code before the FFT. This script uses a
+% coherent input, but the Hann window keeps the diagnostic robust if the
+% run configuration is later changed to a non-coherent tone or shorter run.
 window = hann(fft_len);
 windowed_code = sampled_code_centered(:) .* window(:);
 fft_mag = abs(fft(windowed_code));
 half_bins = floor(fft_len / 2);
 fft_freq_hz = (0:(half_bins - 1)).' * (Fs / fft_len);
+
+% Normalize to the largest plotted FFT bin. This is a quick dBFS-like view
+% for architecture debugging, not a calibrated SNR/ENOB measurement.
 fft_mag_db = 20 * log10(max(fft_mag(1:half_bins), 1e-12) / max(max(fft_mag(1:half_bins)), 1e-12));
 
 fft_fig = figure('Visible', 'on');

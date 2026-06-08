@@ -14,6 +14,7 @@ assert(adc.compare(-0.01) == 0);
 assert(adc.compare(0.01) == 1);
 assert(abs(adc.dac.dummy_cap - 1e-12) < eps);
 assert(abs(adc.dac.get_total_cap() - 16e-12) < eps);
+assert(isequal(adc.dac.get_physical_cap_array(), 1e-12 * [8 4 2 1 1]));
 
 res_mid = adc.predict_conversion(0);
 assert(abs(res_mid.vtop_before_first_compare) < 1e-12);

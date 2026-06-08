@@ -18,6 +18,7 @@ classdef SCDacClass < SoftCellClass
         parasitic_cap {mustBeNumeric} = 0
         initial_sampled_input {mustBeNumeric} = 0
         simulation_mode string = "event"
+        physical_cap_array {mustBeNumeric} = 1e-12
     end
 
     properties (Hidden = true)
@@ -41,9 +42,6 @@ classdef SCDacClass < SoftCellClass
             if nargin < 7 || isempty(vcm)
                 vcm = 0;
             end
-            if nargin < 8 || isempty(dummy_cap)
-                dummy_cap = 0;
-            end
             if nargin < 9 || isempty(parasitic_cap)
                 parasitic_cap = 0;
             end
@@ -60,6 +58,9 @@ classdef SCDacClass < SoftCellClass
             SCDacClass.validate_clock_phase(sample_phase, "sample_phase");
             SCDacClass.validate_clock_phase(redistribute_phase, "redistribute_phase");
             bit_caps = SCDacClass.validate_bit_caps(bit_caps);
+            if nargin < 8 || isempty(dummy_cap)
+                dummy_cap = min(bit_caps);
+            end
             SCDacClass.validate_nonnegative_scalar(dummy_cap, "dummy_cap");
             SCDacClass.validate_nonnegative_scalar(parasitic_cap, "parasitic_cap");
             simulation_mode = SCDacClass.validate_simulation_mode(simulation_mode);
@@ -93,6 +94,7 @@ classdef SCDacClass < SoftCellClass
                 'model_type', "behavioral only", ...
                 'simulation_mode', simulation_mode, ...
                 'bit_caps', obj.bit_caps, ...
+                'physical_cap_array', obj.physical_cap_array, ...
                 'normalized_weights', obj.normalized_weights, ...
                 'vrefp', vrefp, ...
                 'vrefn', vrefn, ...
@@ -117,10 +119,25 @@ classdef SCDacClass < SoftCellClass
             weights = obj.normalized_weights;
         end
 
+        function cap_array = get_physical_cap_array(obj)
+            cap_array = obj.physical_cap_array;
+        end
+
         function set_bit_caps(obj, bit_caps)
             obj.bit_caps = SCDacClass.validate_bit_caps(bit_caps);
             obj.local_update_weights();
             obj.chart.bit_caps = obj.bit_caps;
+            obj.chart.physical_cap_array = obj.physical_cap_array;
+            obj.chart.normalized_weights = obj.normalized_weights;
+            obj.local_update_block();
+        end
+
+        function set_dummy_cap(obj, dummy_cap)
+            SCDacClass.validate_nonnegative_scalar(dummy_cap, "dummy_cap");
+            obj.dummy_cap = dummy_cap;
+            obj.local_update_weights();
+            obj.chart.dummy_cap = obj.dummy_cap;
+            obj.chart.physical_cap_array = obj.physical_cap_array;
             obj.chart.normalized_weights = obj.normalized_weights;
             obj.local_update_block();
         end
@@ -159,6 +176,10 @@ classdef SCDacClass < SoftCellClass
                     "The total DAC capacitance must be positive.");
             end
             obj.normalized_weights = obj.bit_caps / obj.total_cap;
+            obj.physical_cap_array = obj.bit_caps;
+            if obj.dummy_cap > 0
+                obj.physical_cap_array = [obj.physical_cap_array, obj.dummy_cap];
+            end
         end
 
         function local_update_block(obj)

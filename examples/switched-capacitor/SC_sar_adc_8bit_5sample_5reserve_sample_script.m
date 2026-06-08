@@ -7,6 +7,16 @@
 % The SCLVShift1Class block sits between the CDAC output and comparator
 % input. Its CL branch samples Vcla = -16 * VB_final and Vclb = 0 during
 % phases 15:19, creating a one-cycle residue term for noise-shaping work.
+%
+% Compared with SC_sar_adc_sample_script.m, this example adds two ideas:
+%   1. the SAR frame has explicitly reserved post-conversion slots; and
+%   2. the comparator input includes a stored residue from the previous
+%      frame. That state is what makes the loop behave like a first-order
+%      error-feedback / noise-shaping SAR model.
+%
+% The code-only predictor below mirrors the intended event sequence. The
+% Simulink model then checks that the soft-cell blocks publish the same
+% final code stream and assert the reserved phase at the expected time.
 
 clearvars -except sar_case_vin_samples sar_case_pts_per_slot sar_case_plot_fft sar_case_tag;
 clc; fclose('all');
@@ -20,6 +30,11 @@ warning('off', 'all');
 warning('on', 'SoftCells:general');
 
 %% PARAMETERS
+% The phase frame is:
+%   1:5   input sampling / Cfly sampling
+%   6     initial CDAC redistribution before the first comparison
+%   7:14  eight MSB-to-LSB SAR comparison phases
+%   15:19 reserved residue-sampling phases for the CL branch
 nbits = 8;
 sample_phase_count = 5;
 reserved_phase_count = 5;
@@ -28,6 +43,12 @@ frame_rate = 10e6;
 Fs = frame_rate * Nphases;
 phase_nonoverlap = 0.1;
 unit_cap = 1e-12;
+
+% SCLVShift1 has two stored-cap paths. Cfly samples the live DAC top plate
+% during phases 1:5. CL samples a scaled version of the previous final
+% comparator input during phases 15:19. The Cfly:CL = 15:1 choice and
+% residue_gain = -16 make the stored CL term inject a first-order residue
+% correction into the next conversion frame.
 Cfly = 15e-12;
 CL = 1e-12;
 residue_gain = -16;
@@ -37,6 +58,10 @@ vrefn = -1.0;
 vcm = 0.0;
 cmp_offset = 0.0;
 custom_phases = struct('phi_ns_reserved', 15:19);
+
+% Default to a zero-input smoke case. Wrapper scripts can override the
+% waveform, sample density, FFT request, and output tag by predefining the
+% sar_case_* variables before running this file.
 vin_samples = 0+zeros(1, 10);
 pts_per_slot = 18;
 if exist('sar_case_vin_samples', 'var') && ~isempty(sar_case_vin_samples)
@@ -72,12 +97,19 @@ reserved_ref_plot = zeros(size(t_sim));
 conversion_results = cell(1, num_frames);
 cl_delta_state = 0;
 for idx = 1:num_frames
+    % cl_delta_state is the one-frame memory term. It starts at zero for
+    % the first frame, then becomes the CL-stored residue sampled from the
+    % previous final comparator input.
     conversion_results{idx} = local_predict_lvshift_conversion( ...
         adc_ref, vin_samples(idx), Cfly, CL, cl_delta_state, ...
         residue_gain * double(enable_residue_feedback));
     cl_delta_state = conversion_results{idx}.next_cl_delta;
 end
 
+% Generate a dense reference trace at the exact times used for Simulink
+% output. The trace separates Vtop (raw CDAC top plate) from Vcmp (after the
+% level-shift residue term) so it is easy to see what the comparator
+% actually resolves.
 for k = 1:numel(t_sim)
     t_now = min(t_sim(k), Tstop - eps);
     frame_idx = min(floor(t_now / Tframe) + 1, num_frames);
@@ -90,15 +122,23 @@ for k = 1:numel(t_sim)
     reserved_ref_plot(k) = phase_info.custom.phi_ns_reserved;
 
     if phase_info.phi_comp
+        % Comparator phases are the active SAR bit trials. trial_position is
+        % MSB-first, matching the vectors returned by the code-only
+        % predictor.
         trial_position = nbits - phase_info.trial_bit + 1;
         vtop_ref_plot(k) = result.trial_vtop(trial_position);
         vcmp_ref_plot(k) = result.trial_vcmp(trial_position);
         cmp_ref_plot(k) = result.comparator_decisions(trial_position);
     elseif phase_info.phi_redistribute
+        % Before the first bit trial, the CDAC has redistributed with all
+        % bit states unresolved. The comparator already sees the stored
+        % residue term, so Vcmp may differ from Vtop.
         vtop_ref_plot(k) = result.vtop_before_first_compare;
         vcmp_ref_plot(k) = result.vcmp_before_first_compare;
         cmp_ref_plot(k) = cmp_ref_plot(max(k - 1, 1));
     elseif phase_index > adc_ref.logic.trial_phase_indices(end)
+        % Once conversion is complete, the final code is held while the
+        % reserved phases sample residue for the next frame.
         vtop_ref_plot(k) = adc_ref.dac.predict_output(result.vin_sampled, result.final_bit_states);
         vcmp_ref_plot(k) = result.final_vcmp;
         cmp_ref_plot(k) = cmp_ref_plot(max(k - 1, 1));
@@ -120,6 +160,8 @@ vin_ts = timeseries(vin_plot(:), t_sim(:));
 vin_ts = setinterpmethod(vin_ts, 'zoh');
 
 %% BUILD SIMULINK MODEL
+% Rebuild the library so the model uses the same generated MATLAB Function
+% bodies as the current class constructors.
 update_sc_soft_cell_library();
 
 mymodel = "SC_sar_adc_8bit_5sample_5reserve_sample";
@@ -142,11 +184,19 @@ logic1 = SARLogicClass("logic1", nbits, Nphases, Fs, sample_phase_count, ...
     custom_phases, mymodel, phase_nonoverlap);
 set_param(logic1.get_block_path(), 'Position', [220 60 450 355]);
 
+% The DAC is the regular SAR CDAC: only the nbits code-controlled caps are
+% driven by logic1, while its physical cap array still includes the default
+% trailing dummy unit cap.
 dac1 = SCSARDACClass("dac1", nbits, unit_cap, logic1.phase_clocks{1}, ...
     logic1.phase_clocks{logic1.redistribute_phase_index}, ...
     vrefp, vrefn, vcm, [], 0, 0, mymodel, "event");
 set_param(dac1.get_block_path(), 'Position', [540 125 750 255]);
 
+% Level-shift timing:
+%   phi1_fly samples the CDAC top plate during the normal sample window.
+%   phi1_cl samples the scaled residue during the reserved window.
+%   phi2_lv stays active from redistribution through the reserved phases so
+%   the comparator input is continuously formed from the stored deltas.
 phi1_fly = ClockPhaseClass("phi_sample_1_to_5", frame_rate, ...
     sample_phase_count / Nphases, 0, phase_nonoverlap / Nphases);
 phi1_cl = ClockPhaseClass("phi_reserved_15_to_19", frame_rate, ...
@@ -161,11 +211,18 @@ lv1 = SCLVShift1Class("lv_residue", Cfly, CL, phi1_fly, phi1_cl, phi2_lv, ...
 set_param(lv1.get_block_path(), 'Position', [800 92 1015 292]);
 
 if enable_residue_feedback
+    % ClockedAvClass samples VB_final during the reserved phase and produces
+    % Vcla = residue_gain * VB_final. With residue_gain = -16 and Vclb = 0,
+    % CL stores the negative scaled residue used on the next frame.
     residue_gain1 = ClockedAvClass("residue_gain16", residue_gain, Inf, 0, 1, ...
         phi1_cl, mymodel, 0, "rising");
     set_param(residue_gain1.get_block_path(), 'Position', [1110 295 1210 345]);
 end
 
+% The DAC convert window combines initial redistribution, bit comparisons,
+% and reserved post-conversion phases. The LV-shift convert window also
+% includes the custom reserved phase so CL can be updated after the SAR code
+% has settled.
 add_block('simulink/Logic and Bit Operations/Logical Operator', mymodel + "/phi_convert_or");
 set_param(mymodel + "/phi_convert_or", 'Operator', 'OR', 'Inputs', '2', ...
     'Position', [485 212 530 256]);
@@ -182,6 +239,9 @@ set_param(mymodel + "/cmp_threshold", 'Value', num2str(vcm + cmp_offset), ...
     'Position', [1040 220 1095 250]);
 add_block('simulink/Sources/Constant', mymodel + "/zero_src");
 set_param(mymodel + "/zero_src", 'Value', '0', 'Position', [760 322 815 348]);
+
+% Monitor both Vtop and Vcmp. Vtop is useful for checking the raw SAR CDAC;
+% Vcmp is the actual comparator input after residue-memory injection.
 sc_add_toworkspace(mymodel, "code_mon", "code_mon", [500 18 620 48]);
 sc_add_toworkspace(mymodel, "done_mon", "done_mon", [500 340 620 370]);
 sc_add_toworkspace(mymodel, "reserved_mon", "reserved_mon", [500 385 620 415]);
@@ -201,6 +261,16 @@ add_line(mymodel, 'phi_convert_or/1', 'phi_lvshift_or/1');
 add_line(mymodel, 'logic1/11', 'phi_lvshift_or/2');
 add_line(mymodel, 'dac1/1', 'vtop_mon/1');
 add_line(mymodel, 'dac1/1', 'lv_residue/1');
+
+% SCLVShift1 port map used here:
+%   1 VA input       = CDAC top plate
+%   2 VB_set         = 0
+%   3 VA_set         = 0
+%   4 Vcla           = scaled residue when feedback is enabled
+%   5 Vclb           = 0
+%   6 phi1_fly gate  = sample phases 1:5
+%   7 phi1_cl gate   = reserved phases 15:19
+%   8 phi2 gate      = active comparator-input formation window
 add_line(mymodel, 'zero_src/1', 'lv_residue/2');
 add_line(mymodel, 'zero_src/1', 'lv_residue/3');
 if enable_residue_feedback
@@ -254,6 +324,9 @@ vcmp_sim = vcmp_data.signals.values;
 vcla_sim = vcla_data.signals.values;
 
 %% CHECK
+% The final code is the held code at the end of each frame. A warning is
+% emitted if a done pulse is missing, but the end-of-frame value is still
+% captured so long FFT-style runs can continue.
 final_codes = zeros(1, num_frames);
 for idx = 1:num_frames
     frame_start = (idx - 1) * Tframe;
@@ -280,14 +353,23 @@ else
         mat2str(final_codes(1:8)), mat2str(final_codes(end-7:end)), num_frames);
 end
 if ~isequal(final_codes, reference_codes)
+    % The code-only predictor intentionally models the ideal event sequence.
+    % The Simulink diagram includes explicit Memory elements in the
+    % LV-shift/comparator loop, so small timing differences are surfaced
+    % here instead of hidden by an assertion.
     fprintf(['Code-only reference omits the explicit Simulink memory elements ' ...
         'used around the LV-shift/comparator path.\n']);
 end
 
+% The reserved phase assertion is the key structural check for this example:
+% without it, the CL branch would never sample the final-frame residue.
 reserved_peak = max(reserved_sim);
 assert(reserved_peak > 0.5, "Reserved post-conversion phase output did not assert.");
 
 %% PLOT
+% For the default zero-input case, the most useful view is the comparator
+% input and final code over several frames. With residue feedback enabled,
+% VB carries the one-cycle memory term that drives the noise-shaping action.
 fig = figure('Visible', 'on');
 tiledlayout(2, 1);
 
@@ -343,6 +425,9 @@ else
 end
 
 if sar_case_plot_fft
+    % Optional FFT mode is used by wrapper scripts that provide a longer
+    % coherent sine input. The code stream is centered before the FFT so the
+    % DC code does not dominate the spectrum.
     fft_len = numel(final_codes);
     code_centered = double(final_codes(:)) - mean(double(final_codes(:)));
     code_fft = fft(code_centered);
@@ -375,6 +460,15 @@ if sar_case_plot_fft
 end
 
 function result = local_predict_lvshift_conversion(adc_ref, vin, Cfly, CL, cl_delta_state, residue_gain)
+    % Code-only model of one complete NS-SAR frame.
+    %
+    % The CDAC creates Vtop. SCLVShift1 then adds a weighted stored delta:
+    %
+    %   shared_delta = (Cfly * fly_delta + CL * cl_delta_state) / (Cfly + CL)
+    %
+    % In this model fly_delta is zero because the live CDAC top plate is the
+    % signal path. cl_delta_state is the previous frame's stored residue.
+    % The comparator resolves Vcmp = Vtop + shared_delta.
     nbits = adc_ref.nbits;
     vin_sampled = adc_ref.dac.predict_sampled_input(vin);
     bit_states = nan(1, nbits);
@@ -409,6 +503,10 @@ function result = local_predict_lvshift_conversion(adc_ref, vin, Cfly, CL, cl_de
     schedule = adc_ref.logic.predict_frame(comparator_decisions, trial_states);
     final_vtop = adc_ref.dac.predict_output(vin_sampled, schedule.final_bit_states);
     final_vcmp = final_vtop + shared_delta;
+
+    % Store the next-frame CL delta. The minus sign matches the way the
+    % physical CL branch samples Vcla relative to Vclb; passing
+    % residue_gain = 0 disables the feedback path for baseline comparisons.
     next_cl_delta = -residue_gain * final_vcmp;
 
     result = struct( ...

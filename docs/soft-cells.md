@@ -402,6 +402,8 @@ What makes it special:
 - defaults to bottom-plate-sampling MDAC behavior
 - applies code-dependent reference switching on the opposite plates during
   `phi2`
+- `binary_weighted_caps(4, unit_cap)` returns the physical order
+  `[8 4 2 1 1] * unit_cap`; the trailing dummy cap is held at `VCM`
 - targets the residue relation `G*(Vin - VDAC)`
 - includes both finite OTA DC gain error and incomplete `phi2` settling
 
@@ -428,6 +430,8 @@ SCSARDACClass(name, nbits, unit_cap, phi_sample, phi_convert, vrefp, vrefn, vcm)
 What makes it special:
 
 - creates binary MSB-first weights by default
+- exposes the physical cap order with a trailing dummy unit cap, for example
+  `[8 4 2 1 1] * unit_cap` for 4 bits
 - accepts custom positive per-bit weights through `set_bit_weights(...)`
 - accepts `1`, `x`, and `0` states for `VrefP`, `VCM`, and `VrefN`
 - exposes `[1 NaN 0]` as the matching numeric Simulink state encoding

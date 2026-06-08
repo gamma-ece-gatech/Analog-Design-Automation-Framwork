@@ -35,6 +35,8 @@ classdef SCMdacClass < SISOCellClass
         ota_tf
         ota_dc_gain {mustBeNumeric} = Inf
         total_sample_cap {mustBeNumeric} = 0
+        code_cap_count {mustBeNumeric} = 1
+        dummy_cap_indices {mustBeNumeric} = []
         normalized_weights = []
         downstream_sampling_load_keys string = strings(1, 0)
         downstream_sampling_load_values double = zeros(1, 0)
@@ -134,6 +136,8 @@ classdef SCMdacClass < SISOCellClass
                 'ota_tf', obj.ota_tf, ...
                 'ota_dc_gain', obj.ota_dc_gain, ...
                 'sample_caps', obj.sample_caps, ...
+                'code_cap_count', obj.code_cap_count, ...
+                'dummy_cap_indices', obj.dummy_cap_indices, ...
                 'normalized_weights', obj.normalized_weights, ...
                 'Cf', obj.Cf, ...
                 'CL', obj.CL, ...
@@ -163,6 +167,18 @@ classdef SCMdacClass < SISOCellClass
 
         function weights = get_normalized_weights(obj)
             weights = obj.normalized_weights;
+        end
+
+        function cap_array = get_physical_cap_array(obj)
+            cap_array = obj.sample_caps;
+        end
+
+        function count = get_code_cap_count(obj)
+            count = obj.code_cap_count;
+        end
+
+        function indices = get_dummy_cap_indices(obj)
+            indices = obj.dummy_cap_indices;
         end
 
         function gain = get_ideal_residue_gain(obj)
@@ -552,14 +568,16 @@ classdef SCMdacClass < SISOCellClass
         end
 
         function top_plate_voltages = decode_top_plate_voltages(obj, code)
-            nbits = numel(obj.sample_caps);
+            nbits = obj.code_cap_count;
             code_uint = uint32(max(round(code), 0));
-            top_plate_voltages = obj.vrefn * ones(1, nbits);
+            top_plate_voltages = obj.vcm * ones(1, numel(obj.sample_caps));
 
             for idx = 1:nbits
                 bit_pos = nbits - idx + 1;
                 if bitget(code_uint, bit_pos)
                     top_plate_voltages(idx) = obj.vrefp;
+                else
+                    top_plate_voltages(idx) = obj.vrefn;
                 end
             end
         end
@@ -572,7 +590,23 @@ classdef SCMdacClass < SISOCellClass
                 error("SCMdacClass:invalidTotalSampleCap", ...
                     "The total MDAC sample capacitance must be positive.");
             end
+            obj.code_cap_count = obj.local_infer_code_cap_count();
+            obj.dummy_cap_indices = (obj.code_cap_count + 1):numel(obj.sample_caps);
             obj.normalized_weights = obj.sample_caps / obj.total_sample_cap;
+        end
+
+        function code_cap_count = local_infer_code_cap_count(obj)
+            code_cap_count = numel(obj.sample_caps);
+            if code_cap_count < 2
+                return
+            end
+
+            last_cap = obj.sample_caps(end);
+            previous_cap = obj.sample_caps(end - 1);
+            tolerance = eps(max(abs([last_cap previous_cap 1])));
+            if abs(last_cap - previous_cap) <= tolerance
+                code_cap_count = code_cap_count - 1;
+            end
         end
 
         function local_refresh_effective_output_load(obj)
@@ -1110,7 +1144,7 @@ classdef SCMdacClass < SISOCellClass
         function bit_caps = binary_weighted_caps(nbits, unit_cap)
             SCMdacClass.validate_positive_integer(nbits, "nbits");
             SCMdacClass.validate_positive_scalar(unit_cap, "unit_cap");
-            bit_caps = unit_cap * 2.^((nbits - 1):-1:0);
+            bit_caps = unit_cap * [2.^((nbits - 1):-1:0), 1];
         end
     end
 

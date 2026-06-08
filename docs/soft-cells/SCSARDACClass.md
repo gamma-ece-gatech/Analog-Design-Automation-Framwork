@@ -26,6 +26,15 @@ By default the class also adds a unit dummy / common-mode capacitor, so a
 4-bit binary array behaves like a `16C` SAR DAC and produces the expected
 trial steps of `1/2`, `1/4`, `1/8`, and `1/16` full scale.
 
+The code-controlled caps remain `bit_caps = [8 4 2 1] * unit_cap`, while
+the physical cap order exposed by `get_physical_cap_array()` is:
+
+```matlab
+[8 4 2 1 1] * unit_cap
+```
+
+The final `1C` slot is the dummy/common-mode cap and is not a fifth SAR bit.
+
 ## Three-State Bit Input
 
 Code-only APIs accept readable MSB-first states:
@@ -64,6 +73,7 @@ Useful inspection and prediction APIs:
 ```matlab
 dac.get_nbits()
 dac.get_total_cap()
+dac.get_physical_cap_array()
 dac.get_normalized_weights()
 dac.predict_reference_shift("1xxx")
 ```

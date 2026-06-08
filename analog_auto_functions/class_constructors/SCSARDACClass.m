@@ -11,6 +11,10 @@ classdef SCSARDACClass < SCDacClass
         bit_weights {mustBeNumeric} = 1
     end
 
+    properties (Hidden = true)
+        dummy_tracks_unit_cap logical = false
+    end
+
     methods
         function obj = SCSARDACClass(unique_name, nbits, unit_cap, sample_phase, redistribute_phase, ...
                 vrefp, vrefn, vcm, dummy_cap, parasitic_cap, initial_sampled_input, path, ...
@@ -31,7 +35,8 @@ classdef SCSARDACClass < SCDacClass
             if nargin < 8 || isempty(vcm)
                 vcm = 0;
             end
-            if nargin < 9 || isempty(dummy_cap)
+            dummy_tracks_unit_cap = (nargin < 9) || isempty(dummy_cap);
+            if dummy_tracks_unit_cap
                 dummy_cap = unit_cap;
             end
             if nargin < 10 || isempty(parasitic_cap)
@@ -60,6 +65,7 @@ classdef SCSARDACClass < SCDacClass
 
             obj.unit_cap = unit_cap;
             obj.bit_weights = bit_weights;
+            obj.dummy_tracks_unit_cap = dummy_tracks_unit_cap;
             obj.path = string(path);
 
             if strlength(obj.path) > 0
@@ -76,6 +82,7 @@ classdef SCSARDACClass < SCDacClass
             obj.chart.unit_cap = unit_cap;
             obj.chart.bit_weights = bit_weights;
             obj.chart.default_dummy_cap = unit_cap;
+            obj.chart.physical_cap_array = obj.get_physical_cap_array();
             obj.chart.simulink_state_encoding = "1 = VrefP, NaN = VCM, 0 = VrefN";
         end
 
@@ -85,13 +92,18 @@ classdef SCSARDACClass < SCDacClass
             obj.set_bit_caps(obj.unit_cap * bit_weights);
             obj.chart.bit_weights = bit_weights;
             obj.chart.unit_cap = obj.unit_cap;
+            obj.chart.physical_cap_array = obj.get_physical_cap_array();
         end
 
         function set_unit_cap(obj, unit_cap)
             SCSARDACClass.validate_positive_scalar(unit_cap, "unit_cap");
             obj.unit_cap = unit_cap;
             obj.set_bit_caps(unit_cap * obj.bit_weights);
+            if obj.dummy_tracks_unit_cap
+                obj.set_dummy_cap(unit_cap);
+            end
             obj.chart.unit_cap = unit_cap;
+            obj.chart.physical_cap_array = obj.get_physical_cap_array();
         end
 
         function bottom_voltages = decode_bit_states(obj, bit_states)

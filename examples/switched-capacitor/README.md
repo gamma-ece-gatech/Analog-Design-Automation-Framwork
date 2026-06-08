@@ -33,6 +33,8 @@ that were previously cluttering the repository root.
 - `DTDSM_2nd_order_CIFF_code_sample_script.m`:
   code-only second-order DT-DSM using the same soft-cell prediction APIs
   without creating or running a Simulink model
+- `SC_mdac_api_test.m`:
+  code-only regression for MDAC physical cap order and dummy-at-end decoding
 - `SC_sar_dac_api_test.m`:
   code-only regression for three-state SAR bit control and custom CDAC weights
 - `SAR_logic_api_test.m`:

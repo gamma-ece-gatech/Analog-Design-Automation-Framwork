@@ -13,6 +13,21 @@ Scope notes:
 
 ## Timeline Summary
 
+### 2026-06-08: SC DAC dummy unit-cap index convention
+
+The switched-capacitor DAC family now makes the trailing dummy unit-cap
+position explicit in the physical capacitor order.
+
+Main themes:
+
+- `SCDacClass` defaults an omitted dummy capacitor to one LSB capacitor and
+  exposes `get_physical_cap_array()`
+- `SCSARDACClass` still keeps `bit_caps` code-controlled, while
+  `get_physical_cap_array()` reports arrays such as `[8 4 2 1 1] * unit_cap`
+- `SCMdacClass.binary_weighted_caps(...)` now returns the dummy-at-end
+  physical order, and MDAC decode holds that trailing dummy slot at `VCM`
+- code-only regressions cover SAR DAC, SAR ADC, and MDAC dummy-cap indexing
+
 ### 2026-06-07: First-order error-feedback NS-SAR workflow
 
 The switched-capacitor SAR examples now include an 8-bit first-order
