@@ -33,6 +33,9 @@ Use these pages when you want to understand:
 - [First-Order Error-Feedback NS-SAR Workflow](first-order-ns-sar.md):
   an 8-bit first-order error-feedback noise-shaping SAR ADC model using
   `SCSARDACClass`, `SARLogicClass`, `SCLVShift1Class`, and `ClockedAvClass`
+- [SAR And NS-SAR Modeling Pitfalls](ns-sar-modeling-pitfalls.md):
+  a debug checklist for the timing, residue-feedback, LVShift, and FFT
+  extraction issues found during SAR and NS-SAR model bring-up
 - [../switched-capacitor-modeling.md](../switched-capacitor-modeling.md):
   the current switched-capacitor event-driven and sketch-first modeling direction
 
@@ -54,6 +57,8 @@ If you are new to the repository:
    second-order DT-DSM example assembled from switched-capacitor shells
 9. read [first-order-ns-sar.md](first-order-ns-sar.md) when you want the
    active first-order error-feedback noise-shaping SAR example
+10. read [ns-sar-modeling-pitfalls.md](ns-sar-modeling-pitfalls.md) when
+    that example behaves unexpectedly and you need the known debug checks
 
 ## Scope
 
