@@ -1,0 +1,480 @@
+\chapter{Netlisting, Simulation, and Back-Annotation}\label{ch:netlisting}
+
+Everything in the manual up to this point has lived inside MATLAB: soft
+cells, routing, transfer functions, behavioral prediction. This chapter
+covers the other half of the \gammaflow{} loop --- the half where the same
+soft-cell objects are translated into Cadence Spectre netlists, simulated on
+a real circuit simulator, and measured, and where the measurements flow back
+into the behavioral model. In workflow terms (\autoref{ch:workflow}), this
+chapter is Stage~2 (create circuit-level artifacts) and Stage~3
+(back-annotate and refine), joined by a simulation run in the middle.
+
+The guiding principle is that there is no separate ``circuit description''
+to maintain. The soft-cell objects you configured and validated in Stage~1
+already contain everything the netlister needs: the selected topology, the
+device sizes and bias currents chosen by the sizing layer, the PDK
+selection, and the node names established by routing. Netlisting is a
+translation of that state, not a new design entry step.
+
+\section{From Soft Cells to Spectre Netlists}
+
+Netlist generation is driven by two functions, both under
+\filepath{analog\_auto\_functions/netlist\_automation/netlisting\_scripts/}:
+
+\begin{description}
+  \item[\code{netlist\_top\_level\_gen}] creates the top-level netlist file
+    and writes the shared scaffolding: a header comment, the PDK model
+    include lines, global parameters, and the supply and common-mode
+    sources.
+  \item[\code{netlist\_soft\_cell\_gen}] is called once per soft cell. It
+    inspects the object's class and either appends source/sink lines
+    directly to the top-level netlist or dispatches to a cell-specific
+    generator that emits a standalone subcircuit.
+\end{description}
+
+\subsection{The Top-Level Netlist}
+
+\code{netlist\_top\_level\_gen(VDD, VSS, path, PDK, simulator)} initializes
+the top-level netlist in the given output directory and returns its path.
+With the default \code{"spectre"} simulator argument the file is named
+\code{top\_level\_netlist.scs}; an experimental \code{"spice"} mode emits
+\code{top\_level\_netlist.sp} instead, and a companion converter
+(\code{convert\_spectre\_netlist\_set\_to\_spice}) can translate an already
+generated Spectre hierarchy. The Spectre path is the established one; treat
+the SPICE export as a convenience.
+
+The generated top level contains, in order:
+
+\begin{enumerate}
+  \item a header comment identifying the file as programmatically created;
+  \item model include lines for the selected PDK, resolved from the project
+    configuration (\code{cfg.model\_includes}, see \autoref{ch:env});
+  \item a parameter line setting \code{temperature}, \code{VDD}, and
+    \code{VSS};
+  \item DC voltage sources for the rails and the common-mode reference:
+    \code{V0} (VDD), \code{V1} (VSS), and \code{V2} (VCM at half the
+    supply);
+  \item a comment marking where soft-cell instances will be appended.
+\end{enumerate}
+
+Everything after that marker is added incrementally by subsequent calls to
+\code{netlist\_soft\_cell\_gen} and the routing-aware helpers: subcircuit
+instantiations, source lines, load elements, and CMFB circuitry.
+
+\subsection{Cell Dispatch and Subcircuit Generators}
+
+\code{netlist\_soft\_cell\_gen(soft\_cell, top\_level\_netlist, path)} is
+the single entry point for turning one soft cell into circuit content. Its
+behavior depends on what kind of object it receives:
+
+\begin{itemize}
+  \item \textbf{Non-netlistable cells} are skipped with a warning. Every
+    soft cell carries an \code{is\_netlistable} flag, and behavioral-only
+    classes simply do not participate in this stage.
+  \item \textbf{Hierarchy containers} (\cellname{HierarchyCellClass}) are
+    also skipped with a warning; you are expected to netlist their child
+    soft cells individually.
+  \item \textbf{Sources and sinks} (\cellname{SineSource},
+    \cellname{ConstSource}, \cellname{IVSink}, and relatives) do not become
+    subcircuits. Their lines --- a Spectre \code{vsource} with DC, AC
+    magnitude, and sine parameters for a sine source, or load elements for
+    a sink --- are appended directly to the top-level netlist.
+  \item \textbf{Design cells} dispatch to a cell-specific generator that
+    writes a complete \code{subckt} definition into its own \code{.scs}
+    file and adds the corresponding instantiation to the top level.
+\end{itemize}
+
+The cell-specific generators live alongside the dispatcher and follow the
+naming pattern \code{netlist\_<family>\_cell}. The current set includes
+\code{netlist\_Gm\_cell}, \code{netlist\_integIVz\_cell},
+\code{netlist\_ActiveAv\_cell}, \code{netlist\_PassiveAv\_cell},
+\code{netlist\_integVV\_cell}, \code{netlist\_diffVV\_cell},
+\code{netlist\_Mv\_cell}, \code{netlist\_comp\_cell},
+\code{netlist\_clkComp\_cell}, \code{netlist\_rdac\_cell}, and
+\code{netlist\_RCadder\_cell}, supported by line-level helpers
+(\code{netlist\_resistor\_line}, \code{netlist\_capacitor\_line},
+\code{netlist\_vdc\_line}, \code{netlist\_idc\_line}, and similar) that
+keep the syntax consistent.
+
+It is worth looking at what one of these generators actually does, because
+it shows how much design state the soft cell already carries.
+\code{netlist\_Gm\_cell} reads the cell's sizing chart --- the record of
+the topology and device dimensions chosen back when the constructor ran the
+gm/ID sizing flow --- and branches on the selected topology (\code{5T OTA},
+telescopic, or folded cascode). It looks up the transistor model names for
+the cell's PDK through \code{get\_models\_PDK}, applies PDK-specific
+cascode bias ratios, and then prints a parameterized subcircuit: ports for
+the differential input and output, a CMFB control input, and the rails,
+followed by \code{parameters} for widths, lengths, and bias current, and
+the transistor lines themselves. A skeleton looks like this:
+
+\begin{lstlisting}[style=plaincode]
+subckt Gm1 (vin1p vin1m vout1p vout1m VCMFB VDD VSS)
+    parameters Wn=... Ln=... Wp=... Lp=... ID1=...
+
+    //5T OTA netlist
+    M0 (vout1m vin1p net1 net1) nch w=Wn l=Ln
+    M1 (vout1p vin1m net1 net1) nch w=Wn l=Ln
+    M2 (vout1m VCMFB VDD VDD)   pch w=Wp l=Lp
+    ...
+ends Gm1
+\end{lstlisting}
+
+The other generators follow the same pattern for their families:
+\code{netlist\_integIVz\_cell} emits the common-source or cascode active
+integrator selected by \cellname{integIVzClass}, the comparator generators
+emit the chosen comparator topology, and so on. The important point for a
+user is that none of these functions make design decisions; they faithfully
+print decisions that were already made and stored in the object.
+
+\subsection{Common-Mode Feedback Generation}
+
+Fully differential stages need a common-mode feedback loop that the
+behavioral model does not represent explicitly. The netlisting layer
+generates it separately: \code{netlist\_cmfb\_gen} takes the top-level
+netlist, the soft cell whose output common mode must be controlled, the
+sensed output node name, and a polarity, and adds the CMFB circuitry to the
+generated hierarchy. In the two-stage amplifier flow this is one extra line
+after the per-cell netlisting calls.
+
+\subsection{A Complete Stage-2 Sequence}
+
+The two-stage amplifier sample script shows the whole generation sequence
+in a few lines. The output directory \code{dump} comes from the project
+configuration:
+
+\begin{lstlisting}[style=matlabcode]
+dump = cfg.paths.dump_dir;
+
+netlist_top   = netlist_top_level_gen(sine1.VDD, sine1.VSS, dump, sine1.PDK);
+netlist_sine1 = netlist_soft_cell_gen(sine1, netlist_top, dump);
+netlist_Gm1   = netlist_soft_cell_gen(Gm1, netlist_top, dump);
+netlist_integ1 = netlist_soft_cell_gen(integ1, netlist_top, dump);
+netlist_sink  = netlist_soft_cell_gen(out_sink, netlist_top, dump);
+netlist_cmfb  = netlist_cmfb_gen(netlist_top, Gm1, ...
+                    integ1.tf.OutputName{1}, -1, dump);
+\end{lstlisting}
+
+Note that the sample script deletes stale \code{.scs}, \code{.sp},
+\code{.ocn}, and \code{.txt} files from the dump directory before
+regenerating, so the directory always reflects the current design state.
+
+\section{Which Cells Can Be Netlisted Today}
+
+Not every soft cell that works in the behavioral model can pass through
+this stage. The catalog in \autoref{ch:softcells} gives the per-cell
+details; the summary is:
+
+\begin{itemize}
+  \item \textbf{Netlist-supported design cells} (direct dispatch in
+    \code{netlist\_soft\_cell\_gen}): \cellname{GmClass},
+    \cellname{integIVzClass}, \cellname{PassiveAvClass},
+    \cellname{ActiveAvClass}, \cellname{MvClass}, \cellname{integVVClass},
+    \cellname{diffVVClass}, \cellname{CompClass}, \cellname{ClkCompClass},
+    \cellname{RdacClass}, \cellname{RCnetSumFBClass},
+    \cellname{RCnetNSumClass}, \cellname{CurrentSumClass},
+    \cellname{integCoClass}, \cellname{SpClass}, \cellname{GpClass}, and
+    \cellname{RpvClass}.
+  \item \textbf{Sources and sinks} (\cellname{SineSource},
+    \cellname{PulseSource}, \cellname{ImpulseSource},
+    \cellname{ConstSource}, \cellname{IVSink}) have top-level netlist
+    support rather than subcircuit generators.
+  \item \textbf{Behavioral-only cells} are intentionally excluded. This
+    includes the ideal placeholder blocks (\cellname{IdealGmClass},
+    \cellname{IdealAvClass}, \cellname{IdealintegIVClass},
+    \cellname{ClockedAvClass}), the behavioral feedback shells, and ---
+    importantly --- the entire switched-capacitor and sampled-data family
+    (\cellname{SampleCapClass}, \cellname{SwitchedCapLinkClass},
+    \cellname{SCFBSumClass}, \cellname{SCMdacClass},
+    \cellname{SCSARAdcClass}, and relatives).
+\end{itemize}
+
+The switched-capacitor path in particular is behavioral-only today: those
+blocks are designed for event-driven phase-end modeling and sketch-first
+topology experiments, not for transistor-level generation. If your design
+uses them, the netlisting stage applies only to the continuous-time blocks
+around them. See \autoref{ch:sc-modeling} for what the SC modeling layer
+does instead.
+
+A few continuous-time cells (\cellname{integIVoClass}, \cellname{RmClass},
+the Thevenin/Norton adapters) also lack direct dispatch today even though
+they are realizable in principle; treat them as modeling-only until a
+generator exists.
+
+\section{Extraction Scripts and the Batch Runner}
+
+A netlist alone does not produce numbers. For each quantity the behavioral
+model wants back, the framework generates a matched pair of artifacts: a
+simulation netlist (a copy of the top level with an analysis statement
+appended) and an OCEAN script that post-processes the simulator output and
+prints the result to a plain text file.
+
+These generators live under
+\filepath{analog\_auto\_functions/netlist\_automation/simulation\_scripts/}
+and follow the naming pattern \code{ocn\_extract\_*} and
+\code{ocn\_plot\_*}. Each returns three things: the path of the generated
+OCEAN script, the path of the simulation netlist it depends on, and the
+name of the text file the OCEAN script will write its data into. The ones
+used by the amplifier flow are representative:
+
+\begin{itemize}
+  \item \code{ocn\_extract\_oppoint} --- DC operating-point quantities of a
+    named device inside a soft cell's subcircuit (for example \code{gm} of
+    the input pair);
+  \item \code{ocn\_extract\_caps} --- node capacitances at a cell's input
+    and output;
+  \item \code{ocn\_extract\_pole\_zero} --- pole-zero analysis from a
+    source to a named output node;
+  \item \code{ocn\_plot\_gain\_mag\_phase} --- AC magnitude and phase of a
+    stage or of the whole system;
+  \item \code{ocn\_plot\_net\_tran\_response} --- transient waveform data
+    at a named net.
+\end{itemize}
+
+The generators are economical about simulations: if a simulation netlist
+with the required analysis type already exists in the run directory, they
+modify it (for example, extending its \code{save} list) instead of creating
+another one, so several extraction requests can share a single Spectre run
+while keeping one OCEAN script per measurement.
+
+Once all pairs are generated, \code{generate\_shellscript} collects them
+into a single batch runner:
+
+\begin{lstlisting}[style=matlabcode]
+netlist_cell = {net0; net1; net2; net3; net4; net5; net6; net7; net8; net9};
+ocn_cell     = {ocn0; ocn1; ocn2; ocn3; ocn4; ocn5; ocn6; ocn7; ocn8; ocn9};
+myshellscript = generate_shellscript("myshellscript", ...
+                    netlist_cell, ocn_cell, "", dump);
+\end{lstlisting}
+
+The result is a \code{.tcsh} script that sources the Cadence environment,
+runs \code{spectre} on each unique simulation netlist, greps each run's log
+for \code{ERROR} and aborts the batch if a fatal error appears, and then
+runs \code{ocean -restore} on each extraction script:
+
+\begin{lstlisting}[style=plaincode]
+#!/bin/tcsh
+
+setenv ASSURAHOME /tools/software/cadence/assura/618/latest
+source /tools/software/cadence/ic/cshrc.latest
+
+# run spectre simulation(s)
+spectre sim_ac_0.scs
+# check if simulation failed
+set fatal_flag = `grep -c "ERROR" sim_ac_0.log`
+...
+
+# run ocean script(s)
+ocean -restore extract_caps_Gm1.ocn
+...
+\end{lstlisting}
+
+The exact environment-setup lines reflect the server the framework was
+developed against; if your Cadence installation lives elsewhere, this is
+the file to adapt.
+
+\section{The Generated Artifact Set}
+
+At the end of Stage~2 the run directory (the \emph{dump} directory,
+\code{cfg.paths.dump\_dir}) contains a complete, self-describing simulation
+package. The artifact types are stable and worth memorizing:
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Extension & Role & Produced by \\
+\midrule
+\code{.scs} & top-level netlist, subcircuits, sim netlists & netlisting and \code{ocn\_*} generators \\
+\code{.ocn} & OCEAN extraction scripts & \code{ocn\_extract\_*}, \code{ocn\_plot\_*} \\
+\code{.tcsh} & batch runner for Spectre and OCEAN & \code{generate\_shellscript} \\
+\code{.txt} & extracted measurement results & OCEAN, after the remote run \\
+\code{.log} & Spectre run logs & the simulator, on the remote side \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The \code{.scs}, \code{.ocn}, and \code{.tcsh} files travel from MATLAB to
+the simulation environment; the \code{.txt} files travel back. The
+\code{.log} files normally stay on the remote side, where the batch script
+inspects them.
+
+\begin{tipbox}{Check the generated files before uploading}
+The generation step is fast and the remote round trip is not, so it pays to
+open the artifacts locally before shipping them. Three checks catch most
+problems: (1) the top-level netlist's include lines point at model files
+that exist on the \emph{remote} machine, not your local one --- they come
+from \code{cfg.model\_includes}, so a wrong PDK selection shows up here
+first; (2) every subcircuit you expect is present and instantiated in the
+top level --- a behavioral-only cell that was silently skipped (it prints a
+warning, but warnings scroll by) leaves a hole in the circuit; (3) the
+\code{.tcsh} script lists every simulation netlist and OCEAN script you
+generated. Also remember the runner's own reminder: the script is written
+on your local machine, so run \code{dos2unix} on it after upload before
+executing it.
+\end{tipbox}
+
+\section{Uploading and Running Remotely}
+
+\gammaflow{} assumes Spectre and OCEAN live on a remote Linux machine with
+a Cadence installation, reached over SSH. The handoff is deliberately
+simple: \code{ssh\_upload(files\_cell, server\_name, server\_path)} loops
+over the collected files and copies each one with \code{scp} to
+\code{server\_name:server\_path}. The sample flow gathers the subcircuit
+netlists, the unique simulation netlists, the OCEAN scripts, and the batch
+runner into one cell array and uploads them all:
+
+\begin{lstlisting}[style=matlabcode]
+files_cell = [subckts; unique(string(netlist_cell)); ...
+              unique(string(ocn_cell)); {myshellscript}];
+ssh_upload(files_cell, cfg.remote.server_alias, cfg.remote.netlist_dir);
+\end{lstlisting}
+
+Two environment assumptions matter here, both covered in detail in
+\autoref{ch:env}:
+
+\begin{itemize}
+  \item \textbf{Password-less SSH.} \code{ssh\_upload} issues one
+    \code{scp} per file and the download step issues another; without key
+    based authentication and an alias in \code{\textasciitilde/.ssh/config}
+    you will be typing your password repeatedly. The server alias and
+    remote working directory come from \code{cfg.remote.server\_alias} and
+    \code{cfg.remote.netlist\_dir}, with environment-variable overrides
+    (\code{ADAF\_REMOTE\_SERVER}, \code{ADAF\_REMOTE\_NETLIST\_DIR})
+    available for per-session changes.
+  \item \textbf{A working Cadence shell.} The generated \code{.tcsh} script
+    sources a specific Cadence setup script and sets \code{ASSURAHOME};
+    these paths must match your server.
+\end{itemize}
+
+The actual run is manual by design. The sample scripts mark this point with
+an explicit breakpoint comment: you log into the server (or use the
+\code{system} call suggested by \code{generate\_shellscript}), run the
+batch script, and only continue the MATLAB script after the simulations
+have finished. When they have, the results come back the same way they
+went out --- the script downloads \code{*.txt} from the remote netlist
+directory into the local dump directory with one more \code{scp}.
+
+\section{What Comes Back: Extracted Results}
+
+Each OCEAN script writes one text file per measurement. After the download,
+the dump directory contains files with, typically:
+
+\begin{itemize}
+  \item operating-point values such as the \code{gm} of a named transistor
+    in a named subcircuit;
+  \item input and output node capacitances per cell;
+  \item pole and zero lists from the AC model of the full system;
+  \item AC magnitude and phase sweeps per stage and for the whole signal
+    path;
+  \item transient waveform samples at the input and output nets.
+\end{itemize}
+
+These are deliberately plain: numbers in text columns, one quantity per
+file, named by the generator that requested them so the MATLAB side knows
+exactly which file answers which question.
+
+\begin{designnote}{Why extraction is text-file based}
+It would be possible to parse Spectre's binary result databases directly,
+but the framework intentionally routes every measurement through OCEAN and
+prints it to plain text. The reasons are practical. First, it makes the
+remote interface trivial: the only things that cross the SSH boundary are
+files, and \code{scp *.txt} retrieves every result regardless of analysis
+type. Second, it decouples the two environments --- MATLAB needs no Cadence
+libraries, no PSF readers, and no version coupling to the simulator; it
+just reads numbers. Third, it makes the handoff inspectable and durable: a
+text file can be eyeballed when a back-annotated value looks wrong, diffed
+between runs, and kept as a record of what the circuit measured on a given
+date. The cost is that each new measurement needs a small
+\code{ocn\_extract\_*} generator and a matching \code{post\_extract\_*}
+parser, but that pairing is also what keeps the extraction contract
+explicit. In the workflow's artifact table, the \code{.txt} handoff is one
+of the two boundaries rated ``explicit and strong'' --- a deliberate
+contrast with the in-memory object handoffs elsewhere in the flow.
+\end{designnote}
+
+\section{Back-Annotation: Closing the Loop}
+
+Stage~3 turns the downloaded text files back into model parameters. It has
+two halves: parsing and annotation.
+
+\subsection{Parsing the Result Files}
+
+For every \code{ocn\_extract\_*} generator there is a matching parser under
+\filepath{analog\_auto\_functions/netlist\_automation/post\_extract\_scripts/}:
+\code{post\_extract\_oppoint} returns the operating-point value,
+\code{post\_extract\_caps} returns input and output capacitances,
+\code{post\_extract\_pole\_zero} returns pole and zero lists,
+\code{post\_extract\_DC\_gain} pulls the low-frequency gain out of an AC
+magnitude sweep, and \code{post\_plot\_gain\_mag\_phase} and
+\code{post\_plot\_tran\_response} recover full AC and transient curves for
+comparison plots.
+
+Some derived quantities are computed in the workflow script rather than
+extracted directly. The clearest example is output resistance: the flow
+extracts each stage's DC gain and its input-device \code{gm}, then computes
+
+\begin{lstlisting}[style=matlabcode]
+Gm1_Av    = post_extract_DC_gain(fullfile(dump, data_Av1_mag));
+Gm1_Rout  = Gm1_Av / gm_Gm1;
+\end{lstlisting}
+
+using the small-signal identity that a stage's DC gain is the product of
+its transconductance and its output resistance.
+
+\subsection{Annotating the Soft Cells}
+
+The soft-cell classes expose dedicated back-annotation methods, so the
+update is explicit and per-parameter rather than a wholesale overwrite. The
+core set, used on both stages of the amplifier example, is:
+
+\begin{lstlisting}[style=matlabcode]
+Gm1.backannotate_Gm(gm_Gm1);
+Gm1.backannotate_Rout(Gm1_Rout);
+Gm1.backannotate_inherent_Cin(Cin_Gm1);
+Gm1.backannotate_inherent_Cout(Cout_Gm1);
+\end{lstlisting}
+
+\code{backannotate\_Gm} replaces the estimated transconductance with the
+measured one; \code{backannotate\_Rout} does the same for output
+resistance. The \emph{inherent} capacitance pair deserves a comment: a
+cell's total input and output capacitance has two contributions, the
+loading applied by its neighbors (which routing already accounts for) and
+the cell's own device parasitics. \code{backannotate\_inherent\_Cin} and
+\code{backannotate\_inherent\_Cout} update only the latter, so the
+annotation composes correctly with the interstage-loading bookkeeping
+instead of double-counting it. The base implementations live in
+\cellname{SISOCellClass}, with family-specific variants (for example
+compensation-related \code{backannotate\_Rs} and \code{backannotate\_Cs}
+on the comparator and op-amp families) added by subclasses.
+
+\subsection{Re-Evaluating the System}
+
+Back-annotation only changes object state; the payoff comes from rebuilding
+the system view. The workflow calls \code{connect\_route} again on the same
+cells, producing a refined transfer function that can be compared directly
+against the pre-annotation prediction and against the simulated AC data:
+
+\begin{lstlisting}[style=matlabcode]
+Hnew = connect_route({Gm1, integ1}, Gm1, 1, integ1, 1);
+bodeplot(H, Hnew);   % original vs. back-annotated prediction
+\end{lstlisting}
+
+From the refined model the script recomputes bandwidth, gain-bandwidth
+product, and DC gain, and overlays the model response on the extracted
+Spectre sweep. Three curves now exist: the original prediction, the
+back-annotated prediction, and the measured circuit response. If the
+back-annotated model tracks the measurement, the behavioral abstraction is
+trustworthy for the next architectural iteration; if it does not, the gap
+itself tells you which effect the soft-cell model is missing. Either way,
+the loop has closed --- the objects that drive the next round of routing,
+prediction, and netlisting now carry circuit-measured parameters instead of
+first-pass estimates.
+
+\begin{pitfall}{Back-annotation does not re-run sizing}
+The \code{backannotate\_*} methods update the behavioral model, not the
+sizing chart. If a measured value is far from its estimate, the transistor
+level subcircuit that produced it is unchanged: regenerating netlists after
+back-annotation reproduces the same circuit. Closing a large gap requires
+revisiting the block's constructor specs (and letting the sizing flow pick
+a new design point), not just annotating the old one harder.
+\end{pitfall}

@@ -1,0 +1,68 @@
+% Event mode vs waveform mode on a two-phase switched-capacitor timeline
+\begin{tikzpicture}[xscale=0.95]
+  % ===== phi1 waveform =====
+  \node[gfphase, anchor=east] at (0.2,5.0) {$\phi_1$};
+  \draw[gfgray, very thick]
+    (0.4,4.7) -- (0.5,4.7) -- (0.5,5.3) -- (2.5,5.3) -- (2.5,4.7) --
+    (5.5,4.7) -- (5.5,5.3) -- (7.5,5.3) -- (7.5,4.7) --
+    (10.5,4.7) -- (10.5,5.3) -- (12.5,5.3) -- (12.5,4.7) -- (12.9,4.7);
+  % ===== phi2 waveform =====
+  \node[gfphase, anchor=east] at (0.2,3.9) {$\phi_2$};
+  \draw[gfgray, very thick]
+    (0.4,3.6) -- (3.0,3.6) -- (3.0,4.2) -- (5.0,4.2) -- (5.0,3.6) --
+    (8.0,3.6) -- (8.0,4.2) -- (10.0,4.2) -- (10.0,3.6) -- (12.9,3.6);
+  % non-overlap annotation
+  \draw[decorate, decoration={brace, amplitude=3pt}, gfred]
+    (2.5,5.55) -- (3.0,5.55) node[gflabel, midway, above=3pt, text=gfred] {non-overlap};
+  \draw[gfred, densely dotted] (2.5,5.45) -- (2.5,3.5);
+  \draw[gfred, densely dotted] (3.0,4.3) -- (3.0,3.5);
+
+  % phase activity labels
+  \node[gflabel, text=gfteal]   at (1.0,5.7)  {track / sample};
+  \node[gflabel, text=gforange] at (4.0,4.55) {share / transfer};
+
+  % ===== Vc axis =====
+  \draw[gfgray, thin, -{Stealth[length=2mm]}] (0.4,0) -- (13.1,0) node[gflabel, below left] {$t$};
+  \draw[gfgray, thin, -{Stealth[length=2mm]}] (0.4,0) -- (0.4,2.45) node[gflabel, right=2pt] {$V_C$};
+  \draw[gfgray, densely dashed] (0.4,1.76) -- (12.9,1.76) node[gflabel, above left] {$V_{in}$};
+
+  % ===== event-mode staircase (gold, drawn first) =====
+  \draw[gfgold!85!black, very thick]
+    (0.5,0.44)  -- (2.5,0.44)  -- (2.5,1.64)  -- (5.0,1.64) -- (5.0,1.22) --
+    (7.5,1.22)  -- (7.5,1.71)  -- (10.0,1.71) -- (10.0,1.38) --
+    (12.5,1.38) -- (12.5,1.75) -- (12.9,1.75);
+  \foreach \x/\y in {2.5/1.64, 5.0/1.22, 7.5/1.71, 10.0/1.38, 12.5/1.75}
+    \fill[gfgold!85!black] (\x,\y) circle (1.8pt);
+
+  % ===== waveform-mode trace (teal, on top) =====
+  \draw[gfteal, very thick]
+    (0.4,0.44) -- (0.5,0.44)
+    plot[domain=0.5:2.5, samples=50, smooth]
+      (\x, {1.1*(1.6 - 1.2*exp(-1.2*(\x-0.5)))})
+    -- (3.0,1.64)
+    plot[domain=3.0:5.0, samples=50, smooth]
+      (\x, {1.1*(1.1 + 0.39*exp(-1.8*(\x-3.0)))})
+    -- (5.5,1.22)
+    plot[domain=5.5:7.5, samples=50, smooth]
+      (\x, {1.1*(1.6 - 0.49*exp(-1.2*(\x-5.5)))})
+    -- (8.0,1.71)
+    plot[domain=8.0:10.0, samples=50, smooth]
+      (\x, {1.1*(1.25 + 0.305*exp(-1.8*(\x-8.0)))})
+    -- (10.5,1.38)
+    plot[domain=10.5:12.5, samples=50, smooth]
+      (\x, {1.1*(1.6 - 0.21*exp(-1.2*(\x-10.5)))})
+    -- (12.9,1.75);
+
+  % settled-value callout
+  \draw[gfarrowred, densely dashed] (3.6,2.6) to[bend right=15] (2.55,1.7);
+  \node[gflabel, anchor=west, align=left] at (3.6,2.6)
+    {settled value latched\\at the end of the phase};
+
+  % ===== legend =====
+  \draw[gfteal, very thick] (8.6,2.7) -- (9.3,2.7)
+    node[gflabel, right, text=gfgray] {waveform mode: full within-phase trace};
+  \draw[gfgold!85!black, very thick] (8.6,2.25) -- (9.3,2.25);
+  \fill[gfgold!85!black] (8.95,2.25) circle (1.8pt);
+  \node[gflabel, right, text=gfgray] at (9.3,2.25)
+    {event mode: phase-end states only};
+\end{tikzpicture}

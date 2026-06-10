@@ -1,0 +1,343 @@
+\chapter{Case Study: Active Filter and Continuous-Time $\Delta\Sigma$ Modulator}\label{ch:filter-ctdsm}
+
+The two case studies in this chapter demonstrate that the soft-cell
+library is not an amplifier-only toolkit. The first,
+\filepath{Analog\_filter\_sample\_script.m}, builds three active low-pass
+filter implementations from op-amp cells and RC summing networks, then
+carries one variant of each topology all the way through netlisting and
+back-annotation. The second, \filepath{CTMOD1\_sample\_script.m}, closes a
+mixed-signal loop: a continuous-time first-order $\Delta\Sigma$ modulator
+with a flash quantizer and resistive DAC feedback, evaluated in the time
+domain for SNDR and in the frequency domain for its noise and signal
+transfer functions. Between them they exercise summing cells, comparators,
+DACs, current-domain routing, and event-style model surgery --- the parts
+of the catalog (\autoref{app:catalog}) that plain amplifier chains never
+touch.
+
+\section{Active Filter Study}
+
+\subsection{Design Goal}
+
+The filter script targets a second-order low-pass response with corner
+frequency $f_o = 50$~kHz, DC gain $G = 1$, and quality factor $Q = 0.7$,
+realized with op-amps whose gain-bandwidth target is 10~MHz, driving a
+10~pF load. Rather than building one filter, it builds the same
+specification three ways and compares them:
+
+\begin{enumerate}
+  \item a Rauch (multiple-feedback) low-pass filter, modeled as two nested
+    feedback loops wrapped around a single op-amp cell;
+  \item the same Rauch filter re-expressed as one feedback loop around an
+    integrator cell;
+  \item a Tow-Thomas biquad built from two op-amp cells and two feedback
+    loops.
+\end{enumerate}
+
+Before any soft cell is created, the script computes the RC component
+values for each topology from the textbook design equations --- for the
+Rauch filter, the feedback capacitor and the three resistors follow from
+$f_o$, $G$, $Q$, and the chosen \code{C5r}; for the Tow-Thomas filter,
+from an arbitrary \code{ideal\_R}/\code{ideal\_C} starting pair --- and
+then rounds them to reasonable significant figures (resistors to
+100~$\Omega$, capacitors to 100~fF). The rounded values, not the ideal
+ones, are what the behavioral model and the generated netlists use.
+
+\subsection{Blocks Chosen}
+
+The filter study draws on a different shelf of the catalog than the
+amplifier chapters:
+
+\begin{description}
+  \item[\cellname{ActiveAvClass}] a finite-gain, finite-GBW op-amp cell.
+    Each instance is constructed with a negative minimum gain
+    (\code{-Av\_min}), the GBW target, and its capacitive loading, and has
+    its output common mode pinned with \code{set\_VOCM(VCM)} to imitate a
+    common-mode feedback circuit.
+  \item[\cellname{RCnetSumFBClass}] a two-input RC summing cell with a
+    feedback-aware port: per-port resistor and capacitor branch values
+    define the summing network (for example \code{[R1r R4r]} with a shared
+    \code{C2r}).
+  \item[\cellname{RCnetNSumClass}] an $N$-input RC summing cell; the
+    Tow-Thomas input summer uses three ports with signs
+    \code{\{"+", "+", "-"\}}.
+  \item[\cellname{integVVClass}] a voltage-input active integrator, used in
+    the second Rauch implementation to absorb the inner loop (gain
+    constant \code{-1/(R3r*C5r)}) into a single cell.
+  \item[\cellname{SineSource} and \cellname{IVSink}] the voltage stimulus
+    and one probe/load per filter output.
+\end{description}
+
+\subsection{Model Assembly}
+
+All three filters share one Simulink model and one input source. The
+Rauch filter shows the densest routing: the op-amp output feeds back into
+both summing cells, and the inner summer drives the op-amp input.
+
+\begin{lstlisting}[style=matlabcode]
+Av0 = ActiveAvClass("Av0", -Av_min, GBW, Csr, CL + C5r, "N", 1, mymodel);
+Av0.set_VOCM(VCM);   % imitate CMFB
+sum_inner = RCnetSumFBClass("sum_inner", {"+", "+"}, [R3r Inf], ...
+    [0 C5r], Inf, 0, "voltage", 1, mymodel);
+sum_outer = RCnetSumFBClass("sum_outer", {"+", "+"}, [R1r R4r], ...
+    [0 0], Inf, C2r, "voltage", 1, mymodel);
+
+series_route(sine1, 1, sum_outer, 1, mymodel);
+series_route(Av0, 1, sum_outer, 2, mymodel);   % outer feedback
+series_route(sum_outer, 1, sum_inner, 1, mymodel);
+series_route(Av0, 1, sum_inner, 2, mymodel);   % inner feedback
+series_route(sum_inner, 1, Av0, 1, mymodel);
+series_route(Av0, 1, out1_sink, 1, mymodel);
+\end{lstlisting}
+
+The Tow-Thomas biquad uses two op-amps in a ring: the three-input summer
+\code{sum1} collects the input, the local damping feedback from
+\cellname{Av1}, and the inverted global feedback from \cellname{Av2}; a
+second summer \code{sum2} couples \cellname{Av1} into \cellname{Av2}.
+
+\begin{lstlisting}[style=matlabcode]
+sum1 = RCnetNSumClass("sum1", {"+", "+", "-"}, [R1t R3t R2t], ...
+    [0 C1t 0], "voltage", 1, mymodel);
+sum2 = RCnetSumFBClass("sum2", {"+", "+"}, [R4t Inf], [0 C2t], ...
+    Inf, 0, "voltage", 1, mymodel);
+
+series_route(sine1, 1, sum1, 1, mymodel);
+series_route(Av1, 1, sum1, 2, mymodel);
+series_route(sum1, 1, Av1, 1, mymodel);
+series_route(Av1, 1, sum2, 1, mymodel);
+series_route(Av2, 1, sum2, 2, mymodel);
+series_route(Av2, 1, sum1, 3, mymodel);   % global feedback
+series_route(sum2, 1, Av2, 1, mymodel);
+\end{lstlisting}
+
+A single \code{connect\_route} call per filter then produces the
+closed-loop transfer function, with the routing layer checking that
+predicted common-mode levels match at each connected port:
+
+\begin{lstlisting}[style=matlabcode]
+Hr = connect_route({Av0, sum_inner, sum_outer}, sum_outer, 1, Av0, 1);
+Hi = connect_route({integ, sum_integ}, sum_integ, 1, integ, 1);
+Ht = connect_route({Av1, Av2, sum1, sum2}, sum1, 1, Av2, 1);
+\end{lstlisting}
+
+\begin{tipbox}{Idealization switches for debugging}
+The script keeps a commented-out block that sets each op-amp to a near
+ideal gain (\code{set\_Av(-1e6)}) and disables its bandwidth limits
+(\code{ignore\_fs}, \code{ignore\_fout}). Re-enabling these is a quick way
+to check whether a response deviation comes from the topology or from the
+finite-gain, finite-GBW op-amp model.
+\end{tipbox}
+
+\subsection{Results and Validation}
+
+The behavioral stage produces an overlaid Bode plot of all three transfer
+functions, a pole-zero map, and printed bandwidth and DC-gain figures for
+each filter (\code{bandwidth(H)/2/pi} and \code{dcgain(H)}). Because all
+three implementations target the same specification, this comparison is
+itself a validation: the two Rauch forms and the biquad should agree at
+DC and near $f_o$, and where they differ the difference is attributable to
+the modeling choice (nested loops versus folded integrator, one op-amp
+versus two).
+
+Unlike the Miller family study of \autoref{ch:miller}, this script then
+continues into the circuit-level half of the loop
+(\autoref{ch:netlisting}):
+
+\begin{itemize}
+  \item it generates a top-level Spectre netlist plus per-cell subcircuit
+    netlists for the first Rauch implementation and the Tow-Thomas biquad
+    (only one Rauch variant is netlisted), including CMFB circuits via
+    \code{netlist\_cmfb\_gen};
+  \item it emits OCEAN scripts that extract operating points
+    ($g_m$ of the input device and the buffer device), node capacitances,
+    poles and zeros, per-stage AC gain, and the overall filter responses,
+    bundles everything with a generated tcsh runner, and uploads the lot
+    to the configured remote server over SSH;
+  \item after the remote Spectre run, it downloads the result files,
+    extracts $g_m$, output resistance ($R_{out} = A_v / g_m$), and
+    input/output/feedback capacitances, and back-annotates them into the
+    \cellname{ActiveAvClass} objects with the
+    \code{backannotate\_*} methods;
+  \item finally it re-runs \code{connect\_route} on the same objects and
+    overlays original versus back-annotated Bode and pole-zero plots, and
+    back-annotated model versus netlist-simulated magnitude/phase and
+    pole-zero comparisons.
+\end{itemize}
+
+\begin{pitfall}{Operating points inside feedback loops}
+The script deliberately does \emph{not} back-annotate the op-amp DC gains
+themselves. Predicting $R_{out}$ from $A_v / g_m$ requires the open-loop
+AC gain of each op-amp, but \cellname{Av0}, \cellname{Av1}, and
+\cellname{Av2} all sit inside feedback loops in the netlisted testbench,
+so their in-situ AC gains may not reflect the open-loop quantity the model
+needs. Extraction targets must be chosen with the feedback topology in
+mind.
+\end{pitfall}
+
+\section{Continuous-Time $\Delta\Sigma$ Modulator (CT-MOD1)}
+
+\subsection{Design Goal}
+
+The CT-MOD1 script builds a continuous-time first-order $\Delta\Sigma$ ADC
+sampling at $F_s = 100$~MHz with a 3-bit internal quantizer
+($M = 2^3 - 1 = 7$ comparator levels) and an oversampling ratio of 32. The
+input tone frequency is chosen as $F_{in} = F_s \cdot M_n / N$ with a
+prime bin number $M_n = 17$ over $N = 4096$ samples, so the tone is
+uncorrelated with $F_s$ and spectral leakage is avoided in the FFT. The
+script's deliverables are a transient-domain SNDR measurement compared
+against the theoretical maximum SQNR, and an extraction of the modulator's
+noise transfer function NTF$(z)$ and signal transfer function from the
+loop-filter impulse response.
+
+\subsection{Blocks Chosen}
+
+This example routes signals in the \emph{current} domain at the summing
+node, which brings in cells the voltage-mode examples never use:
+
+\begin{description}
+  \item[\cellname{SineSource} (current type)] the input stimulus is a
+    current-output source; its amplitude is pre-divided by the summing
+    resistance (\code{amplitude/Rsum}) so the design intent stays in
+    volts.
+  \item[\cellname{CurrentSumClass}] the input/feedback summing junction,
+    parameterized by the summing resistance \code{Rsum}.
+  \item[\cellname{integIVzClass}] the single continuous-time integrator
+    that forms the MOD1 loop filter, constructed with a \emph{negative}
+    gain constant \code{-Fs*k\_factor} so the closed loop has negative
+    feedback, plus gain and non-dominant-pole requirements
+    (\code{Av\_integ}, \code{fnd\_integ}).
+  \item[Comparator cells via \code{generate\_nbit\_flash}] a helper that
+    instantiates the reference ladder and the $M$ clocked comparators of a
+    3-bit flash quantizer, with propagation-time and offset budgets
+    (\code{comp\_tp}, \code{comp\_offset}) passed through to the
+    comparator constructors. It also creates one digital-output probe
+    (\code{vn\_sink}) per comparator.
+  \item[\cellname{RdacClass}] an $M$-input resistive feedback DAC that
+    converts the thermometer-coded comparator outputs back into the
+    current summed at \cellname{CurrentSumClass}.
+  \item[\cellname{IVSink}] probes for the input current, the DAC feedback
+    current, and the integrator output voltage.
+\end{description}
+
+\subsection{Model Assembly}
+
+The loop is short: source and DAC into the current summer, summer into
+the integrator, integrator fanned out to all $M$ comparators, comparators
+into the DAC inputs.
+
+\begin{lstlisting}[style=matlabcode]
+integ1 = integIVzClass("integ1", -Fs*k_factor, -Av_integ, ...
+    fnd_integ, guess_Cin, 1, mymodel);
+sum1 = CurrentSumClass("sum1", Rsum, 0, 1, mymodel);
+rdac = RdacClass("rdac", QTZ_b, FSR, Rsum, 1, mymodel);
+[vref, comp, vn_sink] = generate_nbit_flash(QTZ_b, VCM, Fs, ...
+    comp_tp, comp_offset, CL + rdac.Cout, mymodel);
+
+series_route(sine1, 1, sum1, 1, mymodel);
+series_route(sum1, 1, integ1, 1, mymodel);
+series_route(rdac, 1, sum1, 2, mymodel);     % DAC feedback current
+for i = 1:1:M
+    series_route(integ1, 1, comp{i}, 1, mymodel);
+    series_route(comp{i}, 1, rdac, i, mymodel);
+end
+connect_route([{sum1, integ1, rdac}, comp], sum1, 1, comp{1}, 1);
+\end{lstlisting}
+
+Note that the comparator load passed to \code{generate\_nbit\_flash}
+includes the DAC's input capacitance (\code{CL + rdac.Cout}) --- the same
+explicit load-propagation discipline used in the amplifier case studies.
+
+\subsection{Results and Validation}
+
+\subsubsection{Transient SNDR}
+
+The Simulink model is simulated for $N$ samples at $F_s$. The digital
+output is reconstructed by summing the $M$ thermometer-coded
+\code{vn\_sink} probe waveforms and scaling by \code{FSR/2/rdac.N}; the
+input probe is scaled back to volts by \code{Rsum}. The script then
+windows the output with a Hodie window, takes the FFT, and computes SNDR
+by integrating signal power in a few bins around the input tone and noise
+power over the rest of the in-band spectrum (up to bin $N/(2 \cdot
+\mathrm{OSR})$). The result is printed next to the theoretical first-order
+limit
+\[
+\mathrm{SQNR}_{max} = 10\log_{10}\!\left(\frac{9\,M^2\,\mathrm{OSR}^3}{2\pi^2}\right),
+\]
+so the behavioral modulator can be judged against what an ideal MOD1 with
+the same quantizer and OSR could achieve. A transient plot of input versus
+reconstructed output and the normalized output spectrum (with the signal
+band and tone bins marked) round out the time-domain evidence.
+
+\subsubsection{Impulse Response, NTF, and STF}
+
+The second half of the script extracts the discrete-time loop dynamics
+directly from the model, and in doing so demonstrates that soft-cell
+models can be \emph{edited in place} rather than rebuilt:
+
+\begin{lstlisting}[style=matlabcode]
+% Detach the sine source (tf names and Simulink lines), then replace it:
+delete_line(mymodel, sine1.unique_name + "/1", sum1.unique_name + "/1");
+delete_block(mymodel + "/" + sine1.unique_name);
+sine1 = ImpulseSource("sine1", Fs, N, VCM, "current", 1, mymodel);
+series_route(sine1, 1, sum1, 1, mymodel);
+sum1.set_Ai(sum1.Ai(1)/Rsum, 1);  % impulse input: remove current scaling
+
+connect_route([{sum1, integ1, rdac}, comp], sum1, 1, comp{1}, 1);
+% Break the loop at the loop-filter output:
+for i = 1:1:M
+    delete_line(mymodel, integ1.unique_name + "/1", ...
+        comp{i}.unique_name + "/1");
+end
+\end{lstlisting}
+
+With the loop broken at the integrator output and an
+\cellname{ImpulseSource} driving the summer, a transient run yields the
+loop-filter impulse response $h[n]$. Because the NTF can be IIR, the
+script fits a one-pole, one-zero, one-delay discrete model to the
+input/output data with \code{arx} (and plots the fit quality with
+\code{compare}), converts it to the discrete-time loop filter $L(z)$, and
+forms
+\[
+\mathrm{NTF}(z) = \frac{1}{1 + L(z)}, \qquad
+\mathrm{STF}(f) = L(f)\,\mathrm{NTF}(f).
+\]
+The final figures are a Bode plot of NTF$(z)$ and an overlay of $L(f)$,
+NTF$(f)$, and STF$(f)$ up to $2F_s$ --- the standard sanity checks that
+the loop filter integrates, the NTF high-passes quantization noise, and
+the STF passes the signal band.
+
+\begin{designnote}{Model surgery is part of the workflow}
+The impulse-response extraction is worth studying even if you never build
+a modulator. It shows the approved sequence for restructuring a live
+soft-cell model: rename the orphaned \code{tf} input names on the
+downstream cells, delete the Simulink lines and block, drop in the
+replacement source, re-route, and re-run \code{connect\_route} to refresh
+the system connections before breaking the loop where the measurement
+requires. Skipping the \code{tf} name reset or the
+\code{connect\_route} refresh leaves the transfer-function bookkeeping
+pointing at a source that no longer exists.
+\end{designnote}
+
+\section{Lessons}
+
+\begin{itemize}
+  \item \textbf{The library generalizes beyond amplifier chains.} RC
+    summing cells (\cellname{RCnetSumFBClass}, \cellname{RCnetNSumClass}),
+    current-domain summers (\cellname{CurrentSumClass}), comparators, and
+    DACs (\cellname{RdacClass}) compose with the same
+    \code{series\_route}/\code{connect\_route} grammar as the amplifier
+    cells; see \autoref{app:catalog} for each cell's interface.
+  \item \textbf{One specification, several topologies.} The filter script
+    treats topology choice as a comparison problem --- the same $f_o$,
+    $G$, $Q$ targets are realized three ways and the transfer functions
+    are overlaid before any netlist exists.
+  \item \textbf{Mixed-domain loops need explicit domain handling.} The
+    CT-MOD1 example keeps its summing node in the current domain, which
+    means scaling the source amplitude by \code{Rsum} on the way in and
+    scaling probe data back to volts on the way out.
+  \item \textbf{Validation can be time-domain or transfer-function based.}
+    The modulator is judged twice: SNDR from a windowed FFT of the
+    transient output, and NTF/STF from an impulse-response fit. The filter
+    is judged against its own Spectre netlist after back-annotation. All
+    of these are legitimate closing moves for a case study, and which one
+    applies depends on what the block is for.
+\end{itemize}

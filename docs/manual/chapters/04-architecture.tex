@@ -1,0 +1,320 @@
+\chapter{Framework Architecture}\label{ch:architecture}
+
+\gammaflow{} is built around a single organizing idea: a design is first
+assembled from reusable \emph{behavioral} building blocks --- the soft
+cells --- then translated into transistor-level netlists and simulation
+scripts, and finally refined by feeding circuit-simulation results back
+into the behavioral model. Everything in the repository exists to serve
+one of those three phases: assemble, realize, refine.
+
+This chapter walks through the architecture top to bottom. It first
+presents the complete flow as a stack of eight layers, then explains the
+two ways a design can enter that stack --- script-first and sketch-first
+--- and why both entry styles converge on exactly the same core. If you
+have already run the two-stage amplifier example from
+\autoref{ch:first-design}, you have exercised every layer described here;
+this chapter names the layers and the files behind them.
+
+\section{The Big Picture}
+
+The fastest way to understand \gammaflow{} is to see it as a loop rather
+than a pipeline. Specifications flow downward through behavioral
+modeling, netlisting, and circuit simulation; extracted results flow back
+upward and update the behavioral model. The first pass through the loop
+gives a fast architectural prediction; the second pass gives a prediction
+anchored to transistor-level reality.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-layer-stack}
+\caption{The eight-layer \gammaflow{} stack. Specifications enter at the
+top-level script; soft-cell objects carry the design downward through
+behavioral prediction and netlist generation; extracted simulation
+results return through back-annotation and update the same soft-cell
+objects, closing the loop.}
+\label{fig:layer-stack}
+\end{figure}
+
+Three properties of this loop shape the whole framework:
+
+\begin{itemize}
+  \item \textbf{One object, many views.} The same soft-cell object that
+  carries a transfer-function model for AC prediction also carries a
+  Simulink block for time-domain modeling and the topology metadata
+  needed to emit a Spectre subcircuit. There is no separate ``schematic
+  database'' to keep in sync.
+  \item \textbf{Prediction before commitment.} The behavioral layers run
+  in seconds inside MATLAB, so architectural mistakes are caught before
+  any netlist is generated or any remote simulation is launched.
+  \item \textbf{Refinement instead of re-entry.} Back-annotation updates
+  the existing objects in place. The refined system model is produced by
+  the same routing machinery that produced the original prediction, which
+  makes model-versus-circuit comparison a one-line exercise.
+\end{itemize}
+
+The canonical end-to-end demonstration is the two-stage amplifier script,
+\filepath{Amplifier\_two\_stage\_sample\_script.m}, at the repository
+root. It is worth keeping open while reading this chapter, because every
+layer below corresponds to a visible region of that script.
+
+\section{The Eight Layers}
+
+\subsection{Layer 1: The Top-Level Script}
+
+The entry script defines the design problem and drives the whole flow.
+For the two-stage OTA example,
+\filepath{Amplifier\_two\_stage\_sample\_script.m} sets the amplifier
+specifications (gain-bandwidth target, compensation capacitor, load
+capacitor, input stimulus), creates the soft cells, routes them into a
+system, predicts AC behavior, generates the Spectre and OCEAN files, and
+finally back-annotates the simulation results.
+
+The script is deliberately the only place where design intent lives. The
+layers below it are generic machinery; the script is where \emph{this}
+amplifier, \emph{this} filter, or \emph{this} modulator is described.
+Other root-level scripts ---
+\filepath{Amplifier\_miller\_ota\_family\_sample\_script.m},
+\filepath{Analog\_filter\_sample\_script.m}, and
+\filepath{CTMOD1\_sample\_script.m} --- play the same role for their
+respective systems and are covered in \autoref{part:examples}.
+
+\subsection{Layer 2: Soft-Cell Classes}
+
+Each analog block is represented as a MATLAB object carrying two
+synchronized models:
+
+\begin{itemize}
+  \item a transfer-function model for fast system-level prediction, and
+  \item a matching Simulink block for time-domain modeling.
+\end{itemize}
+
+The class definitions live under
+\filepath{analog\_auto\_functions/class\_constructors/}. The cells used
+by the amplifier flow are a representative sample:
+\filepath{SineSource.m} (stimulus), \filepath{GmClass.m}
+(transconductance stage), \filepath{integIVzClass.m} (current-input
+integrator stage), and \filepath{IVSink.m} (probe plus output load). The
+shared modeling behavior for single-input/single-output blocks is
+factored into \filepath{SISOCellClass.m}.
+
+The transfer-function layer is intentionally \emph{not} uniform across
+classes: some cells use direct SISO \code{tf(...)} models, some use
+multi-input \code{sumblk(...)} models, and some utility blocks are
+identity placeholders or delay-only behavior. \autoref{ch:softcells}
+examines this variation in depth, and \autoref{app:tf} gives the
+family-by-family mathematics.
+
+\subsection{Layer 3: Sizing and Topology Selection}
+
+Soft-cell constructors do not merely store the user's specifications.
+They actively choose an implementation style and estimate device-level
+properties at construction time. \cellname{GmClass}, for example, tries
+multiple OTA topologies and keeps the simplest one that meets the
+request; \cellname{integIVzClass} chooses between active-integrator
+options.
+
+These decisions are driven by gm/ID sizing routines under
+\filepath{analog\_auto\_functions/gmID\_sizing\_scripts/}, such as
+\filepath{evaluate\_Gm\_5T\_OTA.m}, which in turn consume technology
+characterization data stored under \filepath{gmID\_automation/}. The
+result is that a behavioral object created from a one-line constructor
+call already knows which transistor-level topology it intends to become
+--- which is precisely what makes the later netlisting layer possible
+without further user input.
+
+\subsection{Layer 4: Routing and System Assembly}
+
+Once blocks exist, the routing layer connects them:
+
+\begin{itemize}
+  \item \filepath{analog\_auto\_functions/soft\_cell\_routers/series\_route.m}
+  connects one cell's output port to another cell's input port, and
+  \item \filepath{analog\_auto\_functions/soft\_cell\_routers/connect\_route.m}
+  closes the assembled graph into a single system model.
+\end{itemize}
+
+This layer does far more than draw wires. It checks signal-type
+compatibility, propagates common-mode assumptions, applies inter-stage
+loading through each port's \code{Rin}, \code{Rout}, \code{Cin}, and
+\code{Cout}, and updates both the transfer-function view and the Simulink
+view of every affected cell. This is the point where isolated block
+models become a full system model, and it is governed by an explicit
+interstage loading convention --- voltage-node effects are absorbed
+upstream, current-type effects downstream --- discussed in detail in
+\autoref{ch:softcells}.
+
+\subsection{Layer 5: Behavioral Prediction}
+
+After routing, the framework predicts behavior using MATLAB control
+models and Simulink, before any transistor-level simulation. In the
+two-stage example this includes the Bode response, bandwidth and
+gain-bandwidth estimation via \code{bandwidth}, DC gain via
+\code{dcgain}, and optional transient simulation of the Simulink
+realization. The routed transfer-function network is resolved by
+MATLAB's \code{connect()} into a single state-space model.
+
+This stage is the architectural sanity check. It costs seconds, and it is
+the reason topology mistakes, sign errors, and loading surprises are
+normally caught long before a netlist exists.
+
+\subsection{Layer 6: Netlist Generation}
+
+The same soft-cell objects are then translated into Spectre netlists.
+The two coordinating generators are
+\filepath{analog\_auto\_functions/netlist\_automation/netlisting\_scripts/netlist\_top\_level\_gen.m},
+which emits the top-level testbench netlist, and
+\filepath{netlist\_soft\_cell\_gen.m} in the same directory, which
+dispatches each netlistable cell to its cell-specific generator. For the
+amplifier example the important generators are
+\filepath{netlist\_Gm\_cell.m} and \filepath{netlist\_integIVz\_cell.m},
+which turn the selected topologies into transistor-level subcircuits with
+device sizes, biasing, and compensation elements.
+
+Because the topology decision was already made in layer 3, netlisting is
+a translation step, not a design step. \autoref{ch:netlisting} covers
+this layer in full.
+
+\subsection{Layer 7: Simulation and Result Extraction}
+
+After netlisting, the framework generates OCEAN extraction scripts and a
+batch shell script that runs Spectre and collects metrics. The main
+helper is
+\filepath{analog\_auto\_functions/netlist\_automation/generate\_shellscript.m};
+the broader flow lives under
+\filepath{analog\_auto\_functions/netlist\_automation/simulation\_scripts/}
+and
+\filepath{analog\_auto\_functions/netlist\_automation/post\_extract\_scripts/}.
+
+The current scripts assume a remote execution model: files are uploaded
+over SSH to a machine with a Cadence environment, Spectre and OCEAN run
+there, and extracted results return as text artifacts. The environment
+assumptions behind this are documented in \autoref{ch:env}.
+
+\subsection{Layer 8: Back-Annotation and Refinement}
+
+When Spectre results return, the framework updates the original soft-cell
+objects with extracted quantities: transconductance, output resistance,
+input and output capacitance, and gain and pole information. The
+back-annotation helpers (for example the \code{backannotate\_Gm},
+\code{backannotate\_Rout}, and inherent \code{Cin}/\code{Cout}
+annotators) write these values into the same objects that produced the
+original prediction.
+
+Re-running the routing and prediction layers on the annotated objects
+then yields a refined system model --- an improved $H(s)$ --- that can be
+compared directly against both the original behavioral estimate and the
+raw circuit response. This closes the loop in
+\autoref{fig:layer-stack} and is what distinguishes \gammaflow{} from a
+one-way netlist generator.
+
+\section{Two Entry Variants}
+
+Everything so far assumed the design enters through a handwritten MATLAB
+script. The framework now supports a second, optional entry style in
+which the first design artifact is a Simulink sketch instead. Both
+styles converge on the same behavioral--routing--netlisting stack.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-entry-styles}
+\caption{Script-first and sketch-first entry styles. Both converge on
+the shared core: soft-cell objects, \code{series\_route} and
+\code{connect\_route} routing, and the netlisting layers. The sketch is
+only a topology and parameter seed; the generated script is the artifact
+that rejoins the main flow.}
+\label{fig:entry-styles}
+\end{figure}
+
+\subsection{Script-First}
+
+In the script-first style --- the primary, most established path --- a
+handwritten \code{.m} workflow defines the specifications and calls the
+soft-cell constructors directly. The script is simultaneously the design
+description and the executable flow. All four root-level sample scripts
+work this way.
+
+\subsection{Sketch-First}
+
+In the sketch-first style, the user places soft-cell blocks in a Simulink
+sketch, and an importer translates that sketch into a generated MATLAB
+script scaffold. The import layer recovers the supported blocks,
+hierarchy, and raw connections from the sketch
+(\code{extract\_softcell\_graph}), derives a static
+\code{series\_route} plan and an active \code{connect\_route} plan, and
+emits the scaffold script; the script can optionally push resolved
+values back into the original sketch model.
+
+The crucial architectural point is that sketch-first is \emph{not} a
+separate simulator stack. It is a thin import-and-planning layer in
+front of the existing framework:
+
+\begin{itemize}
+  \item the sketch is treated as a topology and parameter seed;
+  \item the generated MATLAB script is the artifact that rejoins the main
+  flow;
+  \item runtime routing still uses the standard helpers
+  \filepath{series\_route.m} and \filepath{connect\_route.m}.
+\end{itemize}
+
+This boundary keeps the framework maintainable: there is exactly one
+routing implementation, one prediction path, and one netlisting path to
+test, regardless of how the design entered. The practical difference
+between the two styles is only \emph{where the first explicit design
+artifact comes from} --- a handwritten script, or a sketch that generates
+one. \autoref{ch:sketch-first} covers the import layer, its supported
+block set, and the generated scaffold in detail.
+
+\begin{designnote}{The generated script is the source of truth}
+After a sketch import, the generated \code{.m} scaffold --- not the
+Simulink sketch --- is the artifact that the rest of the framework
+consumes. Edits that should survive re-runs belong in the script (or in
+the sketch followed by re-import), never in intermediate generated
+artifacts further down the stack.
+\end{designnote}
+
+\section{The Two-Stage Amplifier as an Architectural Map}
+
+To make the layer stack concrete, here is how the primary example maps
+onto it:
+
+\begin{enumerate}
+  \item Define amplifier-level specs such as \code{GBW}, \code{Cc},
+  \code{CL}, and the input stimulus (layer 1).
+  \item Build stage 1 as a \cellname{GmClass} soft cell and stage 2 as an
+  \cellname{integIVzClass} soft cell; each constructor selects and sizes
+  a topology as it runs (layers 2--3).
+  \item Route \code{source} $\rightarrow$ \code{Gm} $\rightarrow$
+  \code{integrator} $\rightarrow$ \code{sink} with
+  \code{series\_route}, then close the system with
+  \code{connect\_route} (layer 4).
+  \item Predict the small-signal response, bandwidth, and DC gain
+  (layer 5).
+  \item Netlist the selected stage topologies into Spectre subcircuits
+  (layer 6).
+  \item Run the circuit simulation remotely and extract measured behavior
+  (layer 7).
+  \item Back-annotate the soft-cell models and compare refined versus
+  original predictions (layer 8).
+\end{enumerate}
+
+The full walkthrough of this flow, stage by stage, is the subject of
+\autoref{ch:workflow}.
+
+\begin{tipbox}{Reading the repository with the layer map}
+The directory layout mirrors the layers: constructors under
+\filepath{analog\_auto\_functions/class\_constructors/}, routing under
+\filepath{analog\_auto\_functions/soft\_cell\_routers/}, sizing under
+\filepath{analog\_auto\_functions/gmID\_sizing\_scripts/}, and circuit
+artifacts under \filepath{analog\_auto\_functions/netlist\_automation/}.
+When you are lost in the code, ask ``which layer am I in?'' first ---
+the answer usually names the directory.
+\end{tipbox}
+
+\begin{pitfall}{Legacy scripts and hardcoded assumptions}
+The active sample scripts use a small project configuration layer
+(\filepath{config/project\_config.m}) for the default PDK, local paths,
+remote server aliases, and model-include paths. Older exploratory
+scripts --- particularly under \filepath{legacy\_code/} --- may still
+contain hardcoded machine-specific assumptions and should not be treated
+as architectural references.
+\end{pitfall}

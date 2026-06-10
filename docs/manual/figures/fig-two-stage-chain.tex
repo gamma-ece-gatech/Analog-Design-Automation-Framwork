@@ -1,0 +1,40 @@
+% Two-stage OTA behavioral chain with signal types and interstage loading
+\begin{tikzpicture}
+  % ----- blocks
+  \node[gfneutral, minimum width=24mm, minimum height=13mm, align=center] (src) at (0,0)
+    {\cellname{SineSource}\\[-1pt]{\scriptsize stimulus}};
+  \node[gfblock, minimum width=26mm, minimum height=13mm, align=center] (gm) at (4.4,0)
+    {\cellname{GmClass}\\[-1pt]{\scriptsize stage 1: $v \rightarrow i$}};
+  \node[gfblock, minimum width=28mm, minimum height=13mm, align=center] (integ) at (9.0,0)
+    {\cellname{integIVzClass}\\[-1pt]{\scriptsize stage 2: $i \rightarrow v$, $C_c$}};
+  \node[gfneutral, minimum width=22mm, minimum height=13mm, align=center] (sink) at (13.4,0)
+    {\cellname{IVSink}\\[-1pt]{\scriptsize probe, $C_L$}};
+
+  % ----- typed wires (voltage blue, current orange)
+  \draw[gfarrowblue]   (src) -- node[gfphase, above, text=gfblue] {$v$} (gm);
+  \draw[gfarroworange] (gm) -- node[gfphase, above, text=gforange] {$i$} (integ);
+  \draw[gfarrowblue]   (integ) -- node[gfphase, above, text=gfblue] {$v$} (sink);
+
+  % ----- loading annotations under the interfaces
+  \draw[decorate, decoration={brace, mirror, amplitude=4pt}, gfgray]
+    ($(gm.south east)+(-0.15,-0.12)$) -- ($(integ.south west)+(0.15,-0.12)$)
+    node[gflabel, midway, below=5pt]
+    {$R_{out},C_{out}$ meet $R_{in},C_{in}$\\routing propagates the loading};
+  \draw[decorate, decoration={brace, mirror, amplitude=4pt}, gfgray]
+    ($(integ.south east)+(-0.15,-0.12)$) -- ($(sink.south west)+(0.15,-0.12)$)
+    node[gflabel, midway, below=5pt]
+    {$C_L$ load seen\\by stage 2};
+
+  % ----- common-mode rail above
+  \draw[gfgray, densely dashed]
+    ($(src.north)+(0,0.55)$) -- ($(sink.north)+(0,0.55)$)
+    node[gflabel, pos=0.5, above] {VICM / VOCM propagated along the chain};
+
+  % ----- routing calls beneath
+  \node[gfartifact, align=center] at (2.2,-2.55)
+    {series\_route(sine1,1,\\\ \ Gm1,1,model)};
+  \node[gfartifact, align=center] at (6.7,-2.55)
+    {series\_route(Gm1,1,\\\ \ integ1,1,model)};
+  \node[gfartifact, align=center] at (11.2,-2.55)
+    {series\_route(integ1,1,\\\ \ sink1,1,model)};
+\end{tikzpicture}

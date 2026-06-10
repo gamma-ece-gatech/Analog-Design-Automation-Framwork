@@ -1,0 +1,44 @@
+% ----------------------------------------------------------------------
+% About this manual
+% ----------------------------------------------------------------------
+\chapter*{About This Manual}
+\addcontentsline{toc}{chapter}{About This Manual}
+
+\gammaflow{} is an analog design automation framework built around a
+\emph{soft-cell} abstraction: a design is first assembled from reusable
+behavioral building blocks, then translated into transistor-level
+netlists and simulation scripts, and finally refined through
+back-annotation from circuit simulation results.
+
+This manual consolidates the framework's documentation into a single,
+readable book. It is organized so that it can be read in two very
+different ways:
+
+\begin{description}
+  \item[Front to back, as a tutorial.]
+    Part~\ref{part:start} takes you from installation to a complete
+    two-stage amplifier design. Part~\ref{part:concepts} explains the
+    ideas that make the framework work, and Part~\ref{part:workflows}
+    describes the day-to-day workflows. Part~\ref{part:examples} walks
+    through real designs of increasing sophistication.
+  \item[As a desk reference.]
+    Part~\ref{part:reference} contains the full soft-cell catalog (one
+    section per cell, with constructor syntax, API functions, and usage
+    examples) and the mathematical transfer-function reference. These
+    appendices are generated directly from the repository's markdown
+    one-pagers, so they always match the in-repo documentation.
+\end{description}
+
+\begin{designnote}{Where this book comes from}
+The narrative chapters are maintained by hand in
+\filepath{docs/manual/}. The reference appendices are converted
+automatically from \filepath{docs/soft-cells/*.md} and
+\filepath{docs/soft-cell-transfer-functions.md} at build time, so the
+markdown files remain the single source of truth for per-cell details.
+\end{designnote}
+
+\paragraph{What this manual does not cover.}
+Maintainer-facing material --- the development log, the documentation
+backlog, and agent-oriented notes --- intentionally stays in the
+repository as living markdown documents
+(\filepath{docs/development-log.md}, \filepath{docs/todo.md}).

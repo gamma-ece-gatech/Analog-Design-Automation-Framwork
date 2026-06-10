@@ -1,0 +1,27 @@
+% ----------------------------------------------------------------------
+% Appendix A: soft-cell catalog (body is generated from markdown)
+% ----------------------------------------------------------------------
+\chapter{Soft-Cell Catalog}\label{app:catalog}
+
+This appendix is the per-cell reference for every user-facing soft cell
+in the library: what the cell is, when to use it, its constructor
+syntax, the post-construction API functions you are most likely to
+call, and a typical usage example.
+
+Cells are grouped by family, in the same order as the in-repo catalog
+index (\filepath{docs/soft-cells/README.md}). The body of this appendix
+is generated at build time from the markdown one-pagers in
+\filepath{docs/soft-cells/}, so it always matches the repository
+documentation; to fix or extend a cell page, edit the markdown file and
+rebuild the manual.
+
+\begin{tipbox}{Suggested first cells}
+If you are new to the library, read these pages first:
+\cellname{GmClass}, \cellname{integIVzClass}, \cellname{ActiveAvClass},
+\cellname{integVVClass}, \cellname{RCnetSumFBClass},
+\cellname{CurrentSumClass}, \cellname{ClkCompClass},
+\cellname{RdacClass}. For sampled-data work, start with
+\cellname{ClockPhaseClass}, \cellname{SampleCapClass},
+\cellname{TrackSourceLinkClass}, and \cellname{SwitchedCapLinkClass},
+then move to the SC shells.
+\end{tipbox}

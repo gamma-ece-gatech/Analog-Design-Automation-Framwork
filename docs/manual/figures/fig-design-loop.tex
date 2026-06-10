@@ -1,0 +1,52 @@
+% The closed GAMMA-Flow design loop
+\begin{tikzpicture}[scale=1.0]
+  % ----- center hub
+  \node[gfgold, minimum width=34mm, minimum height=16mm, font=\small\sffamily\bfseries]
+    (hub) at (0,0) {soft-cell\\objects};
+  \node[gflabel, below=1mm of hub]
+    {$H(s)$ \,$\cdot$\, $R_{in},R_{out},C_{in},C_{out}$ \,$\cdot$\, topology};
+
+  % ----- four stations
+  \node[gfneutral, minimum width=34mm] (spec) at (0,3.4)
+    {\textbf{1. Specify}\\[-1pt]{\scriptsize GBW, gain, $C_L$, stimulus}};
+  \node[gfmodel, minimum width=34mm] (pred) at (4.9,0)
+    {\textbf{2. Predict}\\[-1pt]{\scriptsize Bode, GBW, transient}};
+  \node[gfcircuit, minimum width=34mm] (impl) at (0,-3.4)
+    {\textbf{3. Implement}\\[-1pt]{\scriptsize netlist $\cdot$ Spectre $\cdot$ OCEAN}};
+  \node[gfblock, draw=gfred, fill=red!6, minimum width=34mm] (back) at (-4.9,0)
+    {\textbf{4. Back-annotate}\\[-1pt]{\scriptsize measured $g_m$, $R_{out}$, caps}};
+
+  % ----- loop arrows (clockwise)
+  \draw[gfarrowblue]   (spec) to[bend left=28] (pred);
+  \draw[gfarrowteal]   (pred) to[bend left=28] (impl);
+  \draw[gfarroworange] (impl) to[bend left=28] (back);
+  \draw[gfarrowred]    (back) to[bend left=28]
+      node[gflabel, left=2pt, pos=0.5, align=left]
+      {refined model,\\next iteration} (spec);
+
+  % ----- spokes to hub
+  \draw[gfgray, densely dotted, thick] (spec) -- (hub);
+  \draw[gfgray, densely dotted, thick] (pred) -- (hub);
+  \draw[gfgray, densely dotted, thick] (impl) -- (hub);
+  \draw[gfgray, densely dotted, thick] (back) -- (hub);
+
+  % ----- decorative glyphs
+  % bode glyph near Predict
+  \begin{scope}[shift={(6.6,1.35)}, scale=0.55]
+    \draw[gfgray, thin] (0,0) -- (1.8,0); \draw[gfgray, thin] (0,0) -- (0,1.1);
+    \draw[gfteal, very thick] (0.08,0.95) -- (0.85,0.95) -- (1.7,0.12);
+  \end{scope}
+  % transistor glyph near Implement
+  \begin{scope}[shift={(2.55,-3.4)}, scale=0.5]
+    \draw[gforange, thick] (-0.9,0) -- (-0.25,0);
+    \draw[gforange, thick] (-0.25,-0.45) -- (-0.25,0.45);
+    \draw[gforange, thick] (-0.1,-0.55) -- (-0.1,0.55);
+    \draw[gforange, thick] (-0.1,0.4) -- (0.55,0.4) -- (0.55,0.9);
+    \draw[gforange, thick] (-0.1,-0.4) -- (0.55,-0.4) -- (0.55,-0.9);
+  \end{scope}
+  % sine glyph near Specify
+  \begin{scope}[shift={(-2.95,3.4)}]
+    \draw[gfblue, very thick]
+      plot[domain=0:1.25, samples=30, smooth] (\x, {0.28*sin(10.0 r *\x)});
+  \end{scope}
+\end{tikzpicture}

@@ -1,0 +1,532 @@
+\chapter{Debugging Sampled-Data Models}\label{ch:debugging}
+
+Sampled-data models in \gammaflow{} fail in characteristic ways. A
+discrete-time delta-sigma modulator that is stable on paper behaves
+strangely in the switched-capacitor framework; a noise-shaping SAR
+produces a corrupted first frame; an FFT that should show clean noise
+shaping shows a smeared floor. Almost none of these failures are caused by
+wrong loop coefficients. They are caused by event boundaries: a value
+sampled on the wrong edge, a sign convention applied twice or not at all,
+a state initialized at the wrong code, a load capacitor that was never
+registered.
+
+This chapter merges the practical pitfalls collected during the bring-up
+of the second-order DT CIFF delta-sigma modulator
+(\autoref{ch:dt-dsm}) and the plain SAR and first-order error-feedback
+noise-shaping SAR models (\autoref{ch:ns-sar}). It is organized by
+\emph{symptom category}, not by design, so that when a waveform looks
+wrong you can scan the matching section before touching the architecture.
+Where a pitfall is specific to one design, the box says so.
+
+The overarching debugging mindset, distilled from both bring-ups, is a
+fixed order of suspicion:
+
+\begin{enumerate}
+  \item \textbf{Phases and edges first.} Verify that every block samples
+    and transfers on the intended physical phase and that every clocked
+    element triggers on the intended edge. Timing bugs masquerade as
+    everything else --- extra loop delay, sign errors, instability.
+  \item \textbf{Signs second.} Switched-capacitor blocks carry inherent
+    sign conventions (inverting non-delayed paths, delta-based state
+    storage). Check the convention stack before tuning any gain.
+  \item \textbf{States third.} Check initial conditions and where state
+    actually lives, then verify the first frame or first samples against
+    a known baseline with feedback disabled.
+  \item \textbf{Loading fourth.} Verify registered capacitive loads and
+    charge-sharing ratios.
+  \item \textbf{Analysis last.} Only when the loop itself is verified
+    should you interpret spectra --- and even then, check tone coherence
+    and code-extraction points before blaming the design.
+\end{enumerate}
+
+The sections below follow this order.
+
+\section{Timing and Phase Issues}
+
+Timing bugs are listed first because they are the most common and the most
+deceptive. A loop with a misplaced sampling edge does not crash; it runs
+and produces output that looks like a different (and usually worse)
+architecture. Before reading any waveform as an architecture problem,
+confirm the phase mapping, the trigger edges, and the delayed/non-delayed
+classification of every path.
+
+\begin{pitfall}{Physical phase names vs.\ block-local phase names}
+\textbf{Symptom.} A DT delta-sigma loop built from \cellname{SCFBSumClass}
+blocks behaves as if its integrators sample and transfer on the wrong
+phases; the loop timing does not match the intended CIFF schedule.
+\textbf{Cause.} \cellname{SCFBSumClass} uses \emph{local} \code{phi1}
+(sampling or reset) and \code{phi2} (transfer) names. In the DT CIFF DSM,
+some blocks intentionally swap the physical phases at construction: the
+second integrator and the CIFF summer sample during physical $\phi_2$ and
+transfer during physical $\phi_1$, so their constructors receive
+\code{SCFBSumClass(..., phi2, phi1, ...)}. Inferring physical timing from
+the variable names in the class API alone gets these blocks backwards.
+\textbf{Fix.} Never infer physical timing from API argument names. Check
+the constructor call and the block comment together, and write down the
+physical-to-local phase map for every block in the loop. (Observed in the
+DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Quantizer sampled at the wrong edge}
+\textbf{Symptom.} The delta-sigma loop appears to have an unexpected extra
+delay or a sign error; code-only and Simulink outputs disagree.
+\textbf{Cause.} The quantizer must trigger at the \emph{falling} edge of
+physical $\phi_1$: the CIFF summer must already have produced its
+physical-$\phi_1$ transfer result, and the quantizer output must then be
+available for the first integrator's physical-$\phi_2$ DAC action.
+Sampling the quantizer on any other edge shifts the loop delay.
+\textbf{Fix.} Trigger the quantizer at the falling edge of physical
+$\phi_1$. In code-only models, schedule quantization after the summer
+transfer and before the first-integrator transfer. (Observed in the DT
+CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Delayed and non-delayed paths treated the same}
+\textbf{Symptom.} The modulator runs, but the apparent NTF and phase
+margin differ from the intended CIFF loop.
+\textbf{Cause.} Delayed paths use a value sampled during the previous
+relevant sampling phase; non-delayed paths use the live input during the
+transfer phase. In the CIFF summer, the int1 feedforward path is delayed
+and the int2 feedforward path is non-delayed. Mixing these up changes the
+loop filter itself.
+\textbf{Fix.} Classify every summer branch explicitly, e.g.\
+\code{sum\_operation\_modes = ["delayed" "non\_delayed"]}, and verify the
+classification against the intended signal-flow graph, not against what
+happens to run. (Observed in the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Residue gain triggered on the wrong edge of the reserved window}
+\textbf{Symptom.} The NS-SAR residue feedback appears one frame late, or
+the residue sampled onto the load capacitor is stale.
+\textbf{Cause.} The level shifter samples its CL branch during the
+reserved phases 15:19, so the clocked residue gain must update
+\code{Vcla} at the \emph{start} of that window. Triggering
+\cellname{ClockedAvClass} on the falling edge of the reserved phase
+updates \code{Vcla} too late for the same reserved-window CL sample.
+\textbf{Fix.} Set the \cellname{ClockedAvClass} trigger edge to the
+\emph{rising} edge of the reserved phase. Then \code{Vcla} is valid while
+\code{phi1\_cl} is high, and CL samples it at the end of the window.
+(Specific to the NS-SAR flow, \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{Reserved phase clocked from the wrong SAR logic port}
+\textbf{Symptom.} \code{Vcla} is nonzero \emph{during} conversion, and
+frame 1 of the NS-SAR is corrupted even though the residue math is
+correct.
+\textbf{Cause.} The SAR logic block outputs the standard signals first and
+the custom phase decode after them: output 10 is \code{trial\_bit},
+output 11 is \code{custom\_phases}. Wiring the reserved post-conversion
+pulse from output 10 clocks residue sampling with the trial-bit numeric
+output instead of the reserved phase.
+\textbf{Fix.} Drive the reserved residue-sampling pulse from
+\code{logic1/11}, not \code{logic1/10}. After rewiring, confirm that
+\code{Vcla} stays at zero until the first reserved window. (Specific to
+the NS-SAR flow, \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{Double-latched comparator decision}
+\textbf{Symptom.} The first SAR conversion misses the expected successive
+approximation sequence; the binary-search staircase at the comparator
+input is wrong from the start.
+\textbf{Cause.} The SAR loop only works when the comparator decision is
+latched at one well-defined data boundary. Adding a second external
+comparator latch in front of the SAR logic --- on top of the logic's own
+\code{cmp\_latch} capture --- double-latches the decision and shifts it by
+one trial.
+\textbf{Fix.} Keep the raw comparator output connected directly to the SAR
+logic and use the SAR logic \code{cmp\_latch} input for data capture
+(\code{cmp\_ideal/1 -> logic1/1}, \code{phi\_convert\_or/1 -> logic1/2}).
+Do not add an external latch. (Specific to the SAR and NS-SAR flows,
+\autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\section{Sign and Polarity Issues}
+
+Once the timing is confirmed, the next suspects are signs. The
+switched-capacitor soft cells carry two independent sign mechanisms ---
+the sampling topology convention and the inherent inversion of
+non-delayed (live) amplifier paths --- and bugs come from conflating
+them or from compensating one of them twice.
+
+\begin{pitfall}{Forgetting the inherent non-delayed inversion}
+\textbf{Symptom.} The delta-sigma loop output clips, or the noise shaping
+looks wrong, and tuning gains does not help.
+\textbf{Cause.} \cellname{SCFBSumClass} models the non-delayed path as
+inherently inverting, because that path behaves like an inverting
+switched-capacitor amplifier. This inversion is independent of the
+sampling topology. To implement \code{Vsum = int1 + int2}, the DTDSM
+example must intentionally apply a second sign flip on the live int2
+branch:
+\begin{lstlisting}[style=matlabcode]
+sum_input_signs = [1 -1];
+sum_operation_modes = ["delayed" "non_delayed"];
+\end{lstlisting}
+Omitting the explicit \code{-1} leaves the live branch inverted in the
+loop filter.
+\textbf{Fix.} Check the branch signs against the inherent non-delayed
+inversion \emph{before} touching any loop coefficient. (Observed in the
+DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Assuming bottom-plate sampling fixes every sign}
+\textbf{Symptom.} A sign analysis based on the sampling topology predicts
+the right polarity, yet the loop still has a sign error on one branch.
+\textbf{Cause.} Bottom-plate sampling affects the \emph{delayed}
+sampled-data sign convention, but it does not remove the non-delayed
+inverting-amplifier sign. The two are separate mechanisms.
+\textbf{Fix.} Treat sampling topology and delayed/non-delayed operation as
+independent sign mechanisms and account for both per branch. (Observed in
+the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{tipbox}{Polarity chains are best verified end to end}
+In the NS-SAR residue path, three conventions stack: the
+\cellname{ClockedAvClass} gain of $-16$, the level-shifter delta
+convention \code{cl\_delta = Vclb - Vcla}, and the divide-by-16 charge
+sharing. Individually each sign is easy; the product is where mistakes
+hide. Write out the full chain symbolically (as in \autoref{ch:ns-sar},
+where it reduces to \code{shared\_delta = VB\_final}) and verify the end
+result, not the individual factors.
+\end{tipbox}
+
+\section{State Initialization and Reset Issues}
+
+With timing and signs verified, the next question is where state lives and
+what it starts at. Sampled-data loops are difference equations; a wrong
+initial condition or a misplaced state element changes the trajectory from
+the very first sample, which is also why the first frame is the most
+informative one to inspect.
+
+\begin{pitfall}{Looking for external memory blocks on integrators}
+\textbf{Symptom.} The Simulink DTDSM model appears to be ``missing'' delay
+elements: there is no \code{Memory} block on the integrators, and the
+debugger assumes retained charge is unmodeled.
+\textbf{Cause.} Non-reset \code{Cf} state lives \emph{inside}
+\cellname{SCMdacClass} and \cellname{SCFBSumClass}, as persistent state or
+analytical state variables. The only explicit memory block in the Simulink
+DTDSM model is on the quantizer feedback path, where it breaks
+algebraic-loop formation and initializes the DAC feedback code.
+\textbf{Fix.} Do not add external memory blocks to integrators to model
+retained feedback charge; the soft cells already hold that state. Reserve
+explicit memory for the quantizer feedback path only. (Observed in the DT
+CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Feedback initialized at code zero}
+\textbf{Symptom.} A zero-input bring-up shows a large startup transient or
+early instability.
+\textbf{Cause.} The 4-bit ideal quantizer is unsigned: codes \code{0} to
+\code{15}, mid-code \code{8}, with \code{vrefn = -0.5 V} and
+\code{vrefp = 0.5 V}. Starting the feedback path at code \code{0} applies
+a strong negative DAC value at startup.
+\textbf{Fix.} Initialize the quantizer and feedback memory at mid-code:
+\begin{lstlisting}[style=matlabcode]
+quantizer_initial_code = 2^(nbits - 1);
+\end{lstlisting}
+(Observed in the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Loop delay hidden in the code-only scheduler}
+\textbf{Symptom.} The code-only and Simulink DTDSM outputs diverge
+sample-for-sample, even though both ``look'' stable.
+\textbf{Cause.} The code-only script explicitly schedules the phases:
+(1) physical $\phi_1$: int2 transfer; (2) physical $\phi_1$: CIFF summer
+transfer; (3) physical $\phi_1$ falling edge: quantizer sample;
+(4) physical $\phi_2$: int1 DAC transfer using that code; (5) physical
+$\phi_2$: int1 output becomes the delayed sample for the next cycle.
+Changing this order changes the loop delay.
+\textbf{Fix.} When the two flows diverge, check the code-only scheduler
+order first, before suspecting either model. (Observed in the DT CIFF DSM
+flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Debugging residue feedback before the plain SAR baseline}
+\textbf{Symptom.} The NS-SAR output codes are wrong, and hours go into the
+residue-feedback math --- but the bug is in the base SAR loop.
+\textbf{Cause.} The first conversion of the noise-shaping SAR must behave
+exactly like the plain SAR, because no prior residue exists yet. For zero
+input, the first conversion should show the normal binary-search staircase
+at the comparator input (\code{0.5, 0.25, 0.125, ...}) and produce the
+plain SAR midscale result. If frame 1 is already wrong, the residue path
+is not the problem.
+\textbf{Fix.} Keep a plain SAR baseline available. If frame 1 is wrong,
+debug the base loop first:
+\begin{lstlisting}[style=plaincode]
+SAR logic bit states -> CDAC -> comparator -> SAR logic latch
+\end{lstlisting}
+Also verify the initial state directly: \code{Vcla} must be zero before
+the first reserved window. (Specific to the NS-SAR flow,
+\autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{New CL sample leaking into the current conversion}
+\textbf{Symptom.} The NS-SAR comparator input \code{VB} moves during the
+reserved phases, and the just-captured residue affects the same frame that
+produced it.
+\textbf{Cause.} In the NS-SAR, $\phi_2$ overlaps the reserved
+\code{phi1\_cl} window. The overlap is allowed, but during the current
+$\phi_2$ the output must use only the already-active CL state
+(\code{VB = VA + shared\_delta\_active}). If the freshly sampled
+\code{Vcla}/\code{Vclb} pair is applied immediately instead of being
+staged, the loop closes with zero delay.
+\textbf{Fix.} Stage the new CL sample as a \emph{pending} state and
+promote it only at the next $\phi_2$ rising edge. Useful runtime check:
+during the reserved phases, \code{reserved\_vb\_range} should be 0 while
+\code{reserved\_vcla\_range} may be nonzero. (Specific to the NS-SAR flow,
+\autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\section{Loading and Charge-Sharing Issues}
+
+Loading bugs do not break loop logic; they break settling realism and
+charge-sharing arithmetic. They typically show up as time constants that
+are too optimistic or feedback terms that are off by a fixed ratio.
+
+\begin{pitfall}{Forgetting downstream sampling capacitance}
+\textbf{Symptom.} Integrator settling time constants look too optimistic;
+the model settles faster than any plausible circuit.
+\textbf{Cause.} Switched-capacitor integrators should see downstream
+sampling capacitors as output load during the relevant sampling event. In
+the DT CIFF DSM, int1 sees the int2 sampling capacitor \emph{and} the CIFF
+summer delayed-path capacitor; int2 sees the summer live-path capacitor.
+Direct soft-cell connections register this automatically through
+\code{series\_route(...)}, but mux-fed CIFF branches do not.
+\textbf{Fix.} Register mux-fed branch loads explicitly:
+\begin{lstlisting}[style=matlabcode]
+int1.set_downstream_sampling_load_contribution("sumff_delayed_cs", sumff.Cs(1));
+int2.set_downstream_sampling_load_contribution("sumff_live_cs", sumff.Cs(2));
+\end{lstlisting}
+When in doubt, print \code{int1.get\_downstream\_sampling\_load()} and
+\code{int2.get\_downstream\_sampling\_load()}. (Observed in the DT CIFF
+DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Assuming the summer has output loading}
+\textbf{Symptom.} The CIFF summer settles ``instantaneously,'' or its output
+moves continuously in waveform plots, and this is read as a bug.
+\textbf{Cause.} The current CIFF summer drives an ideal quantizer with no
+modeled input capacitance, so its own output load can legitimately be
+zero, making internal settling effectively instantaneous. The continuous
+motion in waveform plots comes from its live int2 input changing, not from
+a loading error.
+\textbf{Fix.} Accept zero summer output load as correct for the current
+setup. If quantizer input loading matters for a future study, add it
+explicitly rather than assuming the ideal quantizer contributes it.
+(Observed in the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Forgetting that Cfly stays connected during sampling}
+\textbf{Symptom.} The NS-SAR residue feedback magnitude is wrong by a
+factor of 16, or the chosen residue gain seems arbitrary.
+\textbf{Cause.} During $\phi_s$, the level shifter's \code{Cfly} is not
+removed; it is charged to zero differential voltage
+(\code{VA\_set = 0}, \code{VB\_set = 0}, \code{fly\_delta = 0}). With
+\code{Cfly:CL = 15:1}, charge sharing divides the CL residue contribution
+by 16:
+\begin{lstlisting}[style=plaincode]
+shared_delta = (Cfly * 0 + CL * cl_delta) / (Cfly + CL)
+             = cl_delta / 16
+\end{lstlisting}
+\textbf{Fix.} Include \code{Cfly} in the charge-sharing arithmetic. This
+division is exactly why a $-16$ gain into \code{Vcla} is used to obtain a
+one-residue feedback term at \code{VB}. If the capacitor ratio changes,
+the gain must change with it. (Specific to the NS-SAR flow,
+\autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\section{Waveform-Mode vs.\ Event-Mode Mismatches}
+
+The framework offers event-mode, waveform-mode, and code-only views of the
+same design, and they deliberately differ in what they display. Several
+``bugs'' are really mismatched expectations between these views --- and one
+genuine bug class arises from mixing continuous blocks into eventful
+loops.
+
+\begin{pitfall}{Continuous gain closing a sampled feedback loop}
+\textbf{Symptom.} The NS-SAR residue loop shows direct-feedthrough
+behavior: the feedback value tracks the comparator input continuously
+instead of being held between frames.
+\textbf{Cause.} Using a continuous \cellname{IdealAvClass} in the residue
+path creates the unbroken combinational loop
+\begin{lstlisting}[style=plaincode]
+VB -> gain -> Vcla -> LVShift1 -> VB
+\end{lstlisting}
+which is not representative of the sampled design.
+\textbf{Fix.} Use \cellname{ClockedAvClass} for the residue gain. It has
+an explicit held output, so the feedback value is sampled at a clock edge
+and held between edges. In the current NS-SAR model: gain $-16$,
+triggered on the rising edge of the reserved phase, implementing
+\code{Vcla\_next = -16 * VB\_final} with \code{Vclb = 0}. (Specific to
+the NS-SAR flow, \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{Expecting waveform mode to be a switch-level transient}
+\textbf{Symptom.} Waveform-mode plots are inspected for charge injection,
+clock feedthrough, kT/C noise, or finite switch resistance --- and none of
+it is there.
+\textbf{Cause.} Waveform mode is behavioral. It exposes continuous
+within-phase settling, but it is not a switch-level transient simulation.
+The current Simulink waveform path uses an equivalent exponential whose
+endpoint matches the selected settling result; the MATLAB analytical
+helpers can evaluate the normalized closed-loop transfer-function step
+profile, but the Simulink block does not yet implement an arbitrary
+switched state-space transfer function.
+\textbf{Fix.} Use waveform mode to study settling behavior and event
+ordering, and a circuit simulator for switch-level nonidealities.
+(Observed in the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Confusing phase-end accuracy with visible settling}
+\textbf{Symptom.} Waveform plots look like ideal square edges, and the
+settling model is suspected of doing nothing.
+\textbf{Cause.} The DTDSM examples intentionally use high-bandwidth
+\cellname{IdealGmClass} OTAs for near-complete settling. With
+sub-nanosecond time constants, a full 1024-cycle plot looks edge-like even
+though the exponential settling is present.
+\textbf{Fix.} Zoom in. Use the code-only transition zoom when you want to
+see settling shape:
+\begin{lstlisting}[style=matlabcode]
+run('examples/switched-capacitor/DTDSM_2nd_order_CIFF_code_sample_script.m')
+\end{lstlisting}
+and look for \code{dtdsm\_2nd\_order\_ciff\_code\_settling\_zoom.png} and
+\code{dtdsm\_2nd\_order\_ciff\_code\_settling\_transition\_zoom.png}.
+(Observed in the DT CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Comparing continuous traces instead of sampled codes}
+\textbf{Symptom.} Event-mode, waveform-mode, and code-only runs of the
+same modulator appear to disagree.
+\textbf{Cause.} The three flows can differ in how they display
+within-phase behavior; comparing raw continuous traces compares display
+conventions, not loop behavior.
+\textbf{Fix.} For loop-equivalence checks, compare the quantizer codes
+sampled at physical $\phi_1$ falling edges. The code-only scheduler is
+expected to match the event-mode Simulink quantizer output
+sample-for-sample for the documented setup. (Observed in the DT CIFF DSM
+flow, \autoref{ch:dt-dsm}; the NS-SAR flow performs the analogous check
+between its code-level reference sequence and the Simulink final frame
+codes.)
+\end{pitfall}
+
+\section{FFT and Spectrum-Extraction Issues}
+
+The spectrum is the last thing to debug, because a perfectly healthy loop
+can produce a terrible-looking FFT if the stimulus or the extraction is
+wrong. Conversely, a leakage-smeared spectrum can masquerade as modulator
+instability. Verify the analysis chain before changing the design.
+
+\begin{pitfall}{Non-coherent input tone}
+\textbf{Symptom.} The output spectrum shows skirts and a raised floor that
+look like modulator instability or poor noise shaping.
+\textbf{Cause.} The input tone is not coherent with the FFT record, so
+spectral leakage smears the tone across bins.
+\textbf{Fix.} Place the tone on an exact bin. For the 1024-point DTDSM
+FFT:
+\begin{lstlisting}[style=matlabcode]
+fin = Fs * 11 / 1024;
+\end{lstlisting}
+For the 1024-sample NS-SAR output-code FFT, the coherent tone is
+\code{fin = frame\_rate * 23 / 1024} (224.609375\,kHz at a 10\,MHz frame
+rate) with 0.5\,V amplitude. (Observed in both flows,
+\autoref{ch:dt-dsm} and \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{Judging the loop from a debug-grade stimulus}
+\textbf{Symptom.} The spectrum looks poor during bring-up, prompting
+premature retuning of loop coefficients.
+\textbf{Cause.} Earlier DTDSM debugging used a lower-bandwidth stimulus,
+\code{fin = fs / 2 / 64 / 3}, which is fine for waveform inspection but
+not for judging the final spectrum.
+\textbf{Fix.} Before changing any loop coefficient, verify the input
+frequency and the sample length; switch to the coherent
+\code{Fs*11/1024} tone for the final 1024-point FFT. (Observed in the DT
+CIFF DSM flow, \autoref{ch:dt-dsm}.)
+\end{pitfall}
+
+\begin{pitfall}{Extracting FFT codes at the first done assertion}
+\textbf{Symptom.} The NS-SAR output-code FFT shows excess noise or codes
+that disagree with the code-level reference, even though per-frame
+waveforms look correct.
+\textbf{Cause.} \code{done} indicates that the conversion region of the
+frame has completed, but the frame still includes the reserved phases, and
+the visible code trace may settle later in the same frame. Sampling the
+code at the first \code{done} assertion can capture a not-yet-final value.
+\textbf{Fix.} Use the final settled code value at the end of each frame:
+\begin{lstlisting}[style=matlabcode]
+final_codes(idx) = code_frame(end);
+\end{lstlisting}
+Keep the warning when \code{done} never asserts in a frame --- it is a
+health check --- but do not use it as the extraction sample point.
+(Specific to the NS-SAR flow, \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\begin{pitfall}{Confusing the output sample rate with the phase clock}
+\textbf{Symptom.} The ``coherent'' input tone produces a leaky output-code
+FFT, even though the bin arithmetic was done carefully.
+\textbf{Cause.} The SAR frame rate is the ADC output sample rate
+(\code{frame\_rate = 10 MHz}), while the internal phase clock is
+\code{Fs = frame\_rate * Nphases}. An output-code FFT is sampled at the
+frame rate, so the coherent tone must be computed from it:
+\code{fin = frame\_rate * 23 / 1024}. Using the internal phase clock for
+\code{fin} creates the wrong input tone for an output-code FFT.
+\textbf{Fix.} Keep the two rates explicit in every analysis script, and
+always derive FFT tone frequencies from the rate of the sequence actually
+being transformed. (Specific to the NS-SAR flow, \autoref{ch:ns-sar}.)
+\end{pitfall}
+
+\section{Recommended Debug Order}
+
+Both bring-ups converged on the same discipline: separate the base loop
+from the added feedback path, and verify in a fixed order so that each
+check assumes only what the previous checks established. The two
+design-specific checklists below are worth running verbatim before any
+architectural change.
+
+\subsection{DT CIFF DSM Checklist}
+
+When the DTDSM behaves unexpectedly, check in order
+(\autoref{ch:dt-dsm}):
+
+\begin{enumerate}
+  \item quantizer range is \code{0} to \code{15}, with mid-code \code{8};
+  \item feedback memory or code state starts at mid-code;
+  \item physical $\phi_1$ and $\phi_2$ are mapped correctly into
+    block-local phases;
+  \item the CIFF summer uses \code{["delayed" "non\_delayed"]};
+  \item the non-delayed int2 summer branch has the explicit second sign
+    flip;
+  \item int1 downstream load is 2\,pF;
+  \item int2 downstream load is 1\,pF;
+  \item \code{fin} is coherent for FFT analysis;
+  \item event and code-only sampled quantizer outputs still match;
+  \item waveform plots are zoomed enough to show sub-nanosecond settling.
+\end{enumerate}
+
+\subsection{NS-SAR Checklist}
+
+When the NS-SAR waveform looks wrong, use this order
+(\autoref{ch:ns-sar}):
+
+\begin{enumerate}
+  \item disable residue feedback and verify the plain SAR code sequence;
+  \item enable residue feedback and check that frame 1 still matches the
+    plain SAR;
+  \item check that \code{logic1/11} drives the reserved phase;
+  \item check that \code{Vcla} is zero before the first reserved window;
+  \item check that \code{VB} does not move during reserved phases while
+    \code{Vcla} updates;
+  \item check the per-frame residue sequence before interpreting the FFT;
+  \item extract FFT codes from the end of each frame, not from the first
+    \code{done}.
+\end{enumerate}
+
+\begin{designnote}{Why this order works}
+Both checklists embody the same idea: timing and wiring first, signs
+second, states third, loading fourth, spectra last. Each step isolates one
+event boundary, so a failure at step $k$ tells you the bug is \emph{at}
+that boundary, not somewhere downstream of it. The order also separates
+base-loop bugs from feedback-path bugs --- the single most effective
+triage in both bring-ups. When a sampled-data model misbehaves, resist the
+urge to retune coefficients; in every case recorded in this chapter, the
+coefficient was innocent and an event boundary was guilty.
+\end{designnote}

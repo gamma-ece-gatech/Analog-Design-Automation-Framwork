@@ -1,0 +1,58 @@
+% Option-2 primitive split: storage separated from links
+\begin{tikzpicture}
+  % ===== circuit row =====
+  % source
+  \draw (0,1.2) to[sV, l=$V_{src}$] (0,0) node[ground] {};
+  \draw (0,1.2) to[R, l=$R_{src}$] (1.9,1.2);
+  % phi1 switch + Ron
+  \draw (1.9,1.2) to[nos, l=$\phi_1$] (3.3,1.2);
+  \draw (3.3,1.2) to[R, l=$R_{on}$] (4.9,1.2);
+  % C1
+  \draw (4.9,1.2) to[C, l_=$C_1$] (4.9,-0.0) node[ground] {};
+  \fill[gfblue] (4.9,1.2) circle (1.4pt);
+  % phi2 switch
+  \draw (4.9,1.2) to[nos, l=$\phi_2$] (7.4,1.2);
+  % C2
+  \draw (7.4,1.2) to[C, l_=$C_2$] (7.4,0.0) node[ground] {};
+  \fill[gfblue] (7.4,1.2) circle (1.4pt);
+  \draw (7.4,1.2) -- (8.4,1.2) node[gflabel, right, text=gfblue] {$V_{out}$};
+
+  % ===== primitive overlays =====
+  \begin{scope}[on background layer]
+    % TrackSourceLink region
+    \fill[gflightteal, opacity=0.55, rounded corners=5pt] (-0.8,-0.75) rectangle (4.45,2.3);
+    % SwitchedCapLink region
+    \fill[gflightorange, opacity=0.6, rounded corners=5pt] (5.35,0.55) rectangle (7.0,2.3);
+    % SampleCap regions
+    \fill[gflightblue, opacity=0.75, rounded corners=5pt] (4.5,-0.75) rectangle (5.3,2.3);
+    \fill[gflightblue, opacity=0.75, rounded corners=5pt] (7.05,-0.75) rectangle (7.85,2.3);
+  \end{scope}
+
+  % overlay labels with leader lines
+  \node[gfphase, text=gfteal] (tsl) at (1.6,3.1) {\cellname{TrackSourceLinkClass}};
+  \draw[gfteal, densely dotted, thick] (tsl.south) -- (1.8,2.35);
+  \node[gfphase, text=gforange] (scl) at (6.4,3.1) {\cellname{SwitchedCapLinkClass}};
+  \draw[gforange, densely dotted, thick] (scl.south) -- (6.2,2.35);
+  \node[gfphase, text=gfblue] (sc1) at (4.9,-1.35) {\cellname{SampleCapClass}};
+  \draw[gfblue, densely dotted, thick] (sc1.north) -- (4.9,-0.8);
+  \node[gfphase, text=gfblue] (sc2) at (7.45,-1.35) {};
+  \draw[gfblue, densely dotted, thick] (7.45,-1.15) -- (7.45,-0.8);
+
+  % ===== what each primitive predicts =====
+  \node[gfartifact, align=left, anchor=north west] at (9.3,2.3)
+    {\textbf{links} predict phase-end results:\\[2pt]
+     $\tau = (R_{on}{+}R_{src})\,C$\\
+     $\alpha = e^{-T_{track}/\tau}$\\
+     $V_{end} = V_{in} + \alpha\,(V_{start}{-}V_{in})$\\[3pt]
+     share: charge conservation\\
+     over the enabled window};
+  \node[gfartifact, align=left, anchor=north west] at (9.3,-0.4)
+    {\textbf{storage} owns the state:\\[2pt]
+     latches the candidate value\\
+     at the end of the active phase,\\
+     holds it between edges};
+
+  % clock metadata
+  \node[gfneutral, minimum width=30mm, font=\scriptsize\sffamily] (clk) at (1.6,-1.6)
+    {\cellname{ClockPhaseClass}: $F_s$, duty, offset, nonoverlap};
+\end{tikzpicture}

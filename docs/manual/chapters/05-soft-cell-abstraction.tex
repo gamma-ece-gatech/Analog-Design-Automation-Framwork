@@ -1,0 +1,426 @@
+\chapter{The Soft-Cell Abstraction}\label{ch:softcells}
+
+The soft cell is the central abstraction of \gammaflow{}. Every analog
+block --- a transconductor, an integrator, a comparator, a feedback
+network, even a stimulus source --- is represented by a MATLAB object
+that simultaneously carries a behavioral model, a Simulink realization,
+and the metadata needed to become a transistor-level subcircuit. This
+chapter explains what is inside one of these objects, how the routing
+layer turns a collection of them into a system, and how the modeling
+conventions that make the whole scheme consistent actually work.
+
+\section{Anatomy of a Soft Cell}
+
+A soft cell is best understood by what goes in, what happens inside, and
+what comes out.
+
+\subsection{What goes in: specifications, not sizes}
+
+A constructor call takes \emph{design-level} requirements --- minimum
+transconductance, minimum gain, expected load --- not device widths or
+bias currents. The first stage of the two-stage amplifier is created
+like this:
+
+\begin{lstlisting}[style=matlabcode]
+gm1 = GmClass("gm1", Gm_min, Av_min, BW_min, expected_CL, mymodel);
+\end{lstlisting}
+
+The arguments say what the stage must achieve (\code{Gm\_min},
+\code{Av\_min}, \code{BW\_min}) and what it will have to drive
+(\code{expected\_CL}). Nothing in the call names a topology or a
+transistor.
+
+\subsection{What happens inside: selection and sizing}
+
+At construction time, the cell selects a candidate circuit topology and
+sizes it using the gm/ID routines under
+\filepath{analog\_auto\_functions/gmID\_sizing\_scripts/} (described in
+the section on automatic topology selection below). The outcome is an
+estimate
+of the device-level properties the chosen circuit would exhibit.
+
+\subsection{What comes out: three synchronized products}
+
+The constructed object carries:
+
+\begin{itemize}
+  \item \textbf{a transfer-function model} --- the cell's contribution to
+  the system $H(s)$, built with MATLAB Control System Toolbox objects;
+  \item \textbf{a Simulink block} --- a matching block from the
+  \filepath{analog\_soft\_cell\_library} placed into the working model,
+  one block per soft cell, for time-domain modeling;
+  \item \textbf{netlist metadata} --- the selected topology and its
+  estimated sizing, which the netlisting layer later turns into a Spectre
+  subcircuit without further user input.
+\end{itemize}
+
+\subsection{Port quantities: the interface contract}
+
+Beyond its transfer function, every soft cell describes how it
+\emph{looks} to its neighbors through a small set of per-port
+quantities:
+
+\begin{itemize}
+  \item \code{Rin} and \code{Cin}: the resistive and capacitive loading
+  the cell presents to whatever drives it;
+  \item \code{Rout} and \code{Cout}: the source impedance and inherent
+  output capacitance it presents to whatever it drives;
+  \item \code{VICM} and \code{VOCM}: the common-mode voltage the cell
+  expects at its input and establishes at its output.
+\end{itemize}
+
+These six quantities are the entire interface contract between cells.
+The routing layer reads them, propagates them, and uses them to refine
+each cell's transfer function once the neighborhood is known --- which
+is why a soft cell's constructor-level model and its routed model can
+legitimately differ.
+
+\begin{designnote}{Two views, one object}
+The transfer-function model and the Simulink block are two views of the
+same object, updated together by the routing layer. AC predictions come
+from the transfer-function view; transient behavior comes from the
+Simulink view. Because both are owned by the same object, they cannot
+drift apart the way a hand-maintained schematic and a hand-maintained
+model would.
+\end{designnote}
+
+\section{Signal Types and Type Checking}
+
+Every soft-cell port has a declared signal type: \code{voltage},
+\code{current}, or \code{digital}. The type is part of the cell's
+meaning, not a cosmetic label. A \cellname{GmClass} is
+voltage-in/current-out; an \cellname{integIVzClass} is
+current-in/voltage-out; a \cellname{ClkCompClass} produces a
+\code{digital} decision; an \cellname{RdacClass} converts
+\code{digital} back to \code{current}.
+
+The catalog documentation recommends choosing blocks by answering two
+questions first: what type of signal comes in, and what type should come
+out. That heuristic works because the framework \emph{enforces} the
+types: \code{series\_route} refuses to connect an output port to an
+input port of a different signal type and aborts with an error naming
+both cells. A type mismatch is treated as a design error, never silently
+coerced.
+
+When a designer genuinely wants to reinterpret a signal domain, the
+library provides explicit adapter cells --- \cellname{TheveninClass}
+converts a current-domain interface to a voltage-domain one, and
+\cellname{NortonClass} the reverse --- so the conversion is a visible,
+modeled decision rather than an accident of wiring.
+
+\section{The Routing Layer}
+
+Cells are connected by two helpers under
+\filepath{analog\_auto\_functions/soft\_cell\_routers/}:
+\code{series\_route} wires individual connections, and
+\code{connect\_route} closes the assembled graph into one system model.
+Both do considerably more than wiring.
+
+\subsection{\code{series\_route}: one connection, fully resolved}
+
+A call such as
+
+\begin{lstlisting}[style=matlabcode]
+series_route(gm1, 1, integ1, 1, mymodel);
+\end{lstlisting}
+
+connects output port 1 of \code{gm1} to input port 1 of \code{integ1}
+and, in the process:
+
+\begin{itemize}
+  \item \textbf{checks signal-type compatibility} and aborts on a
+  mismatch, as described above;
+  \item \textbf{links the transfer-function view} by giving the
+  downstream input net the same name as the upstream output net, so a
+  later \code{connect()} can resolve the graph;
+  \item \textbf{links the Simulink view} by drawing the corresponding
+  block-diagram line in the working model;
+  \item \textbf{applies interstage loading} by exchanging the port
+  impedances: the downstream cell's \code{Rin}/\code{Cin} load the
+  upstream output, and the upstream cell's \code{Rout}/\code{Cout} load
+  the downstream input, following the interstage loading convention
+  described later in this chapter (current-input integrator cells are a
+  recognized special case, since they already model their own output-node
+  capacitance);
+  \item \textbf{propagates common-mode levels} by reconciling the
+  upstream \code{VOCM} with the downstream \code{VICM}: whichever side
+  is still undefined inherits the other side's value, so a bias level set
+  once flows through the chain;
+  \item \textbf{records connectivity} in each cell's source/destination
+  bookkeeping, so later connections to a shared node can re-update every
+  cell already attached to it, and hierarchy containers can mirror
+  boundary connections onto their children.
+\end{itemize}
+
+In short, \code{series\_route} modifies \emph{both} cells it touches.
+After the call, each one's transfer function already reflects the
+presence of the other.
+
+\subsection{\code{connect\_route}: closing the system}
+
+After all \code{series\_route} calls, one call produces the system
+model:
+
+\begin{lstlisting}[style=matlabcode]
+H = connect_route(cell_array, src, 1, sink, 1);
+\end{lstlisting}
+
+\code{connect\_route} is the deliberate final step. It annotates
+feedback-loop metadata so that downstream blocks can query exported
+closed-loop impedances without rewriting poles inside the loop, validates
+the \code{VICM}/\code{VOCM} consistency of every relevant port, calls
+MATLAB's \code{connect()} on the named transfer-function network to
+produce a single state-space model \code{H} from the chosen input port
+to the chosen output port, and tidies the Simulink diagram layout. The
+returned \code{H} is what the prediction layer hands to
+\code{bodeplot}, \code{bandwidth}, and \code{dcgain}.
+
+The division of labor matters: \code{series\_route} performs local,
+incremental resolution as the topology is described, while
+\code{connect\_route} performs the global checks and the global model
+assembly that only make sense once the topology is complete.
+
+\section{The Interstage Loading Convention}
+
+When two stages connect, real loading effects appear --- gain drops,
+poles move, current divides. The framework must decide \emph{which
+cell's model} absorbs each effect, because every effect must be modeled
+exactly once. \gammaflow{} follows a simple rule:
+
+\begin{designnote}{Where loading lives}
+Voltage-node loading effects are modeled in the \emph{upstream} block.
+Current-type loading effects are modeled in the \emph{downstream} block.
+\end{designnote}
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-interstage-loading}
+\caption{The interstage loading convention. When a downstream block
+loads an upstream voltage-like node, the upstream cell absorbs the
+resulting gain, impedance, or pole change. When a current-output stage
+drives a finite input impedance, the current-splitting effect is
+represented in the downstream cell.}
+\label{fig:interstage-loading}
+\end{figure}
+
+In practice this means: if a downstream block loads an upstream
+voltage-like node, the upstream block absorbs the resulting gain,
+impedance, or pole change; if a current-output stage drives a downstream
+block whose finite input impedance causes current splitting or changes
+the loaded current-to-voltage conversion, that effect is represented in
+the downstream block.
+
+The rationale is ownership of the physical node. A voltage-mode
+interface is dominated by the impedance at the \emph{driving} node, so
+the driving cell is the natural owner of any pole or attenuation formed
+there. A current-mode interface is dominated by where the current
+actually goes, which is determined by the \emph{receiving} cell's input
+impedance --- so the receiver owns the splitting and conversion effects.
+Assigning each effect to its natural owner keeps interstage modeling
+consistent across the library and, critically, prevents the same
+physical effect from being split across --- or duplicated in --- both
+sides of a connection.
+
+\begin{pitfall}{Double-counting a loading effect}
+When writing or extending a soft-cell class, resist the temptation to
+model ``your side'' of every interface defensively. If an upstream
+voltage-node pole is also added by the downstream cell, the routed system
+model will contain the pole twice and the AC prediction will be
+pessimistic in a way that is hard to trace. Follow the convention: each
+loading effect has exactly one owner. The routers also encode the known
+exceptions --- for example, \code{series\_route} removes the upstream
+output pole when the receiver is a current-input integrator that already
+models the shared node's capacitance.
+\end{pitfall}
+
+\section{Automatic Topology Selection}
+
+The step that most distinguishes a soft cell from a generic behavioral
+block is that the constructor decides \emph{how the block would be
+built}. Active cells try an ordered list of candidate circuit
+topologies, evaluate each against the requested specifications, and keep
+the simplest candidate that satisfies the request.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-topology-selection}
+\caption{Automatic topology selection in \cellname{GmClass}. Candidates
+are evaluated in order of increasing complexity --- 5T OTA, then
+telescopic OTA, then folded-cascode OTA --- against the requested
+specifications, using gm/ID evaluation routines backed by
+characterization data under \filepath{gmID\_automation/}. The first
+satisfying candidate wins.}
+\label{fig:topology-selection}
+\end{figure}
+
+\cellname{GmClass} is the clearest example: it tries a 5T OTA, then a
+telescopic OTA, then a folded-cascode OTA, keeping the simplest topology
+that meets the \code{Gm\_min}, \code{Av\_min}, and bandwidth request
+under the expected load. \cellname{integIVzClass} tries a common-source
+active integrator first, then a cascode version.
+\cellname{ActiveAvClass} first attempts a simple common-drain style
+buffer and falls back to an OTA plus output buffer when the gain request
+exceeds what the buffer can deliver. \cellname{CompClass} evaluates
+several comparator topologies and selects on an internal figure of merit
+based mainly on quiescent current.
+
+Each candidate is scored by an evaluation routine under
+\filepath{analog\_auto\_functions/gmID\_sizing\_scripts/} --- for
+example \filepath{evaluate\_Gm\_5T\_OTA.m} and
+\filepath{evaluate\_Gm\_telescopic\_OTA.m} --- and those routines look up
+transistor behavior in the gm/ID characterization data stored under
+\filepath{gmID\_automation/}. The ``simplest first'' ordering encodes a
+standard analog design instinct: simpler topologies have fewer parasitic
+poles, smaller area, and easier biasing, so complexity should be
+purchased only when the specification demands it.
+
+The selected topology and its estimated sizing are stored on the object.
+They drive two later layers at once: the transfer-function refinement
+(the estimated \code{Rout} and \code{Cout} shape the cell's poles) and
+the netlist generation (the cell-specific netlister emits the chosen
+subcircuit).
+
+\section{How Transfer-Function Modeling Varies Across Classes}
+
+Every soft cell carries a behavioral model, but the mathematical form is
+deliberately not uniform. Four recurring patterns cover the library:
+
+\begin{enumerate}
+  \item \textbf{Identity placeholders.} Sources, sinks, and hierarchy
+  containers are modeled as $H(s) = 1$ for AC assembly. A
+  \cellname{SineSource} injects a named signal without frequency
+  shaping (its waveform lives in the Simulink view); an
+  \cellname{IVSink} contributes endpoint loading through its
+  \code{Rload} and \code{Cload} rather than gain shaping.
+  \item \textbf{One-path analog blocks.} Most gain and integrator cells
+  are direct SISO \code{tf(...)} models of the form
+  $H(s) = \mathrm{num}(s)/\mathrm{den}(s)$. \cellname{GmClass} starts as
+  a pure transconductance $H(s) = g_m$ and gains a first-order output
+  pole when loading is resolved; \cellname{integIVzClass} starts as
+  $H(s) = K/s$ and gains a non-dominant pole from its output
+  capacitance.
+  \item \textbf{Multi-arm summing blocks.} Summing and feedback-network
+  cells are multi-input \code{sumblk(...)}-style models,
+  $y(s) = \sum_i H_i(s)\,u_i(s)$, with one transfer path per input arm
+  --- \cellname{RCnetNSumClass} and \cellname{CurrentSumClass} are
+  typical.
+  \item \textbf{Timing-driven comparator blocks.} Comparator families
+  are modeled mainly as input summation plus propagation delay, since
+  their useful behavior is a timed decision rather than a linear
+  response.
+\end{enumerate}
+
+This variation is a feature, not an inconsistency: each class uses the
+simplest mathematical form that captures what the block contributes to a
+routed system. It does mean that anyone auditing or extending the
+library must know which pattern a class follows before changing it. The
+complete, formula-level reference --- constructor-level model first, then
+the load-dependent refinements --- is \autoref{app:tf}.
+
+\section{A Map of the Soft-Cell Family}
+
+The catalog is easiest to navigate as a handful of families. The
+per-cell reference pages, including constructor signatures and usage
+guidance, are collected in \autoref{app:catalog}; this section is the
+guided tour.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{lX}
+\toprule
+\textbf{Family} & \textbf{Representative cells} \\
+\midrule
+Sources and probes & \cellname{SineSource}, \cellname{PulseSource},
+\cellname{ImpulseSource}, \cellname{ConstSource}, \cellname{IVSink} \\
+Gain and integrator cells & \cellname{GmClass},
+\cellname{ActiveAvClass}, \cellname{PassiveAvClass},
+\cellname{integIVzClass}, \cellname{integVVClass}, \cellname{RmClass} \\
+Summing, mixing, and feedback & \cellname{CurrentSumClass},
+\cellname{RCnetSumFBClass}, \cellname{RCnetNSumClass},
+\cellname{RCFBShuntShuntClass}, \cellname{MvClass} \\
+Comparison and data conversion & \cellname{CompClass},
+\cellname{ClkCompClass}, \cellname{IdealQuantizerClass},
+\cellname{RdacClass} \\
+Specialty pass elements & \cellname{SpClass}, \cellname{GpClass},
+\cellname{RpvClass} \\
+Hierarchy and organization & \cellname{HierarchyCellClass} \\
+Switched-capacitor (behavioral) & \cellname{ClockPhaseClass},
+\cellname{SampleCapClass}, \cellname{SCFBSumClass},
+\cellname{SCMdacClass}, \cellname{SCSARAdcClass} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Sources and probes}
+
+\cellname{SineSource}, \cellname{PulseSource}, \cellname{ImpulseSource},
+and \cellname{ConstSource} provide stimulus; \cellname{IVSink} is both
+the observation point and the standard way to tell upstream blocks what
+final load they must drive --- it is a probe with intentional
+\code{Rload} and \code{Cload}.
+
+\subsection{Gain and integrator cells}
+
+The core analog workhorses. \cellname{GmClass}
+(voltage~$\rightarrow$~current) and \cellname{integIVzClass}
+(current~$\rightarrow$~voltage) form the classic Miller-style two-stage
+pairing; \cellname{ActiveAvClass} and \cellname{PassiveAvClass} cover
+active and passive voltage gain; \cellname{integVVClass} is the op-amp
+RC integrator used in voltage-domain filters; \cellname{RmClass} is the
+transimpedance option. Ideal counterparts
+(\cellname{IdealGmClass}, \cellname{IdealAvClass},
+\cellname{IdealintegIVClass}) provide fixed-parameter placeholders that
+skip the sizing flow, and the \cellname{TheveninClass} /
+\cellname{NortonClass} adapters reinterpret signal domains explicitly.
+
+\subsection{Summing, mixing, and feedback networks}
+
+\cellname{CurrentSumClass} combines loop currents (the CT-MOD1 summing
+node); \cellname{RCnetSumFBClass} and its N-arm generalization
+\cellname{RCnetNSumClass} are compact RC feedback networks for
+Rauch-style and Tow-Thomas-style filters; the shell classes
+(\cellname{RCFBShuntShuntClass},
+\cellname{RCFBVoltageGainShellClass}) collapse whole feedback
+arrangements into single behavioral blocks.
+
+\subsection{Comparison and data conversion}
+
+\cellname{CompClass} (continuous-time) and \cellname{ClkCompClass}
+(clocked) provide comparison; \cellname{RdacClass} supplies the
+thermometer-coded feedback DAC; \cellname{IdealQuantizerClass} is the
+ideal sampled quantizer. These are the bridge between the analog and
+\code{digital} signal domains.
+
+\subsection{Specialty pass elements}
+
+\cellname{SpClass} and its subclasses model tunable PMOS pass devices
+and conductances. They are genuinely useful but more specialized than
+the families above; most users will reach for them only when a pass
+device is itself the design object.
+
+\subsection{Hierarchy}
+
+\cellname{HierarchyCellClass} is a subsystem-style container with no
+transfer behavior of its own ($H(s)=1$): it groups child soft cells into
+a named Simulink subsystem so larger designs can be organized
+hierarchically. The netlister skips containers and expects the children
+to be netlisted instead.
+
+\subsection{Switched-capacitor cells}
+
+The sampled-data family --- \cellname{ClockPhaseClass},
+\cellname{SampleCapClass}, the track/share link classes,
+\cellname{SCFBSumClass}, \cellname{SCMdacClass}, and the SAR set ---
+is behavioral-only, built around event-driven phase-end updates, and is
+not yet part of the transistor-level netlisting path. It has its own
+modeling philosophy and its own chapter: see \autoref{ch:sc-modeling}.
+
+\begin{tipbox}{Suggested first cells to learn}
+Following the repository's recommended reading order, start with the
+cells that appear in the sample flows: \cellname{GmClass} and
+\cellname{integIVzClass} (the two-stage amplifier pair), then
+\cellname{ActiveAvClass} and \cellname{CurrentSumClass} (the filter and
+modulator workhorses), then \cellname{RCFBShuntShuntClass} for feedback
+shells. Trace each one alongside \code{series\_route} and
+\code{connect\_route} --- understanding one constructor plus the two
+routers is the fastest route to understanding the whole library.
+\end{tipbox}

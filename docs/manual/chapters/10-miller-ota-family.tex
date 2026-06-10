@@ -1,0 +1,410 @@
+\chapter{Case Study: The Miller OTA Family}\label{ch:miller}
+
+\section{Design Goal}
+
+This case study works through
+\filepath{Amplifier\_miller\_ota\_family\_sample\_script.m}, a behavioral
+architecture study that builds and compares four Miller-style OTA variants
+from the current soft-cell library. The script answers a question every
+multistage-amplifier designer faces early: \emph{how do I assemble
+Miller-compensated and nested-Miller OTA topologies in the routing flow
+before I commit to one circuit implementation?}
+
+The study is deliberately a Stage~1 exercise in the sense of
+\autoref{ch:workflow}: it stops at the behavioral AC-model comparison and
+does not continue into netlisting, remote Spectre execution, or
+back-annotation. (The older two-stage amplifier example remains the
+end-to-end reference for that full loop; see \autoref{ch:first-design}.)
+What this script concentrates on instead is topology exploration --- the
+same designer inputs are pushed through four increasingly rich
+compensation structures, and the resulting closed-form transfer functions
+are compared side by side.
+
+The four designs, in the order the script builds them, are:
+
+\begin{enumerate}
+  \item \cellname{GmClass} $\rightarrow$ \cellname{integIVzClass} --- the
+    canonical two-stage Miller OTA path;
+  \item \cellname{GmClass} $\rightarrow$ \cellname{RCFBShuntShuntClass}
+    $\rightarrow$ \cellname{GmClass} $\rightarrow$ \cellname{TheveninClass}
+    --- a two-stage OTA with the Miller RC feedback kept as an explicit
+    shell;
+  \item \cellname{GmClass} $\rightarrow$ \cellname{RCFBShuntShuntClass}
+    $\rightarrow$ \cellname{GmClass} $\rightarrow$ \cellname{integIVzClass}
+    --- a three-stage chain whose final stage is still the familiar
+    current-input integrator;
+  \item \cellname{GmClass} $\rightarrow$ \cellname{RCFBShuntShuntClass}
+    $\rightarrow$ \cellname{GmClass} $\rightarrow$
+    \cellname{RCFBShuntShuntClass} $\rightarrow$ \cellname{GmClass}
+    $\rightarrow$ \cellname{TheveninClass} --- a nested-Miller-style
+    three-stage chain with two overlapping feedback shells.
+\end{enumerate}
+
+These four are not the only valid OTA abstractions. They were chosen
+because together they exercise the library's active Miller-style building
+blocks in a progression a new user can inspect, reproduce, and extend.
+
+\subsection{Designer Inputs and Derived Targets}
+
+The script starts from a small set of designer inputs: a target
+gain-bandwidth product, an output load, outer and inner compensation
+capacitor targets, and per-stage gain assumptions. From these it derives
+the minimum transconductances and integrator gain constants that become
+constructor arguments for the soft cells:
+
+\begin{lstlisting}[style=matlabcode]
+params.GBW      = 50e6;     % target gain-bandwidth product
+params.CL       = 1e-12;    % output load
+params.Cc_outer = 1e-12;    % outer compensation cap target
+params.Cc_inner = 0.5e-12;  % inner compensation cap target
+
+params.Av_stage_min = 10;   % per-stage gain assumption
+params.Av_final_min = 10;
+params.fnd_multiplier = 3;  % non-dominant pole at 3x GBW
+
+params.Gm_outer_min = params.GBW * 2 * pi * params.Cc_outer;
+params.Gm_inner_min = params.GBW * 2 * pi * params.Cc_inner;
+params.K_outer = 1 / params.Cc_outer;
+params.K_inner = 1 / params.Cc_inner;
+\end{lstlisting}
+
+The derivations follow the standard Miller sizing intuition: the unity-gain
+frequency of a transconductor loaded by a compensation capacitor is
+$g_m / (2\pi C_c)$, so meeting the GBW target fixes a minimum $g_m$ for
+each compensation capacitor, and the integrator gain constants
+\code{K\_outer} and \code{K\_inner} are simply the reciprocal capacitances.
+
+\section{Blocks Chosen}
+
+Every design in the family is assembled from the same short list of soft
+cells (see \autoref{app:catalog} for the full catalog entries):
+
+\begin{description}
+  \item[\cellname{GmClass}] a transconductance stage with a current-type
+    output. Each gain stage in the family is one of these.
+  \item[\cellname{integIVzClass}] a current-input active integrator with an
+    internal compensation capacitor; it plays the second-stage role in the
+    canonical Miller OTA.
+  \item[\cellname{RCFBShuntShuntClass}] an RC shunt-shunt feedback shell,
+    treated behaviorally as a two-input voltage summer: port~1 carries the
+    forward signal, port~2 carries the feedback voltage, and the output
+    voltage drives the next \cellname{GmClass}.
+  \item[\cellname{TheveninClass}] a current-to-voltage bridge that exposes
+    an upstream current output as a voltage-domain node with propagated
+    output resistance.
+  \item[\cellname{SineSource} and \cellname{IVSink}] the stimulus and the
+    input/output probes; the output sink also carries the load capacitance
+    \code{CL}.
+\end{description}
+
+\begin{designnote}{Why the Thevenin adapters exist}
+\cellname{GmClass} emits a current output, but
+\cellname{RCFBShuntShuntClass} expects a voltage input. Whenever a
+\cellname{GmClass} stage must drive a feedback shell, the script inserts a
+\cellname{TheveninClass} adapter so the upstream current appears as a
+voltage-domain node with the correct propagated output resistance. This
+signal-type discipline --- choose soft cells by signal type, then insert
+adapters where current must become voltage --- is the single most
+transferable habit in this case study.
+\end{designnote}
+
+\section{Model Assembly}
+
+Each design lives in its own Simulink model, created programmatically and
+saved under \filepath{models/}. The pattern is the same throughout: open a
+clean model, instantiate the cells, chain them with \code{series\_route},
+and close the AC path with \code{connect\_route} to obtain the transfer
+function \code{H}.
+
+\subsection{Design 1: Canonical Two-Stage Miller OTA}
+
+Design~1 is the simplest active path in the family and serves as the
+baseline: a transconductor driving a current-input integrator.
+
+\begin{lstlisting}[style=matlabcode]
+integ1 = integIVzClass("integ1", params.K_outer, params.Av_final_min, ...
+    params.fnd_multiplier * params.GBW, params.CL, 1, model);
+gm1 = GmClass("Gm1", params.Gm_outer_min, params.Av_stage_min, ...
+    0, integ1.Cout, model);
+
+series_route(sine1, 1, gm1, 1, model);
+series_route(gm1, 1, integ1, 1, model);
+series_route(integ1, 1, out_sink, 1, model);
+
+H = connect_route({gm1, integ1}, gm1, 1, integ1, 1);
+\end{lstlisting}
+
+Note that \code{gm1} is constructed \emph{after} \code{integ1} so that the
+integrator's input capacitance \code{integ1.Cout} can be passed as the
+transconductor's load --- the constructors propagate loading information
+explicitly rather than discovering it from routing.
+
+\subsection{Design 2: Two-Stage OTA with an Explicit RC Feedback Shell}
+
+Design~2 replaces the active integrator with an explicit
+\cellname{RCFBShuntShuntClass} shell wrapped around a second
+\cellname{GmClass}. This separates the RC feedback behavior from the
+second-stage gain block instead of folding both into one integrator class.
+
+\begin{lstlisting}[style=matlabcode]
+gm1 = GmClass("Gm1", params.Gm_outer_min, params.Av_stage_min, 0, 0, model);
+gm1.set_Gm(-abs(gm1.Gm));         % enforce inverting polarity
+
+gm1_bridge = TheveninClass("gm1_bridge", model);
+sum_fb = RCFBShuntShuntClass("sum_fb", {"+", "-"}, [10 Inf], ...
+    [0 params.Cc_outer], Inf, 0, "voltage", 1, model);
+
+gm2 = GmClass("Gm2", params.Gm_outer_min, params.Av_final_min, ...
+    0, params.CL, model);
+gm2.set_Gm(-abs(gm2.Gm));
+gm2_bridge = TheveninClass("gm2_bridge", model);
+
+series_route(gm1, 1, gm1_bridge, 1, model);
+series_route(gm1_bridge, 1, sum_fb, 1, model);   % forward path
+series_route(sum_fb, 1, gm2, 1, model);
+series_route(gm2, 1, gm2_bridge, 1, model);
+series_route(gm2_bridge, 1, sum_fb, 2, model);   % feedback path
+series_route(gm2_bridge, 1, out_sink, 1, model);
+
+H = connect_route({gm1, gm1_bridge, sum_fb, gm2, gm2_bridge}, ...
+    gm1, 1, gm2_bridge, 1);
+\end{lstlisting}
+
+Two conventions appear here that recur in the rest of the family. First,
+each \cellname{GmClass} is forced inverting with
+\code{set\_Gm(-abs(...))} so that the closed shell implements negative
+feedback. Second, the shell's port list \code{\{"+", "-"\}} with branch
+impedances \code{[10 Inf]} and \code{[0 Cc\_outer]} places the
+compensation capacitor \code{Cc\_outer} in the feedback branch --- the
+Miller capacitor made explicit.
+
+\subsection{Design 3: Three Stages, One Shell}
+
+Design~3 extends the shell idea to a three-stage chain while keeping the
+last stage as an \cellname{integIVzClass}. The shell now wraps the
+\emph{pair} of downstream stages: the feedback tap comes from the
+integrator output rather than from the stage immediately after the shell.
+
+\begin{lstlisting}[style=matlabcode]
+integ3 = integIVzClass("integ3", params.K_inner, params.Av_final_min, ...
+    params.fnd_multiplier * params.GBW, params.CL, 1, model);
+gm2 = GmClass("Gm2", params.Gm_inner_min, params.Av_stage_min, ...
+    0, integ3.Cout, model);
+gm2.set_Gm(-abs(gm2.Gm));
+
+series_route(gm1_bridge, 1, sum_fb, 1, model);
+series_route(sum_fb, 1, gm2, 1, model);
+series_route(gm2, 1, integ3, 1, model);
+series_route(integ3, 1, sum_fb, 2, model);   % feedback from final output
+series_route(integ3, 1, out_sink, 1, model);
+\end{lstlisting}
+
+This variant is a convenient stepping stone: it has three-stage gain (the
+DC gain roughly doubles in decibels relative to Designs~1 and~2, as the
+reference results below confirm) but only one explicit feedback closure to
+reason about.
+
+\subsection{Design 4: Nested-Miller-Style Three-Stage Chain}
+
+Design~4 stacks two shells: an outer shell \code{sum\_fb\_12} with
+\code{Cc\_outer} and an inner shell \code{sum\_fb\_23} with
+\code{Cc\_inner}, around a three-transconductor chain. The behavioral
+choice that defines this sample is that the \emph{final} output node,
+\code{gm3\_bridge}, is routed back to both shells:
+
+\begin{lstlisting}[style=matlabcode]
+series_route(gm1_bridge, 1, sum_fb_12, 1, model);
+series_route(sum_fb_12, 1, gm2, 1, model);
+series_route(gm2, 1, gm2_bridge, 1, model);
+series_route(gm2_bridge, 1, sum_fb_23, 1, model);
+series_route(sum_fb_23, 1, gm3, 1, model);
+series_route(gm3, 1, gm3_bridge, 1, model);
+series_route(gm3_bridge, 1, sum_fb_23, 2, model);  % inner closure
+series_route(gm3_bridge, 1, sum_fb_12, 2, model);  % outer closure
+series_route(gm3_bridge, 1, out_sink, 1, model);
+
+H = connect_route({gm1, gm1_bridge, sum_fb_12, gm2, gm2_bridge, ...
+    sum_fb_23, gm3, gm3_bridge}, gm1, 1, gm3_bridge, 1);
+\end{lstlisting}
+
+The inner shell wraps the last transconductance handoff; the outer shell
+reaches back from the same output node to the earlier interstage summing
+point. This is the sample's behavioral representation of a
+nested-Miller-style structure. It is a workflow example, not a claim that
+every transistor-level nested-Miller implementation must map onto exactly
+this routing.
+
+\subsection{Nested-Shell Loop-Gain Tracing}
+
+Design~4 is also the family's stress test for the loop-gain tracer. The
+tracer can usually identify both feedback closures because the inner and
+outer loops close around \emph{different} summing objects
+(\code{sum\_fb\_23} and \code{sum\_fb\_12} respectively). The important
+modeling convention is that the two extracted loop gains are
+\emph{not symmetric}:
+
+\begin{itemize}
+  \item For the inner loop the tracer follows the local closure
+    \code{sum\_fb\_23} $\rightarrow$ \code{gm3} $\rightarrow$
+    \code{gm3\_bridge} $\rightarrow$ \code{sum\_fb\_23}. The reported
+    inner-loop gain therefore does not include the outer shell or the
+    \code{gm2} stage.
+  \item For the outer loop the tracer follows the longer embedded path
+    \code{sum\_fb\_12} $\rightarrow$ \code{gm2} $\rightarrow$
+    \code{gm2\_bridge} $\rightarrow$ \code{sum\_fb\_23} $\rightarrow$
+    \code{gm3} $\rightarrow$ \code{gm3\_bridge} $\rightarrow$
+    \code{sum\_fb\_12}. The reported outer-loop gain keeps the inner loop
+    \emph{active and embedded} in the traced forward path rather than
+    opening it first.
+\end{itemize}
+
+\begin{pitfall}{Nested loop gains are not return ratios}
+The traced loop gains are useful for compensation-oriented design work,
+but the extraction is not a full multiloop return-ratio analysis. The
+inner-loop result is effectively local (the outer loop is absent from its
+path), and the outer-loop result is evaluated with the inner loop still
+closed inside the path. Do not compare these numbers directly against a
+textbook multiloop return-ratio decomposition without accounting for that
+asymmetry.
+\end{pitfall}
+
+\section{Results and Comparison}
+
+After all four designs are built, the script evaluates each transfer
+function over a shared logarithmic frequency grid (10~Hz to 1~GHz, 800
+points), overlays the magnitude and phase responses in one two-panel
+figure, and reports DC gain, gain crossover (GBW), and pole locations per
+design. Two artifacts are exported to
+\filepath{dump/miller\_ota\_family\_sample/}: a shared Bode comparison
+plot (\filepath{miller\_ota\_family\_frequency\_response.png}) and a CSV
+containing frequency, magnitude, and phase columns for all four designs.
+
+Table~\ref{tab:miller-family-ref} reproduces the reference numbers from
+the latest documented run (2026-05-23). They are a snapshot of what the
+current behavioral constructors and routing rules produce for this
+sample's chosen \code{CL}, \code{GBW}, and compensation-cap values --- not
+a universal target.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llrr}
+\toprule
+Design & Structure & DC gain & GBW \\
+\midrule
+1 & \code{Gm} + \code{integIVz}                        & 40.77 dB & 51.91 MHz \\
+2 & \code{Gm} + shunt-shunt shell + \code{Gm}          & 40.33 dB & 39.58 MHz \\
+3 & \code{Gm} + shell + \code{Gm} + \code{integIVz}    & 60.93 dB & 45.35 MHz \\
+4 & nested shells around three-\code{Gm} chain         & 60.50 dB & 31.53 MHz \\
+\bottomrule
+\end{tabular}
+\caption{Reference behavioral results for the Miller OTA family sample
+(documented run of 2026-05-23).}
+\label{tab:miller-family-ref}
+\end{table}
+
+The pattern in the table matches the structural story: the two-stage
+variants (1 and~2) sit near 40~dB of DC gain, the three-stage variants
+(3 and~4) near 60~dB, and each added shell costs bandwidth relative to its
+simpler sibling.
+
+\begin{tipbox}{Choosing a starting design}
+Start with Design~1 when you want the simplest two-stage current-input
+Miller OTA path. Use Design~2 when the RC feedback shell should remain
+explicit. Use Design~3 when you want three-stage gain but a familiar
+active integrator as the last stage. Reach for Design~4 when the question
+is specifically how the routing flow behaves with two overlapping
+Miller-style feedback shells.
+\end{tipbox}
+
+\section{Reuse in Switched-Capacitor Shells: The SC Equivalence Check}
+
+The Miller family does not end its useful life as a standalone AC study.
+A companion experiment,
+\filepath{examples/experiments/SC\_miller\_ota\_equivalent\_experiment.m},
+reuses each of the four family transfer functions as the OTA inside the
+switched-capacitor event-driven shells described in
+\autoref{ch:sc-modeling}, and asks a precise question: \emph{does the
+\cellname{SCOTAEquivalent} abstraction preserve the behavior of these
+deeper Miller and nested-Miller compositions, or was it only ever
+validated on simple OTA closures?}
+
+\subsection{What the Experiment Does}
+
+For each of the four OTA families, the experiment builds two
+switched-capacitor OTA specifications:
+
+\begin{itemize}
+  \item an explicit \code{struct} carrying the materialized transfer
+    function \code{tf\_ota}, and
+  \item an \cellname{SCOTAEquivalent} created with
+    \code{SCOTAEquivalent.from\_tf(...)} from the same transfer function.
+\end{itemize}
+
+It then compares the two specifications in three ways: the AC magnitude
+and phase response of the OTA transfer function itself, the
+\cellname{SCFBSumClass} sample-and-hold event-mode outputs, and the
+\cellname{SCMdacClass} MDAC event-mode outputs. Artifacts land in
+\filepath{dump/sc\_miller\_ota\_equivalent\_experiment/}: an overall
+summary CSV and plot, plus per-family CSVs for the frequency-response,
+sample-and-hold, and MDAC comparisons.
+
+\subsection{Why It Matters}
+
+\cellname{SCOTAEquivalent} originally entered the repository through
+\cellname{IdealGmClass}-based sampled-data examples. That validated the
+compact SC event flow on simple OTA closures, but said nothing about
+whether the abstraction layer remained lossless once the OTA came from a
+deeper Miller-family composition --- multiple stages, Thevenin bridges,
+and one or two explicit feedback shells. This experiment answers that
+narrower question directly, design by design.
+
+\subsection{Two Ways to Hand an OTA to the SC Layer}
+
+The experiment also documents the current \cellname{SCOTAEquivalent}
+interface split. \code{from\_tf(...)} accepts an already-materialized
+transfer function. \code{from\_script(...)} instead executes a pre-build
+MATLAB script and extracts the OTA model from the script workspace by
+reference --- useful when the OTA only exists as the product of a build
+flow like the family script itself:
+
+\begin{lstlisting}[style=matlabcode]
+ota_eq = SCOTAEquivalent.from_script( ...
+    fullfile(repo_root, "Amplifier_miller_ota_family_sample_script.m"), ...
+    'ExecutionMode', 'full_script', ...
+    'TfVariable', 'results(2).H', ...
+    'Description', "Design 2 extracted from Miller OTA family script", ...
+    'Vocm', vcm);
+\end{lstlisting}
+
+Use \code{'ExecutionMode', 'prefix\_until\_marker'} (with a
+\code{StopAtMarkers} section heading) when the source script is a
+straight-line build flow and you want to stop before netlisting or remote
+execution side effects; use \code{'full\_script'} when the script depends
+on local helper functions or the desired model only exists after the whole
+script completes --- as is the case here, where the family transfer
+functions are produced by local builder functions and stored in the
+\code{results} array.
+
+\section{Lessons}
+
+\begin{itemize}
+  \item \textbf{Pick cells by signal type, then adapt.} The whole family
+    follows one assembly recipe: choose soft cells by signal type, insert
+    \cellname{TheveninClass} adapters wherever a current output must drive
+    a voltage-input shell, route with \code{series\_route}, and close the
+    AC path with \code{connect\_route}.
+  \item \textbf{Feedback shells make compensation explicit.} Designs~2--4
+    show how \cellname{RCFBShuntShuntClass} keeps the Miller capacitor
+    visible as a routed feedback branch instead of hiding it inside an
+    integrator class --- at the cost of extra bridges and a slightly lower
+    GBW than the folded equivalent.
+  \item \textbf{Nested loops trace, but asymmetrically.} Two shells closing
+    around different summing objects can both be traced, but the inner
+    loop gain is local while the outer loop gain embeds the closed inner
+    loop. Interpret the numbers accordingly.
+  \item \textbf{Behavioral families are reusable assets.} Through
+    \cellname{SCOTAEquivalent}, the same four transfer functions become
+    drop-in OTAs for the switched-capacitor event shells of
+    \autoref{ch:sc-modeling}, and the equivalence experiment verifies that
+    nothing is lost in that handoff.
+\end{itemize}

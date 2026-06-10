@@ -1,0 +1,76 @@
+% ----------------------------------------------------------------------
+% Notation and conventions
+% ----------------------------------------------------------------------
+\chapter*{Notation and Conventions}
+\addcontentsline{toc}{chapter}{Notation and Conventions}
+
+\section*{Typography}
+
+\begin{itemize}
+  \item \cellname{GmClass} --- soft-cell class names are set in blue
+        monospace.
+  \item \code{series\_route(...)} --- MATLAB functions, variables, and
+        code fragments are set in monospace.
+  \item \filepath{analog\_auto\_functions/class\_constructors/} ---
+        repository paths are set in gray monospace, relative to the
+        repository root.
+\end{itemize}
+
+\section*{Signal types}
+
+Every soft-cell port carries one of three signal types, and the routing
+layer enforces compatibility when blocks are connected:
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm]
+  \node[gfblock, minimum width=30mm] (v) {voltage};
+  \node[gfcircuit, minimum width=30mm, right=14mm of v] (i) {current};
+  \node[gfneutral, minimum width=30mm, right=14mm of i] (d) {digital};
+  \node[gflabel, below=1.5mm of v] {drawn in blue};
+  \node[gflabel, below=1.5mm of i] {drawn in orange};
+  \node[gflabel, below=1.5mm of d] {drawn in gray};
+\end{tikzpicture}
+\end{center}
+
+Figures in this manual color signal paths consistently with this
+convention: voltage paths are blue, current paths are orange, and
+digital or clock paths are gray.
+
+\section*{Clock phases}
+
+Sampled-data chapters use the two-phase convention $\phi_1$ (sampling /
+track phase) and $\phi_2$ (transfer / share phase), with non-overlap
+between them. ``$\phi = 1$'' means the switched connection is active.
+Event-driven blocks publish their settled result at the end of the
+active phase; between phase edges, sampled state holds its previous
+value.
+
+\section*{Small-signal quantities}
+
+\begin{tabular}{ll}
+  $g_m$            & transconductance of a stage \\
+  $R_{in}, R_{out}$ & block input / output resistance \\
+  $C_{in}, C_{out}$ & block input / output capacitance \\
+  $C_c$            & Miller compensation capacitor \\
+  $C_L$            & load capacitance \\
+  $A_v$            & DC voltage gain \\
+  $\mathrm{GBW}$   & gain--bandwidth product \\
+  $H(s)$           & continuous-time system transfer function \\
+  $H(z)$           & discrete-time (sampled-data) transfer function \\
+\end{tabular}
+
+\section*{Boxes}
+
+\begin{designnote}{Design note}
+Teal boxes explain a modeling convention or a design rationale.
+\end{designnote}
+
+\begin{tipbox}{Tip}
+Gold boxes give practical shortcuts and recommended starting points.
+\end{tipbox}
+
+\begin{pitfall}{example}
+Red boxes flag mistakes that are easy to make and hard to debug ---
+most of them distilled from real debugging sessions recorded in the
+repository's pitfall guides.
+\end{pitfall}

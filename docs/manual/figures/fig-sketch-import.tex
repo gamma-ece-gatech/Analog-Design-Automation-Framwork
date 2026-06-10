@@ -1,0 +1,61 @@
+% Sketch-first import pipeline with optional push-back
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  % ----- sketch canvas
+  \node[gfmodel, minimum width=34mm, minimum height=26mm] (sketch) at (0,0) {};
+  \node[gfphase, text=gfteal] at (0,1.65) {Simulink sketch};
+  % mini blocks on canvas
+  \begin{scope}[shift={(-1.15,-0.85)}]
+    \draw[gfteal, thin, fill=white] (0,0.9) rectangle (0.7,1.35);
+    \draw[gfteal, thin, fill=white] (1.05,0.45) rectangle (1.75,0.9);
+    \draw[gfteal, thin, fill=white] (0,0) rectangle (0.7,0.45);
+    \draw[gfteal, thin] (0.7,1.12) -- (0.88,1.12) -- (0.88,0.68) -- (1.05,0.68);
+    \draw[gfteal, thin] (0.7,0.22) -- (0.88,0.22) -- (0.88,0.68);
+    \draw[gfteal, thin] (1.75,0.68) -- (2.1,0.68);
+  \end{scope}
+  \node[gflabel] at (0,-1.05) {topology + parameter seed};
+
+  % ----- extraction
+  \node[gfneutral, minimum width=33mm, align=center] (ext) at (4.7,0)
+    {\code{extract\_softcell\_graph}\\[-1pt]\scriptsize blocks, hierarchy,\\[-2pt]raw connections};
+
+  % ----- two plans
+  \node[gfblock, minimum width=37mm, align=center] (rplan) at (9.6,1.3)
+    {\code{generate\_route\_plan}\\[-1pt]{\scriptsize static \code{series\_route} plan}};
+  \node[gfblock, minimum width=37mm, align=center] (cplan) at (9.6,-1.3)
+    {\code{generate\_connect\_plan}\\[-1pt]{\scriptsize active \code{connect\_route} plan}};
+
+  % ----- generated script
+  \node[gfgold, minimum width=32mm, minimum height=20mm] (script) at (14.6,0) {};
+  \node[gfphase, text=gfgold!50!black, anchor=south] at ($(script.north)+(0,0.08)$)
+    {\code{generate\_m\_script\_from\_spec}};
+  \begin{scope}[shift={($(script.center)+(-0.4,-0.4)$)}]
+    \draw[gfblue, thick, fill=white] (0,0) rectangle (0.78,1.0);
+    \draw[gfblue, thick] (0.58,1.0) -- (0.78,0.8);
+    \node[font=\tiny\ttfamily, text=gfblue] at (0.39,0.2) {.m};
+    \foreach \y in {0.78,0.64,0.5} \draw[gfgray, thin] (0.1,\y) -- (0.68,\y);
+  \end{scope}
+  \node[gflabel, anchor=north, align=center] at ($(script.south)+(0,-0.12)$)
+    {generated MATLAB scaffold:\\constructors + routing skeleton};
+
+  % ----- downstream
+  \node[gfcircuit, minimum width=32mm, align=center] (flow) at (19.3,0)
+    {normal framework\\execution\\[-1pt]\scriptsize routing $\cdot$ AC prediction\\[-2pt]
+      netlisting $\cdot$ back-annotation};
+
+  % ----- arrows
+  \draw[gfarrowteal] (sketch) -- (ext);
+  \draw[gfarrow] (ext.east) to[bend left=14] (rplan.west);
+  \draw[gfarrow] (ext.east) to[bend right=14] (cplan.west);
+  \draw[gfarrow] (rplan.east) to[bend left=14] (script.west);
+  \draw[gfarrow] (cplan.east) to[bend right=14] (script.west);
+  \draw[gfarroworange] (script) -- (flow);
+
+  % ----- push-back sync (dashed return)
+  \draw[gfarrowteal, densely dashed]
+    ($(script.south)+(-0.5,0)$) to[bend left=14]
+    node[gflabel, below=3pt, pos=0.45, align=center]
+    {\code{sync\_soft\_cells\_to\_sketch\_model}: optional push-back of resolved values}
+    ($(sketch.south)+(0.5,-0.02)$);
+\end{tikzpicture}%
+}

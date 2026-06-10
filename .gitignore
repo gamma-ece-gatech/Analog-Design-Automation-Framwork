@@ -22,3 +22,7 @@ dump/
 # except for the FreePDK 45nm gm/ID lookup tables.
 *.csv
 !gmID_automation/gmID_charts_FreePDK_45nm_VTG_0.3V/*.csv
+
+# LaTeX user manual build artifacts — rebuild with docs/manual/tools/build.sh
+docs/manual/main.pdf
+docs/manual/appendix/generated/

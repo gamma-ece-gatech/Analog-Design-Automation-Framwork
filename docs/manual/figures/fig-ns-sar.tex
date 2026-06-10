@@ -1,0 +1,52 @@
+% First-order error-feedback noise-shaping SAR ADC
+\begin{tikzpicture}
+  % ----- input and summer
+  \node[gflabel, text=gfblue, font=\small\sffamily] (vin) at (-0.6,0) {$V_{in}$};
+  \node[circle, draw=gfblue, thick, fill=white, inner sep=2pt,
+        font=\small] (sum) at (1.3,0) {$\Sigma$};
+  \draw[gfarrowblue] (vin) -- node[gflabel, above] {sample, $\phi_1$} (sum);
+
+  % ----- SAR conversion shell
+  \node[draw=gfgray, densely dashed, thick, rounded corners=4pt,
+        minimum width=58mm, minimum height=34mm, anchor=west] (shell) at (2.6,0) {};
+  \node[gfphase, text=gfgray, anchor=south west] at (shell.north west) {\cellname{SCSARAdcClass} conversion loop, $\phi_2$};
+
+  % internal blocks: comparator, logic, DAC
+  \node[regular polygon, regular polygon sides=3, shape border rotate=-90,
+        draw=gfblue, fill=gflightblue, thick, inner sep=1.2pt,
+        font=\scriptsize\sffamily] (comp) at (4.6,0.65) {~};
+  \node[gflabel, above=0.5mm of comp] {comparator};
+  \node[gfblock, minimum width=20mm, minimum height=7mm,
+        font=\scriptsize\sffamily] (logic) at (7.4,0.65) {\cellname{SARLogicClass}};
+  \node[gfcircuit, minimum width=20mm, minimum height=7mm,
+        font=\scriptsize\sffamily] (dac) at (6.0,-0.85) {\cellname{SCSARDACClass}};
+
+  \draw[gfarrowblue] (3.4,0.65) -- (comp);
+  \draw[gfarrow] (comp) -- (logic);
+  \draw[gfarrow] (logic.south) |- node[gflabel, below right=1mm and -6mm] {bit decisions} (dac.east);
+  \draw[gfarroworange] (dac.west) -| node[gflabel, left=1mm, near end] {CDAC settle} (3.4,0.65) -- (3.4,0.65);
+
+  % summer to shell
+  \draw[gfarrowblue] (sum) -- (3.05,0) |- (3.4,0.65);
+
+  % ----- digital output
+  \node[gfneutral, minimum width=16mm, align=center] (dout) at (11.4,0.65)
+    {$D_{out}$\\[-2pt]{\scriptsize 8 bits}};
+  \draw[gfarrow] (logic.east) -- node[gflabel, above] {end of conversion} (dout);
+
+  % ----- residue feedback path
+  \coordinate (res) at (6.0,-1.75);
+  \draw[gfarrowred] (dac.south) -- (res) -| node[gflabel, below, pos=0.25]
+    {conversion residue $V_{res}$ captured on the DAC} (3.0,-2.6) -- (1.7,-2.6);
+  \node[gfblock, draw=gfred, fill=red!6, minimum width=12mm, minimum height=7mm,
+        font=\small] (delay) at (1.0,-2.6) {$z^{-1}$};
+  \draw[gfarrowred] (0.35,-2.6) -| node[gflabel, left, pos=0.75] {$+$} (sum.south);
+  \draw[gfred, thick] (1.7,-2.6) -- (delay.east);
+  \draw[gfred, thick] (delay.west) -- (0.35,-2.6);
+
+  % ----- NTF annotation
+  \node[gfartifact, align=left, anchor=west] at (8.6,-2.3)
+    {error feedback: $E_q$ enters as\\
+     $(1-z^{-1})\,E_q$ \ $\Rightarrow$ \ first-order\\
+     noise shaping of quantization error};
+\end{tikzpicture}

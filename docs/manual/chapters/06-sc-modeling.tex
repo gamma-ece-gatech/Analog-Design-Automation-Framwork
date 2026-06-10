@@ -1,0 +1,482 @@
+\chapter{Switched-Capacitor and Sampled-Data Modeling}\label{ch:sc-modeling}
+
+Most of the soft cells introduced in \autoref{ch:softcells} describe
+continuous-time behavior: an amplifier has a transfer function, a filter has
+poles and zeros, and the simulator integrates them over time. Switched-capacitor
+(SC) circuits do not fit that mold. Their behavior is organized around clock
+phases, charge conservation, and values that are only meaningful at specific
+instants. This chapter describes how \gammaflow{} models sampled-data and
+switched-capacitor systems: the abstraction styles it uses, the small set of
+primitives it composes them from, the phase convention that ties everything
+together, and the limitations of the current behavioral layer.
+
+The material here is deliberately focused on the active experimental path
+rather than a finished production flow. The SC layer is the part of
+\gammaflow{} that is evolving fastest, and the primitives described below are
+the preferred composition style for new switched-capacitor experiments.
+
+\section{Why Sampled-Data Systems Need Their Own Abstraction}
+
+A switched-capacitor circuit spends each clock phase doing something
+qualitatively different from the phase before it. During one phase a capacitor
+tracks a source through a switch; during the next it is disconnected and shares
+charge with a neighbor, or it level-shifts an amplifier input, or it simply
+holds. The quantities a designer cares about are usually not the continuous
+top-plate waveforms but the \emph{settled values at the end of each phase}:
+the sampled voltage, the redistributed charge, the residue handed to the next
+stage.
+
+Trying to capture this with generic continuous-time blocks creates several
+problems:
+
+\begin{itemize}
+  \item \textbf{Wasted simulation effort.} A continuous solver resolves every
+        exponential settling transient in detail even when only the endpoint
+        matters. For architecture exploration over thousands of clock cycles,
+        this is slow and noisy.
+  \item \textbf{Obscured intent.} A topology sketch built from resistors,
+        switches, and ideal capacitors hides the designer's actual question:
+        ``what value does this capacitor hold at the end of $\phi_1$?''
+  \item \textbf{State ownership ambiguity.} In an SC network, charge state
+        lives on capacitors and moves between them under clock control. A
+        model needs an explicit answer to ``who owns this state, and when is
+        it allowed to change?'' Continuous-time blocks have no natural place
+        to encode that.
+  \item \textbf{Phase bookkeeping.} Multiple blocks must agree on the same
+        sample rate, duty cycle, phase offsets, and nonoverlap intent. Without
+        shared timing metadata, every block reinvents its own clock and the
+        sketch drifts out of consistency.
+\end{itemize}
+
+\gammaflow{} therefore gives sampled-data systems their own abstraction layer:
+a family of soft cells that reason directly in terms of clock phases,
+phase-end settled values, and charge conservation. The result is a model that
+is faster to simulate, easier to read as a topology sketch, and directly
+comparable against short hand-derived reference scripts.
+
+\section{Two Abstraction Styles: Event Mode and Waveform Mode}
+
+The switched-capacitor work in \gammaflow{} uses two different abstraction
+styles. They answer different questions, and most SC soft cells are built
+around the first.
+
+\subsection{Event Mode}
+
+Event mode is the main active abstraction. In event mode, a block does not try
+to expose the full within-phase analog waveform. Instead, it computes the
+settled result that would be reached by the end of a clock phase and updates
+its visible state only at that phase boundary. Between boundaries, the state
+simply holds.
+
+Typical event-mode operations are:
+
+\begin{itemize}
+  \item source-to-capacitor acquisition with finite $R_{on}$, $R_{src}$,
+        and $C$;
+  \item held-state propagation between phases;
+  \item capacitor-to-capacitor charge sharing using charge conservation and a
+        finite equalization factor.
+\end{itemize}
+
+Event mode is the preferred abstraction when:
+
+\begin{itemize}
+  \item you care about sampled values more than detailed internal waveforms;
+  \item you want a concise Simulink sketch;
+  \item you are building larger switched-capacitor networks where
+        waveform-level detail in every branch would be unreadable and slow.
+\end{itemize}
+
+\subsection{Waveform Mode}
+
+Waveform mode is a more explicit within-phase model. Instead of jumping to the
+phase-end result, it renders the actual transient: the top-plate voltage
+during track, or the equalization transient while two capacitors are connected
+during a sharing interval.
+
+Waveform mode is useful when you want to \emph{inspect} that behavior --- for
+example, to check whether a track phase really has enough time constants to
+settle, or to visualize what incomplete equalization looks like before
+accepting the event-mode summary of it. Today, however, the active documented
+path is centered on event mode and the option-2 primitive split described
+below; waveform mode is the exception you reach for, not the default you build
+with.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-sc-phases}
+\caption{Event-mode phase convention. During the active phase
+($\phi = 1$) a link block computes the candidate phase-end settled value; the
+destination \cellname{SampleCapClass} latches that candidate at the end of the
+phase, and the visible state jump is published at the rising edge of the
+transfer phase. Between phase edges, the sampled state holds. Waveform mode
+would instead render the dashed within-phase transient explicitly.}
+\label{fig:sc-phases}
+\end{figure}
+
+\subsection{The Phase Convention}
+
+For event-mode blocks to compose correctly --- and for their outputs to be
+comparable against reference scripts and waveform-mode traces --- everything
+hinges on one consistent convention for what happens when, illustrated in
+\autoref{fig:sc-phases}.
+
+\begin{designnote}{The event-mode phase convention}
+All current event-driven SC blocks in \gammaflow{} follow the same contract:
+
+\begin{itemize}
+  \item $\phi = 1$ means the switched connection or acquisition path is
+        \emph{active}.
+  \item A link block computes the \emph{candidate next state} during its
+        active phase, working from the stored sample and the inputs at hand.
+  \item The destination \cellname{SampleCapClass} \emph{latches} that
+        candidate result at the end of the phase.
+  \item Between phase edges, the sampled state \emph{holds} its previous
+        value.
+  \item The visible state jump is published at the rising edge of the
+        transfer phase, so downstream blocks can consume the new value within
+        that phase.
+\end{itemize}
+
+This convention matters whenever you compare event-driven reference plots,
+Simulink event-driven block behavior, and waveform-mode traces: all three must
+agree on \emph{when} a sampled value becomes visible, or apparent
+one-sample discrepancies will appear that are artifacts of timing
+interpretation rather than modeling errors.
+\end{designnote}
+
+\section{The Option-2 Primitive Split: Storage versus Links}
+
+Earlier SC experiments in \gammaflow{} used combined blocks such as the legacy
+\cellname{TrackHoldClass}, which bundled the capacitor, the switch, and the
+timing into one cell. The current direction --- referred to in the project
+documentation as the \emph{option-2 primitive split} --- separates
+\emph{storage} from \emph{connection behavior}:
+
+\begin{itemize}
+  \item \cellname{SampleCapClass} owns sampled capacitor state;
+  \item \cellname{TrackSourceLinkClass} predicts the end-of-track acquisition
+        result;
+  \item \cellname{SwitchedCapLinkClass} predicts the end-of-share capacitor
+        redistribution;
+  \item \cellname{SCLVShiftClass} and \cellname{SCLVShift1Class} predict
+        capacitor level-shift behavior (see the level-shift section later in
+        this chapter).
+\end{itemize}
+
+This split is the active preferred composition style for new
+switched-capacitor experiments because it is more human interpretable, easier
+to sketch as a topology, and easier to extend toward SC amplifiers later. A
+capacitor in the sketch is exactly one \cellname{SampleCapClass}; every wire
+that can move charge onto or off it is exactly one link. \autoref{fig:sc-primitives}
+shows the resulting structure.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-sc-primitives}
+\caption{The option-2 primitive split. Storage cells
+(\cellname{SampleCapClass}) own capacitor state; link cells
+(\cellname{TrackSourceLinkClass}, \cellname{SwitchedCapLinkClass}) own no
+state and only compute candidate phase-end values, gated by shared
+\cellname{ClockPhaseClass} timing metadata.}
+\label{fig:sc-primitives}
+\end{figure}
+
+\subsection{\cellname{SampleCapClass}: The State Owner}
+
+\cellname{SampleCapClass} is the core sampled-capacitor state holder. It owns
+exactly one capacitor voltage state, accepts candidate next values from other
+SC blocks (track candidates, share candidates), and latches the selected
+candidate at the end of the enabled phase. It deliberately computes no
+acquisition or sharing physics itself --- that is the links' job.
+
+\begin{lstlisting}[style=matlabcode]
+cap1 = SampleCapClass("cap1", 2e-12, 0.3, mymodel);
+cap2 = SampleCapClass("cap2", 1e-12, 0.0, mymodel);
+
+cap1.set_Csample(new_capacitance);
+cap1.set_initial_voltage(new_initial_voltage);
+\end{lstlisting}
+
+The public API is intentionally small: \code{set\_Csample} changes the owned
+sampling capacitance (and updates the block mask value), and
+\code{set\_initial\_voltage} changes the state used when the simulation
+starts. In practice, \cellname{SampleCapClass} objects are handed to link
+blocks, which read the capacitance out of them:
+
+\begin{lstlisting}[style=matlabcode]
+track1.configure_from_cap(cap1);
+link12.configure_from_cells(cap1, cap2);
+\end{lstlisting}
+
+\subsection{\cellname{TrackSourceLinkClass}: Source Acquisition}
+
+\cellname{TrackSourceLinkClass} is the event-driven source-to-capacitor
+acquisition link. It owns no sampled state; it predicts what the capacitor
+voltage will be at the end of the track phase, given finite switch and source
+resistance. The acquisition time constant is
+%
+\begin{equation}
+\tau = (R_{on} + R_{src})\,C ,
+\end{equation}
+%
+and over a track window of length $T_{track}$ the residual settling factor is
+%
+\begin{equation}
+\alpha = e^{-T_{track}/\tau} .
+\end{equation}
+%
+The predicted end-of-track value is then
+%
+\begin{equation}
+V_{end} = V_{in} + \alpha\,(V_{start} - V_{in}) ,
+\end{equation}
+%
+where $V_{start}$ is the capacitor voltage at the start of the track phase and
+$V_{in}$ is the source value. For $T_{track} \gg \tau$, $\alpha \rightarrow 0$
+and the capacitor fully acquires the source; for short track windows the model
+captures incomplete acquisition, which is exactly the architectural effect you
+want visible during exploration.
+
+\begin{lstlisting}[style=matlabcode]
+track1 = TrackSourceLinkClass("track1", phi1, 500, 0, mymodel, "event");
+track1.configure_from_cap(cap1);
+
+tau   = track1.get_acquisition_tau(cap1);
+alpha = track1.get_track_settling_alpha(cap1);
+Vnext = track1.predict_track(cap1, Vstart, Vin_end);
+\end{lstlisting}
+
+The helper functions \code{get\_acquisition\_tau},
+\code{get\_track\_settling\_alpha}, and \code{predict\_track} expose the same
+formulas analytically, so you can check a sketch against hand calculations
+without running a simulation. Timing accessors (\code{get\_sample\_time},
+\code{get\_track\_time}, \code{export\_clock\_timing}) expose the linked phase
+timing. Note that this link is currently event-mode only: its output is a
+phase-end candidate value, not the continuously evolving top-plate waveform.
+
+\subsection{\cellname{SwitchedCapLinkClass}: Charge-Conserving Sharing}
+
+\cellname{SwitchedCapLinkClass} is the event-driven capacitor-to-capacitor
+sharing link. When two sampled capacitors are connected during a phase, it
+predicts the redistributed voltages using capacitor-weighted charge
+conservation together with a finite equalization factor over the enabled share
+window. In the fully settled limit, both capacitors reach the
+charge-conserving average
+%
+\begin{equation}
+V_{final} = \frac{C_1 V_1 + C_2 V_2}{C_1 + C_2} .
+\end{equation}
+%
+With a finite share window, the link applies an equalization factor analogous
+to the track-phase $\alpha$, computed from the sharing time constant
+(available through \code{get\_equalization\_tau}), so incomplete equalization
+is also modeled rather than idealized away.
+
+\begin{lstlisting}[style=matlabcode]
+link12 = SwitchedCapLinkClass("link12", phi2, 10e3, mymodel, "event");
+link12.configure_from_cells(cap1, cap2);
+
+tau = link12.get_equalization_tau(cap1, cap2);
+[V1_next, V2_next, alpha_share, Vavg] = ...
+    link12.predict_share(cap1, V1_start, cap2, V2_start);
+\end{lstlisting}
+
+The current implementation focuses on two-capacitor sharing; it is a
+candidate-value predictor, not a waveform-level switch network, and it does
+not yet include parasitic-aware bottom-plate or OTA-assisted behavior.
+
+\section{Level-Shift Primitives}
+
+Two additional primitives extend the option-2 family toward auto-zeroing,
+correlated double sampling, offset and noise cancellation, and charge-pump
+style structures.
+
+\subsection{\cellname{SCLVShiftClass}: Stored-Delta Level Shifting}
+
+\cellname{SCLVShiftClass} is a capacitor level-shift predictor. During
+$\phi_1$ it stores the capacitor voltage as a delta between its two terminal
+set values:
+%
+\begin{equation}
+\Delta_{stored} = V_{B,set} - V_{A,set} .
+\end{equation}
+%
+If $V_{A,set}$ is omitted, the live $A$-terminal value during $\phi_1$ is used
+instead:
+%
+\begin{equation}
+\Delta_{stored} = V_{B,set} - V_{A,\phi_1} .
+\end{equation}
+%
+Then, during $\phi_2$, the stored offset rides on top of whatever the $A$
+terminal does:
+%
+\begin{equation}
+V_B = V_{A,\phi_2} + \Delta_{stored} .
+\end{equation}
+%
+This makes it a compact behavioral primitive for auto-zeroing, correlated
+double sampling, offset/noise cancellation, and charge-pump modeling --- the
+flying-capacitor voltage doubler example
+\filepath{examples/switched-capacitor/SC\_lvshift\_voltage\_doubler\_sample\_script.m}
+is built directly from it.
+
+\subsection{\cellname{SCLVShift1Class}: Load-Aware Level Shifting}
+
+\cellname{SCLVShift1Class} extends the level shifter for the case where the
+output or load capacitance is part of the sampled charge state rather than
+just a probe. It uses three phases with independent timing: \code{phi1\_fly}
+samples the flying capacitor, \code{phi1\_cl} samples the load capacitor, and
+\code{phi2} shares.
+
+During \code{phi1\_fly}, the flying capacitor stores
+%
+\begin{equation}
+\Delta_{fly} = V_{B,set} - V_{A,set} .
+\end{equation}
+%
+During \code{phi1\_cl}, the load capacitor samples its own delta
+%
+\begin{equation}
+\Delta_{cl} = V_{cl,b} - V_{cl,a} .
+\end{equation}
+%
+During $\phi_2$, the two capacitors merge by charge sharing:
+%
+\begin{equation}
+\Delta_{shared} = \frac{C_{fly}\,\Delta_{fly} + C_L\,\Delta_{cl}}{C_{fly} + C_L} ,
+\qquad
+V_B = V_{A,\phi_2} + \Delta_{shared} .
+\end{equation}
+
+\begin{pitfall}{Phase-overlap rules for \cellname{SCLVShift1Class}}
+The three phases of \cellname{SCLVShift1Class} are independently timed, but
+they are not free to overlap arbitrarily:
+
+\begin{itemize}
+  \item \code{phi2} \emph{may} overlap \code{phi1\_cl}.
+  \item \code{phi2} \emph{must not} overlap \code{phi1\_fly}; otherwise the
+        flying capacitor would be sampled and shared at the same time, which
+        has no consistent physical meaning in this model.
+\end{itemize}
+
+When \code{phi1\_cl} does overlap \code{phi2}, the newly sampled $C_L$ state
+is \emph{staged} for the next \code{phi2} interval rather than applied
+immediately. The current $V_B$ output is held during the overlap, so changing
+$V_{cl,a}$ during the reserved/sample window does not perturb the conversion
+residue that is being sampled. If you see the output respond to load-side
+activity during sampling, check your phase definitions before suspecting the
+block.
+\end{pitfall}
+
+\section{\cellname{ClockPhaseClass}: Shared Timing Metadata}
+
+Every clocked cell above is gated by one or more \cellname{ClockPhaseClass}
+objects. \cellname{ClockPhaseClass} is lightweight timing metadata --- it does
+not create a Simulink block by itself. It defines the sample rate, duty cycle,
+phase offset, and nonoverlap intent that the SC blocks share:
+
+\begin{lstlisting}[style=matlabcode]
+phi1 = ClockPhaseClass("phi1", 10e6, 0.45, 0.00, 0.05);
+phi2 = ClockPhaseClass("phi2", 10e6, 0.45, 0.50, 0.05);
+\end{lstlisting}
+
+Because multiple SC blocks consume the same \cellname{ClockPhaseClass}
+object, the phase definition has a single source of truth: adjusting
+\code{set\_Fs}, \code{set\_duty\_cycle}, \code{set\_phase\_offset}, or
+\code{set\_nonoverlap} propagates consistently to every block linked to that
+phase. Derived timing is available through \code{get\_period},
+\code{get\_track\_time}, \code{get\_hold\_time}, \code{get\_track\_window},
+and \code{export\_timing}, which returns a timing struct that other SC blocks
+can consume or log.
+
+One caveat from the class documentation is worth repeating: the
+\code{nonoverlap} parameter is currently \emph{descriptive timing intent},
+not a full switch-level nonoverlap enforcement engine. It records what the
+clock generator is supposed to guarantee; it does not police violations.
+
+\section{OTA-Assisted Shells and Larger SC Systems}
+
+On top of the primitives, \gammaflow{} provides compact OTA-assisted
+switched-capacitor shells that package common amplifier-centered SC
+operations:
+
+\begin{itemize}
+  \item \cellname{SCFBSumClass} covers sample-and-hold, SC summing, and
+        simple integrator behavior;
+  \item \cellname{SCMdacClass} covers pipelined-ADC residue amplification
+        (multiplying DAC stages);
+  \item the \cellname{SCSARAdcClass} family --- together with
+        \cellname{SCSARDACClass} and \cellname{SARLogicClass} --- covers SAR
+        ADC modeling, including noise-shaping SAR variants.
+\end{itemize}
+
+These shells are described in detail elsewhere in this manual: see
+\autoref{ch:sc-blocks} for the OTA-assisted SC building blocks, and the worked
+examples in \autoref{ch:dt-dsm} (discrete-time delta-sigma modulation) and
+\autoref{ch:ns-sar} (the first-order error-feedback noise-shaping SAR). The
+important point here is that they follow the same event-mode philosophy and
+the same phase convention as the primitives in this chapter, so a sketch can
+mix primitive-level capacitor networks with shell-level ADC stages without
+changing abstraction.
+
+\section{Current Limitations}
+
+It is important to be explicit about what the switched-capacitor path is
+today: a \emph{behavioral and architectural modeling layer}. It is meant for
+architecture exploration, sketch-first topology capture
+(\autoref{ch:sketch-first}), and compact event-driven sampled-data
+prediction --- not yet for circuit-accurate verification or implementation
+hand-off. In particular, the current SC path does \textbf{not} yet model:
+
+\begin{itemize}
+  \item explicit bottom-plate parasitics;
+  \item charge injection from the switches;
+  \item clock feedthrough;
+  \item $kT/C$ noise;
+  \item automatic sketch importer support for the new SC primitives;
+  \item transistor-level netlisting for SC cells (the netlisting flow of
+        \autoref{ch:netlisting} does not yet cover this family).
+\end{itemize}
+
+If an architectural conclusion depends on any of these effects --- for
+example, a resolution budget that hinges on $kT/C$ noise --- the SC layer can
+frame the topology, but the effect itself must currently be budgeted by hand
+or verified outside this layer.
+
+\section{Recommended Starting Recipe}
+
+\begin{tipbox}{Building your first switched-capacitor sketch}
+If you want to build a new switched-capacitor sketch today, follow this
+order:
+
+\begin{enumerate}
+  \item Create your \cellname{ClockPhaseClass} objects \emph{first}. Getting
+        the shared phase definitions right up front means every block you add
+        afterwards agrees on timing.
+  \item Build the network from the option-2 primitives:
+        \cellname{SampleCapClass} for every capacitor that owns state,
+        \cellname{TrackSourceLinkClass} for every source acquisition path,
+        and \cellname{SwitchedCapLinkClass} for every capacitor-to-capacitor
+        sharing path.
+  \item Validate the event-driven behavior against a simple reference script
+        before scaling up. The repository examples in
+        \filepath{examples/switched-capacitor/} --- such as
+        \filepath{SC\_two\_th\_option2\_sample\_script.m} and
+        \filepath{SC\_phi1\_dual\_sample\_phi2\_share\_sample\_script.m} ---
+        show the pattern: a few lines of hand-derived $\tau$, $\alpha$, and
+        charge-conservation arithmetic, compared sample by sample against the
+        sketch.
+  \item Only expand toward waveform-level detail if the phase-end abstraction
+        is not enough for the question you are asking.
+\end{enumerate}
+\end{tipbox}
+
+The analytical helpers on the link classes (\code{predict\_track},
+\code{predict\_share}, \code{get\_acquisition\_tau},
+\code{get\_equalization\_tau}) make step 3 cheap: the same formulas the
+blocks use at simulation time are callable directly from a script, so a
+mismatch between prediction and simulation almost always points at a phase
+convention or wiring mistake rather than at the math. \autoref{ch:debugging}
+covers what to do when the comparison does not line up.

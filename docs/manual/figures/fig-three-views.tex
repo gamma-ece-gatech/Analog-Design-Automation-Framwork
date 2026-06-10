@@ -1,0 +1,61 @@
+% One soft cell, three coupled views
+\resizebox{0.95\textwidth}{!}{%
+\begin{tikzpicture}
+  % ----- central object
+  \node[gfgold, minimum width=46mm, minimum height=22mm, align=center,
+        font=\small\sffamily] (obj) at (0,0)
+    {\textbf{\large soft-cell object}\\[3pt]
+     {\scriptsize\ttfamily Gm1 = GmClass("Gm1", ...)}\\[3pt]
+     \scriptsize $g_m$, $A_v$ targets $\cdot$ $R_{in/out}$, $C_{in/out}$\\[1pt]
+     VICM/VOCM $\cdot$ selected topology};
+
+  % ----- view 1: behavioral transfer function (top left)
+  \node[gfmodel, minimum width=42mm, minimum height=26mm] (tfv) at (-5.2,3.6) {};
+  \node[font=\small\sffamily\bfseries, text=gfteal,
+        anchor=north] at ($(tfv.north)+(0,-0.12)$) {behavioral view};
+  \begin{scope}[shift={($(tfv.center)+(-1.05,-0.75)$)}]
+    \draw[gfgray, thin] (0,0) -- (2.2,0) node[gflabel, below left] {$\omega$};
+    \draw[gfgray, thin] (0,0) -- (0,1.05) node[gflabel, right=1pt] {$|H|$};
+    \draw[gfteal, very thick] (0.1,0.85) -- (0.95,0.85) -- (2.0,0.1);
+  \end{scope}
+  \node[gflabel, anchor=south] at ($(tfv.south)+(0,0.06)$)
+    {\scriptsize\ttfamily tf / sumblk / connect};
+
+  % ----- view 2: Simulink block (top right)
+  \node[gfblock, minimum width=42mm, minimum height=26mm] (slv) at (5.2,3.6) {};
+  \node[font=\small\sffamily\bfseries, text=gfblue,
+        anchor=north] at ($(slv.north)+(0,-0.12)$) {Simulink view};
+  \begin{scope}[shift={($(slv.center)+(-1.0,-0.55)$)}]
+    \draw[gfblue, thick, fill=white] (0.3,-0.05) rectangle (1.75,0.85);
+    \node[font=\scriptsize\ttfamily, text=gfblue] at (1.025,0.42) {Gm1};
+    \draw[gfarrowblue] (-0.2,0.4) -- (0.3,0.4);
+    \draw[gfarroworange] (1.75,0.4) -- (2.25,0.4);
+  \end{scope}
+  \node[gflabel, anchor=south] at ($(slv.south)+(0,0.06)$)
+    {\scriptsize analog\_soft\_cell\_library block};
+
+  % ----- view 3: Spectre netlist (bottom)
+  \node[gfcircuit, minimum width=50mm, minimum height=24mm] (nlv) at (0,-3.7) {};
+  \node[font=\small\sffamily\bfseries, text=gforange,
+        anchor=north] at ($(nlv.north)+(0,-0.12)$) {netlist view};
+  \node[font=\tiny\ttfamily, align=left, text=gfgray,
+        anchor=center] at ($(nlv.center)+(0,-0.25)$)
+    {subckt Gm1 vinp vinn ioutp ioutn\\
+     \ M1 (n1 vinp nt 0) nch w=...\ l=...\\
+     \ M2 (n2 vinn nt 0) nch w=...\ l=...\\
+     ends Gm1};
+
+  % ----- arrows object -> views
+  \draw[gfarrowteal] ($(obj.north west)+(0.5,0)$) --
+     node[gflabel, sloped, above] {fast prediction} ($(tfv.south east)+(-0.7,0)$);
+  \draw[gfarrowblue] ($(obj.north east)+(-0.5,0)$) --
+     node[gflabel, sloped, above] {time-domain simulation} ($(slv.south west)+(0.7,0)$);
+  \draw[gfarroworange] (obj.south) --
+     node[gflabel, right=3pt] {netlist generation} (nlv.north);
+
+  % ----- consistency note
+  \node[gflabel, align=center, font=\small\sffamily] at (0,5.5)
+    {one object keeps all three views consistent:\\
+     routing and back-annotation update them together};
+\end{tikzpicture}%
+}

@@ -1,0 +1,616 @@
+\chapter{A First Design: Two-Stage Miller OTA}\label{ch:first-design}
+
+This chapter is a hands-on tutorial. You will build a complete design with
+\gammaflow{} from scratch: a fully differential two-stage Miller-compensated
+operational transconductance amplifier (OTA). Along the way you will touch
+every major stage of the framework workflow---behavioral modeling, circuit
+generation, remote simulation, and back-annotation---in the order a real
+design session follows them.
+
+The tutorial is based on the worked example shipped with the repository,
+\filepath{Amplifier\_two\_stage\_sample\_script.m}, which lives at the
+repository root. Every code listing in this chapter is taken from that
+script, trimmed to the essential lines. You can either type the listings in
+yourself as you read, or open the sample script and run it section by
+section; the two approaches are equivalent. The conceptual three-stage
+framing behind this flow (behavioral model creation, circuit creation,
+back-annotation and refinement) is developed in detail in
+\autoref{ch:workflow}; here we simply walk through it.
+
+\section{What You Will Build}
+
+The target system is a classic two-stage amplifier:
+
+\begin{itemize}
+  \item a voltage stimulus enters the amplifier,
+  \item the first stage converts voltage to current (a transconductor),
+  \item the second stage converts current back to voltage (an integrating
+        stage with Miller compensation),
+  \item the output drives a capacitive load \code{CL}.
+\end{itemize}
+
+Following that signal path, voltage $\rightarrow$ current $\rightarrow$
+voltage, leads directly to the soft-cell choices for this tutorial:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Role & Soft cell & Why \\
+\midrule
+Input stimulus & \cellname{SineSource} & sinusoidal voltage source \\
+Input probe & \cellname{IVSink} & observe the input in Simulink \\
+First stage & \cellname{GmClass} & voltage in, current out \\
+Second stage & \cellname{integIVzClass} & current in, voltage out \\
+Output probe and load & \cellname{IVSink} & observe the output, model \code{CL} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Block selection in \gammaflow{} is driven by signal conversion and intended
+loading, not by a script template. For instance, the second stage could in
+principle be either \cellname{integIVzClass} or \cellname{integIVoClass},
+because both accept a current-type input and produce a voltage output. The
+sample design chooses \cellname{integIVz} because \cellname{integIVo} puts
+extra effort into ensuring low output impedance, which is unnecessary when
+the stage only has to drive a capacitive load \code{CL}. The full soft-cell
+catalog, including which cells support netlisting, is covered in
+\autoref{ch:softcells}.
+
+\section{Before You Start}
+
+The tutorial splits cleanly into a local half and a remote half.
+
+\begin{tipbox}{Which steps run locally, and which need Cadence}
+Steps 1 through 5 (specifications, soft-cell construction, routing, and
+behavioral AC prediction) run entirely on your local machine; they require
+only MATLAB and Simulink. Step 6 (netlist and OCEAN generation) also runs
+locally, but its output is only useful if you have somewhere to simulate
+it. Steps 7 through 9 (remote Spectre run, back-annotation, and comparison)
+require a Cadence Spectre environment on a remote Linux server, with
+password-less SSH and SCP configured, and the remote host alias and
+destination path set in your project configuration. If you do not have the
+remote environment yet, you can still complete the local half and get a
+validated behavioral model---that is a meaningful stopping point.
+\end{tipbox}
+
+Concretely, the sample script assumes:
+
+\begin{itemize}
+  \item MATLAB and Simulink are available,
+  \item the project configuration has been reviewed for local machine
+        settings (see \autoref{ch:env}),
+  \item a Cadence Spectre environment exists on a remote Linux server,
+  \item password-less SSH and SCP are available,
+  \item the remote host alias and destination path are already known to the
+        configuration layer.
+\end{itemize}
+
+\section{Step 1: Prepare the Workspace}
+
+Open MATLAB at the repository root and start with a clean slate. The first
+lines of the script clear the workspace, add the active code paths, and
+load the project configuration:
+
+\begin{lstlisting}[style=matlabcode]
+clear; clc; fclose('all');
+
+% Load project config and add the active code paths.
+repo_root = fileparts(mfilename('fullpath'));
+addpath(genpath(fullfile(repo_root, 'analog_auto_functions')));
+cfg = setup_project_environment(repo_root);
+
+% Only show custom warnings, which carry the label SoftCells:general
+warning('off', 'all');
+warning('on', 'SoftCells:general');
+\end{lstlisting}
+
+The \code{cfg} struct returned by \code{setup\_project\_environment} carries
+the paths and remote-host settings the later stages need: the local dump
+directory for generated files (\code{cfg.paths.dump\_dir}) and the remote
+target (\code{cfg.remote.server\_alias} and \code{cfg.remote.netlist\_dir}).
+Everything machine-specific lives in the configuration layer, so the
+workflow script itself stays portable.
+
+The warning filter is deliberate: \gammaflow{} soft cells emit design
+feedback through warnings tagged \code{SoftCells:general}, and these two
+lines silence everything else so that the feedback you see in the console
+is the feedback that matters.
+
+\section{Step 2: Define the Specifications}
+
+A \gammaflow{} session starts at the system level. Define the testbench
+conditions and the amplifier targets first:
+
+\begin{lstlisting}[style=matlabcode]
+% Testbench parameters
+amplitude = 0.9;   % input sinusoid amplitude (V)
+Fin = 10e3;        % input frequency (Hz)
+VCM = 0.9;         % common-mode input level (V)
+CL = 10e-12;       % expected output load (F)
+Tstop = 5/Fin;     % simulation stop time
+N = 2000;          % number of simulation steps
+t = linspace(0, Tstop, N);
+
+% Amplifier specifications:
+Av_total = 100;    % minimum gain
+GBW = 10e6;        % minimum gain-bandwidth product
+Cc = 1e-12;        % desired value for miller capacitance
+\end{lstlisting}
+
+Then derive the block-level constraints that make the system realizable:
+
+\begin{lstlisting}[style=matlabcode]
+Gm_min = GBW*2*pi*Cc;
+Av1_min = 10;
+K = 1/Cc;
+Av2_min = 10;
+fnd_min = 3*GBW;
+\end{lstlisting}
+
+The ordering here matters and is worth internalizing: the system targets
+(\code{Av\_total}, \code{GBW}, \code{Cc}, \code{CL}) are chosen first, then
+block constraints are assigned to realize that system. \code{Gm\_min} is the
+minimum first-stage transconductance needed to hit the gain-bandwidth
+target through the Miller capacitor; \code{K} is the second-stage
+integration constant set by \code{Cc}; \code{Av1\_min} and \code{Av2\_min}
+split the total gain budget across the two stages; and \code{fnd\_min}
+pushes the second stage's non-dominant pole safely beyond the
+gain-bandwidth product. These constraint parameters force each soft cell to
+obey realistic design trade-offs during initial sizing.
+
+\section{Step 3: Construct the Soft Cells}
+
+\subsection{Create the Simulink Model}
+
+Each soft cell pairs a transfer-function object (for AC prediction) with a
+Simulink block (for time-domain prediction), so the constructors need a
+model file to place their blocks into. Create one programmatically:
+
+\begin{lstlisting}[style=matlabcode]
+mymodel = "OTA_sample_design";
+try
+    open_system(new_system(mymodel));
+catch
+    % If a model with this name is already open, replace it.
+    close_system(mymodel, 0);
+    open_system(new_system(mymodel));
+end
+\end{lstlisting}
+
+You should see an empty Simulink window named \code{OTA\_sample\_design}
+open. Blocks will appear in it as you construct soft cells in the next
+listings.
+
+\subsection{Source and Probes}
+
+Create the input stimulus and the two probes:
+
+\begin{lstlisting}[style=matlabcode]
+% Input sinusoidal source
+sine1 = SineSource("sine1", Fin, 0, amplitude, VCM, ...
+                   "voltage", 1, mymodel);
+
+% Probes for Simulink transients; out_sink also models the load CL
+in_sink  = IVSink("in_sink",  "voltage", Inf, 0,  1, mymodel);
+out_sink = IVSink("out_sink", "voltage", Inf, CL, 1, mymodel);
+\end{lstlisting}
+
+Note that \code{out\_sink} does double duty: it is an observation point for
+transient simulation, and it carries the load capacitance \code{CL} that
+the second stage must drive.
+
+\subsection{The Two Amplifier Stages}
+
+Now create the amplifier itself. Create the second stage first, then the
+first stage:
+
+\begin{lstlisting}[style=matlabcode]
+integ1 = integIVzClass("integ1", K, Av2_min, fnd_min, CL, 1, mymodel);
+Gm1 = GmClass("Gm1", Gm_min, Av1_min, 0, integ1.Cout, mymodel);
+\end{lstlisting}
+
+The construction order is not arbitrary. \cellname{GmClass} takes its
+expected load as a constructor argument, and that load is the input
+capacitance contributed by the stage that follows it---which therefore has
+to exist already. By passing \code{integ1.Cout}, the first stage is sized
+against the loading the second stage actually presents.
+
+\begin{designnote}{Loading propagates backwards through the chain}
+A recurring pattern in \gammaflow{} is that loading information flows
+opposite to the signal: the signal goes \code{Gm1} $\rightarrow$
+\code{integ1}, but \code{integ1} must be constructed first so that
+\code{Gm1} can be told what it drives. The same pattern appears at the
+output, where \code{integ1} is constructed with \code{CL} as its load. When
+you build your own chains, work backwards from the output sink so each
+stage can be sized against a known load.
+\end{designnote}
+
+\begin{designnote}{Where did the transistor sizes come from?}
+You did not pick a differential-pair topology, a tail current, or any
+device widths---yet by the time these constructors return, each soft cell
+has already resolved a concrete circuit topology and an initial sizing
+estimate consistent with the constraints you passed in (\code{Gm\_min},
+\code{Av1\_min}, \code{K}, \code{Av2\_min}, \code{fnd\_min}, and the load).
+These embedded decisions are exactly what the netlisting stage will emit in
+Step 6. The behavioral model and the circuit implementation are therefore
+never two separate designs: the constraints you typed above are the single
+source of truth for both. \autoref{ch:softcells} describes how each cell
+class makes these selections.
+\end{designnote}
+
+At this point you have five soft-cell objects forming the chain shown in
+\autoref{fig:two-stage-chain}, but they are not yet connected.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-two-stage-chain}
+\caption{The behavioral block chain for the two-stage OTA tutorial. The
+\cellname{SineSource} stimulus drives the \cellname{GmClass} first stage,
+whose output current feeds the \cellname{integIVzClass} second stage; the
+\cellname{IVSink} probes observe the input and output, with the output sink
+also carrying the load capacitance \code{CL}. Loading information
+(\code{integ1.Cout}, \code{CL}) propagates backwards against the signal
+direction.}
+\label{fig:two-stage-chain}
+\end{figure}
+
+\section{Step 4: Route the Blocks}
+
+Connect the chain with \code{series\_route}, one link at a time:
+
+\begin{lstlisting}[style=matlabcode]
+series_route(sine1, 1, in_sink, 1, mymodel);
+series_route(sine1, 1, Gm1, 1, mymodel);
+series_route(Gm1, 1, integ1, 1, mymodel);
+series_route(integ1, 1, out_sink, 1, mymodel);
+\end{lstlisting}
+
+Each call wires port 1 of the upstream cell to port 1 of the downstream
+cell, both in the routing graph and in the Simulink diagram. Watch the
+Simulink window: signal lines appear between the blocks as each call
+executes.
+
+Then complete the system with \code{connect\_route}, which assembles the
+overall transfer function from the routed cells:
+
+\begin{lstlisting}[style=matlabcode]
+H = connect_route({integ1, Gm1}, Gm1, 1, integ1, 1);
+\end{lstlisting}
+
+This call does two things. First, it checks that the predicted common-mode
+voltage levels match at every connected port---an early sanity check that
+catches interface mistakes before any circuit exists. Second, it builds the
+system response \code{H} from the input of \code{Gm1} to the output of
+\code{integ1}. Only the signal-processing cells are listed; the source and
+the probes do not shape the AC path and are deliberately left out.
+
+\section{Step 5: Predict the AC Response}
+
+With \code{H} in hand, the behavioral model can be interrogated with
+standard MATLAB Control System Toolbox functions. Plot the Bode response
+and extract the headline metrics:
+
+\begin{lstlisting}[style=matlabcode]
+figure()
+ac = bodeplot(H);
+setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
+grid on
+
+ac_BW  = bandwidth(H)/2/pi;
+ac_GBW = getGainCrossover(H, 1)/2/pi;
+ac_Av  = dcgain(H);
+fprintf("Predicted AC response:\nBandwidth = %sHz\nGBW = %sHz\nDC Gain = %sdB\n\n", ...
+    num2spectre(ac_BW), num2spectre(ac_GBW), ...
+    num2spectre(20*log10(ac_Av)));
+\end{lstlisting}
+
+You should see a figure window with the predicted magnitude and phase of
+the two-stage amplifier, and a console printout of the predicted
+bandwidth, gain-crossover frequency (GBW), and DC gain in dB. Check these
+against the targets you set in Step 2: the DC gain should comfortably
+exceed \code{Av\_total} and the GBW should meet or exceed the 10 MHz
+target. The helper \code{num2spectre} formats the numbers with engineering
+suffixes, the same notation Spectre uses.
+
+The sample script also contains a commented-out section that runs the
+Simulink model for a time-domain prediction (\code{sim(mymodel, ...)}) and
+plots the input and output waveforms, plus a commented \code{pzplot(H)}
+for the pole-zero map. Both are worth uncommenting once the AC response
+looks right.
+
+This is Breakpoint 1 in the workflow of \autoref{ch:workflow}: the routed
+model exists, \code{H} has been evaluated, and the predicted AC metrics are
+acceptable. Only when you are satisfied here should you spend time on
+circuit generation. If the prediction misses the target, iterate on the
+specifications and constraints in Step 2 and re-run---it costs seconds, not
+simulation hours.
+
+\section{Step 6: Generate Netlists and Simulation Scripts}
+
+Everything so far was behavioral. The same soft-cell objects now generate
+the circuit-level artifacts: Spectre netlists, OCEAN extraction scripts,
+and a batch shell script.
+
+\subsection{Clear the Dump Directory and Generate Netlists}
+
+Generated files go into the dump directory from the configuration. Clear
+out any previous run first:
+
+\begin{lstlisting}[style=matlabcode]
+dump = cfg.paths.dump_dir;
+delete(fullfile(dump, "*.txt"));
+delete(fullfile(dump, "*.scs"));
+delete(fullfile(dump, "*.sp"));
+delete(fullfile(dump, "*.ocn"));
+\end{lstlisting}
+
+\begin{pitfall}{The dump directory is wiped on every run}
+These \code{delete} calls remove all previously generated netlists,
+scripts, and downloaded result files from the dump directory. If you want
+to keep the results of an earlier run for comparison, copy them elsewhere
+before re-running this section.
+\end{pitfall}
+
+Then generate the netlists, starting with the top level:
+
+\begin{lstlisting}[style=matlabcode]
+netlist_top = netlist_top_level_gen(sine1.VDD, sine1.VSS, ...
+                                    dump, sine1.PDK);
+netlist_sine1 = netlist_soft_cell_gen(sine1, netlist_top, dump);
+netlist_Gm1 = netlist_soft_cell_gen(Gm1, netlist_top, dump);
+netlist_integ1 = netlist_soft_cell_gen(integ1, netlist_top, dump);
+netlist_out_sink = netlist_soft_cell_gen(out_sink, netlist_top, dump);
+netlist_cmfb = netlist_cmfb_gen(netlist_top, Gm1, ...
+                                integ1.tf.OutputName{1}, -1, dump);
+
+% Soft cells with their own netlist files (not sources or sinks)
+subckts = {netlist_Gm1; netlist_integ1; netlist_cmfb};
+\end{lstlisting}
+
+Each call emits a \filepath{.scs} file into the dump directory. The
+\code{netlist\_cmfb\_gen} call generates a common-mode feedback netlist,
+which the fully differential OTA needs to define its output common-mode
+level. After this block executes, list the dump directory: you should see
+the top-level netlist (\filepath{top\_level\_netlist.scs}), per-cell
+subcircuit netlists, and the CMFB netlist. \autoref{fig:two-stage-circuit}
+shows what these files describe at the circuit level. An optional helper,
+\code{convert\_spectre\_netlist\_set\_to\_spice}, can additionally export
+the generated Spectre hierarchy in SPICE syntax.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-two-stage-circuit}
+\caption{Simplified schematic of the two-stage Miller OTA that the
+netlisting stage produces: a transconductance first stage, an integrating
+second stage with Miller capacitor \code{Cc}, common-mode feedback, and the
+load capacitance \code{CL}. The topology and initial sizing were resolved
+by the soft-cell constructors in Step 3 from the constraints you specified
+in Step 2.}
+\label{fig:two-stage-circuit}
+\end{figure}
+
+\subsection{Generate the Extraction Scripts}
+
+Netlists alone are not enough: Stage 3 needs measured quantities back. The
+\code{ocn\_*} generators each produce an OCEAN script, a matching
+simulation netlist, and---crucially---the name of the result file that the
+remote run will create. Hold on to those \code{data\_*} names; they are
+your handles for downloading and parsing results later.
+
+\begin{lstlisting}[style=matlabcode]
+% DC operating points (including node capacitances):
+[ocn0, net0, data_gm1] = ocn_extract_oppoint("gm", "M1", Gm1, ...
+                                             netlist_top, dump);
+[ocn1, net1, data_gm2] = ocn_extract_oppoint("gm", "M1", integ1, ...
+                                             netlist_top, dump);
+[ocn2, net2, data_Gm1_caps] = ocn_extract_caps(Gm1, netlist_top, dump);
+[ocn3, net3, data_integ1_caps] = ocn_extract_caps(integ1, ...
+                                                  netlist_top, dump);
+
+% Poles and zeros of the ac model:
+[ocn4, net4, data_poles, data_zeros] = ocn_extract_pole_zero( ...
+    integ1.tf.OutputName{1}, sine1, 1, netlist_top, dump);
+
+% AC response of Gm1, integ1, and the overall system:
+[ocn5, net5, data_Av1_mag, data_Av1_phase] = ...
+    ocn_plot_gain_mag_phase(Gm1.tf.InputName{1}, ...
+    Gm1.tf.OutputName{1}, 1, netlist_top, dump);
+[ocn6, net6, data_Av2_mag, data_Av2_phase] = ...
+    ocn_plot_gain_mag_phase(integ1.tf.InputName{1}, ...
+    integ1.tf.OutputName{1}, 1, netlist_top, dump);
+[ocn7, net7, data_Avsys_mag, data_Avsys_phase] = ...
+    ocn_plot_gain_mag_phase(Gm1.tf.InputName{1}, ...
+    integ1.tf.OutputName{1}, 1, netlist_top, dump);
+
+% Transient response at the input and output:
+[ocn8, net8, data_in_tran] = ocn_plot_net_tran_response( ...
+    t(2) - t(1), Tstop, Gm1.tf.InputName{1}, 1, netlist_top, dump);
+[ocn9, net9, data_out_tran] = ocn_plot_net_tran_response( ...
+    t(2) - t(1), Tstop, integ1.tf.OutputName{1}, 1, netlist_top, dump);
+\end{lstlisting}
+
+Finally, bundle every netlist and OCEAN script into a single tcsh batch
+script that runs all the jobs in one go:
+
+\begin{lstlisting}[style=matlabcode]
+netlist_cell = {net0; net1; net2; net3; net4; ...
+                net5; net6; net7; net8; net9};
+ocn_cell = {ocn0; ocn1; ocn2; ocn3; ocn4; ...
+            ocn5; ocn6; ocn7; ocn8; ocn9};
+myshellscript = generate_shellscript("myshellscript", ...
+    netlist_cell, ocn_cell, "", dump);
+\end{lstlisting}
+
+After this step the dump directory contains \filepath{.scs} netlists,
+\filepath{.ocn} extraction scripts, and a \filepath{.tcsh} batch script.
+Generating all of these is still a purely local operation. The chapters in
+\autoref{part:concepts}, in particular \autoref{ch:netlisting}, explain the
+netlisting machinery in depth.
+
+\section{Step 7: Upload, Simulate Remotely, and Download}
+
+Now the flow crosses to the remote Cadence environment. Upload the
+generated files to the configured remote target:
+
+\begin{lstlisting}[style=matlabcode]
+files_cell = [subckts; unique(string(netlist_cell)); ...
+              unique(string(ocn_cell)); {myshellscript}];
+ssh_upload(files_cell, cfg.remote.server_alias, ...
+           cfg.remote.netlist_dir);
+
+% Pause here. Continue only after the spectre scripts
+% have run successfully on the server.
+% // BREAKPOINT
+\end{lstlisting}
+
+The \code{// BREAKPOINT} comment marks a deliberate manual pause---this is
+Breakpoint 2 of \autoref{ch:workflow}. The script does not launch the
+remote simulation for you. Log into the remote server, change to the
+netlist directory, and execute the generated tcsh script to run all the
+Spectre jobs. Each job writes its extracted measurements to a
+\filepath{.txt} result file.
+
+\begin{tipbox}{Run the script in sections, not top to bottom}
+Because of the manual breakpoint, do not press Run on the whole script.
+Execute it MATLAB-section by section (Ctrl+Enter / Cmd+Enter) up to the
+breakpoint, run the remote simulation yourself, and only then execute the
+remaining sections. Everything before the \code{ssh\_upload} call is local;
+the upload, the remote run, and everything after it require the remote
+Cadence environment.
+\end{tipbox}
+
+Once the remote jobs have finished, pull the result files back:
+
+\begin{lstlisting}[style=matlabcode]
+try
+    system(sprintf('scp "%s:%s/*.txt" "%s"', ...
+        cfg.remote.server_alias, cfg.remote.netlist_dir, dump));
+catch
+    fprintf("Downloading files from SSH failed!\n")
+end
+\end{lstlisting}
+
+You should now see files such as \filepath{oppoint\_*\_result.txt},
+\filepath{caps\_*\_result.txt}, \filepath{gain\_*\_mag.txt},
+\filepath{gain\_*\_phase.txt}, and \filepath{tran\_*\_*.txt} appearing in
+the dump directory alongside the netlists.
+
+\section{Step 8: Back-Annotate the Model}
+
+This is the step that makes \gammaflow{} more than a netlist generator: the
+measured circuit data flows back into the behavioral model. First parse the
+downloaded files with the \code{post\_extract\_*} helpers, using the
+\code{data\_*} names saved in Step 6:
+
+\begin{lstlisting}[style=matlabcode]
+gm_Gm1 = post_extract_oppoint(fullfile(dump, data_gm1));
+gm_integ1 = post_extract_oppoint(fullfile(dump, data_gm2));
+[Cin_Gm1, Cout_Gm1, ~] = post_extract_caps( ...
+    fullfile(dump, data_Gm1_caps));
+[Cin_integ1, Cout_integ1, ~] = post_extract_caps( ...
+    fullfile(dump, data_integ1_caps));
+
+% Per-stage DC gain -> output resistance of each stage:
+Gm1_Av = post_extract_DC_gain(fullfile(dump, data_Av1_mag));
+Gm1_Rout = Gm1_Av/gm_Gm1;
+integ1_Av = post_extract_DC_gain(fullfile(dump, data_Av2_mag));
+integ1_Rout = integ1_Av/gm_integ1;
+\end{lstlisting}
+
+Note the small piece of circuit reasoning embedded here: the simulator
+reports each stage's transconductance and DC gain, and the stage output
+resistance is recovered as \code{Rout = Av/gm}. With the measured values in
+hand, push them into the soft cells:
+
+\begin{lstlisting}[style=matlabcode]
+Gm1.backannotate_Gm(gm_Gm1);
+Gm1.backannotate_Rout(Gm1_Rout);
+Gm1.backannotate_inherent_Cin(Cin_Gm1);
+Gm1.backannotate_inherent_Cout(Cout_Gm1);
+integ1.backannotate_Gm(gm_integ1);
+integ1.backannotate_Rout(integ1_Rout);
+integ1.backannotate_inherent_Cin(Cin_integ1);
+integ1.backannotate_inherent_Cout(Cout_integ1);
+
+% Rebuild the system response from the updated cells:
+Hnew = connect_route({Gm1, integ1}, Gm1, 1, integ1, 1);
+\end{lstlisting}
+
+The \code{Gm1} and \code{integ1} objects are the same objects you built in
+Step 3---their \code{gm}, \code{Rout}, \code{Cin}, and \code{Cout} values
+have simply been replaced by measured ones. A second call to
+\code{connect\_route} then produces the refined system response
+\code{Hnew}.
+
+\section{Step 9: Compare Refined and Original Predictions}
+
+Finally, put the original and back-annotated models side by side:
+
+\begin{lstlisting}[style=matlabcode]
+figure()
+ac = bodeplot(H, Hnew);
+setoptions(ac, 'FreqUnits', 'Hz', 'PhaseWrapping', 'on');
+legend("Original", "Back-annotated");
+grid on
+
+ac_BW_new  = bandwidth(Hnew)/2/pi;
+ac_GBW_new = getGainCrossover(Hnew, 1)/2/pi;
+ac_Av_new  = dcgain(Hnew);
+
+figure()
+pzplot(H, Hnew);
+legend("Original", "Back-annotated");
+grid on
+\end{lstlisting}
+
+You should see two figure windows: a Bode plot overlaying the original
+prediction \code{H} and the refined prediction \code{Hnew}, and a pole-zero
+map of both. The console reports the refined bandwidth, GBW, and DC gain in
+the same format as Step 5, so the two printouts can be compared directly.
+
+The script then goes one level further and overlays the back-annotated
+model's AC response on the raw Spectre measurement itself, parsed from the
+downloaded gain and phase files with \code{post\_plot\_gain\_mag\_phase}.
+If the back-annotation worked, the model and netlist curves should track
+each other closely---that agreement is the evidence that the refined
+behavioral model now represents the actual circuit. Commented-out sections
+at the end of the script extend the same comparison to pole-zero locations
+and transient waveforms.
+
+Step back and look at what just happened across the whole chapter:
+
+\begin{enumerate}
+  \item You started from an architecture-level idea and a handful of specs.
+  \item The framework produced a behavioral prediction in seconds.
+  \item The same objects generated a transistor-level implementation path.
+  \item The extracted circuit behavior came back and recalibrated the
+        original model.
+\end{enumerate}
+
+That closed loop---model $\rightarrow$ circuit $\rightarrow$ measurement
+$\rightarrow$ refined model---is the central idea of \gammaflow{}. The
+refined model is now ready for another iteration: if \code{Hnew} no longer
+meets the targets, return to Step 2, adjust the constraints, and go around
+the loop again.
+
+\section{Where to Go Next}
+
+With one full design behind you, three chapters deepen what you have just
+done:
+
+\begin{itemize}
+  \item \autoref{ch:workflow} formalizes the three stages and two
+        breakpoints you just walked through, including exactly which
+        artifacts (\filepath{.m}, \filepath{.scs}, \filepath{.ocn},
+        \filepath{.tcsh}, \filepath{.txt}) carry the design across each
+        stage boundary.
+  \item \autoref{ch:softcells} is the reference for the soft-cell library:
+        what each cell models, which signal types it accepts and produces,
+        and which cells support netlisting and back-annotation.
+  \item \autoref{ch:miller} revisits the Miller OTA as a design family,
+        going beyond this single worked example.
+\end{itemize}
+
+If you prefer to begin a design by drawing rather than scripting,
+\autoref{ch:sketch-first} shows how to sketch the block chain in Simulink
+first and have \gammaflow{} generate the script scaffold for you.

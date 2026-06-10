@@ -1,0 +1,276 @@
+\chapter{Introduction}\label{ch:intro}
+
+\section{What \gammaflow{} Is}
+
+\gammaflow{} is an analog design automation framework built around a
+\emph{soft-cell} abstraction. Its purpose is to shorten the distance between
+an analog architecture idea and a transistor-level circuit that confirms or
+refutes it. In \gammaflow{}, a design is first assembled from reusable
+behavioral building blocks in MATLAB and Simulink, its behavior is predicted
+quickly at the system level, and only then are circuit-level netlists and
+simulation scripts generated for Cadence Spectre. Extracted results from
+circuit simulation flow back into the original behavioral model, so each
+trip around the loop makes the fast model more honest about what the slow
+circuit will actually do.
+
+The framework grew out of a practical frustration that most analog designers
+will recognize. Architectural decisions --- how many stages, where the poles
+go, how much gain each block must carry --- are cheap to explore with
+transfer functions and block diagrams, but expensive to validate, because
+validation traditionally means sizing transistors, drawing schematics,
+writing testbenches, and waiting for SPICE. By the time the transistor-level
+answer comes back, the architectural question has often moved on. Conversely,
+once a transistor-level design exists, lessons learned from it (the real
+output resistance, the real parasitic capacitance at an internal node) rarely
+make it back into the architectural model in any systematic way. The two
+levels of abstraction drift apart, and the designer ends up maintaining two
+disconnected descriptions of the same circuit.
+
+\gammaflow{} attacks this iteration bottleneck directly. It keeps the
+behavioral description and the circuit description tied to the same set of
+objects, automates the translation from one to the other, and automates the
+return path as well. The result is a closed loop: the behavioral model
+predicts, the generated circuit measures, and the measurement refines the
+prediction.
+
+\section{The Closed Design Loop}
+
+The central workflow of \gammaflow{} is a loop rather than a one-way
+pipeline, and it is worth fixing the shape of that loop in your mind before
+reading anything else in this manual. \autoref{fig:design-loop} shows it in
+one picture.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-design-loop}
+\caption{The closed \gammaflow{} design loop. A behavioral model built from
+soft cells predicts system behavior, drives netlist generation and circuit
+simulation, and is then refined by back-annotating extracted circuit results
+into the same model objects.}
+\label{fig:design-loop}
+\end{figure}
+
+The loop has five stages:
+
+\begin{enumerate}
+  \item \textbf{Model.} The designer assembles a system from reusable
+    behavioral analog building blocks --- the soft cells --- in a MATLAB
+    script (or, optionally, in a Simulink sketch that is imported into a
+    script scaffold). Each block carries a behavioral transfer function and
+    interface parameters such as input and output impedance.
+  \item \textbf{Predict.} Routing helpers connect the blocks into a complete
+    system, and MATLAB predicts the system-level behavior quickly: frequency
+    response, gain, bandwidth, and transient behavior, all without touching a
+    circuit simulator.
+  \item \textbf{Netlist.} Once the architecture looks promising, the
+    framework generates circuit-level artifacts from the same soft-cell
+    objects: Spectre netlists for the cells and the top level, plus OCEAN
+    extraction scripts and batch runners.
+  \item \textbf{Simulate.} The generated netlists and scripts run in a
+    Cadence Spectre environment, typically on a remote Linux machine reached
+    over SSH. The extraction scripts pull out the quantities the behavioral
+    model cares about: transconductance, gain, poles and zeros, node
+    capacitances, and transient data.
+  \item \textbf{Back-annotate.} Post-extraction helpers write the measured
+    values back into the original soft-cell objects. The behavioral model is
+    re-evaluated with circuit-accurate parameters, producing a refined
+    prediction and a direct model-versus-circuit comparison.
+\end{enumerate}
+
+After back-annotation, the loop closes: the refined model is the starting
+point for the next architectural decision, and the cycle repeats with a model
+that has learned from the circuit. The important property is that no stage
+requires re-describing the design by hand. The soft-cell objects created in
+stage one are the same objects that are sized, netlisted, simulated, and
+updated in the later stages.
+
+\section{The Soft-Cell Idea}
+
+A \emph{soft cell} is a reusable behavioral analog building block implemented
+as a MATLAB class. ``Soft'' is meant in contrast to a hard, frozen circuit
+cell: a soft cell describes \emph{what} a block does --- its transfer
+function, its terminal impedances, its common-mode levels --- before
+committing to \emph{how} a particular transistor circuit does it.
+
+Each soft cell bundles together several kinds of information:
+
+\begin{itemize}
+  \item a behavioral transfer-function model of the block;
+  \item interface parameters such as input and output resistance and
+    capacitance, and common-mode voltage levels;
+  \item sizing and topology-selection metadata, so the framework can
+    estimate a transistor-level implementation (for example, choosing among
+    candidate OTA topologies) from a behavioral target;
+  \item the hooks the netlisting layer needs to emit a Spectre subcircuit for
+    the block.
+\end{itemize}
+
+Typical soft cells include transconductors such as \cellname{GmClass},
+integrators such as \cellname{integIVzClass}, sources, sinks, gain cells,
+summing cells, comparators, and feedback shells. The full catalog, with usage
+guidance for each cell, appears in \autoref{app:catalog}, and the mathematics
+behind each cell's behavioral transfer function is collected in
+\autoref{app:tf}. The abstraction itself --- why the cells are shaped the way
+they are, and how they carry information between abstraction levels --- is
+the subject of \autoref{ch:softcells}.
+
+Because soft cells are ordinary MATLAB objects, assembling a system is
+ordinary MATLAB programming: a top-level script instantiates the cells with
+designer specifications (gain-bandwidth, load capacitance, gain, stimulus),
+and routing functions such as \code{series\_route} and \code{connect\_route}
+wire them into a connected system whose composite behavior MATLAB can
+evaluate directly.
+
+\section{Three Coupled Views of a Design}
+
+A useful way to understand what \gammaflow{} maintains for you is to see
+every design as existing in three coupled views at once, illustrated in
+\autoref{fig:three-views}.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-three-views}
+\caption{The three coupled views of a \gammaflow{} design: the behavioral
+transfer-function model, its Simulink realization built from library blocks,
+and the generated Spectre netlist. All three are derived from the same
+soft-cell objects, and back-annotation keeps them consistent.}
+\label{fig:three-views}
+\end{figure}
+
+\begin{description}
+  \item[The behavioral view.] The design as mathematics: each soft cell
+    contributes a transfer function, and the routing layer composes them into
+    a system-level model. This is the view in which architectural reasoning
+    happens --- Bode plots, DC gain, bandwidth, pole locations --- and it is
+    the fastest view to evaluate.
+  \item[The Simulink realization.] The design as a block diagram: each soft
+    cell corresponds to a block in the \filepath{analog\_soft\_cell\_library}
+    Simulink library, one block per cell. This view supports transient
+    simulation of the assembled system and gives the design a visual,
+    inspectable form. It is also the basis of the optional sketch-first entry
+    path, in which a designer draws the topology in Simulink first and the
+    framework derives the MATLAB script from the sketch
+    (\autoref{ch:sketch-first}).
+  \item[The Spectre netlist.] The design as a circuit: the netlisting layer
+    emits a Spectre top-level netlist and per-cell subcircuits, together with
+    the OCEAN simulation and extraction scripts needed to run them. This is
+    the view in which transistor-level truth lives.
+\end{description}
+
+The crucial point is the word \emph{coupled}. These are not three independent
+descriptions that a designer must keep synchronized by discipline. All three
+are projections of the same soft-cell objects, generated and updated by the
+framework. When circuit simulation reveals that a transconductor's real
+output resistance differs from the behavioral estimate, back-annotation
+updates the shared objects, and the behavioral view immediately reflects the
+circuit view. Keeping these views from drifting apart is, in a sentence, what
+\gammaflow{} is for.
+
+\section{The Repository at a Glance}
+
+The \gammaflow{} repository is organized so that the implementation layers
+mirror the stages of the design loop. The main directories are:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Location & Contents \\
+\midrule
+\filepath{analog\_auto\_functions} & main implementation code \\
+\filepath{analog\_auto\_functions/class\_constructors} & soft-cell definitions \\
+\filepath{analog\_auto\_functions/soft\_cell\_routers} & system assembly and routing \\
+\filepath{analog\_auto\_functions/gmID\_sizing\_scripts} & sizing and topology evaluation \\
+\filepath{analog\_auto\_functions/netlist\_automation} & netlisting, simulation scripts, \\
+ & and post-extraction helpers \\
+\filepath{analog\_soft\_cell\_library} & Simulink soft-cell library \\
+\filepath{gmID\_automation} & characterization data and support \\
+\filepath{config} & committed defaults and local overrides \\
+\filepath{examples} & experiments, testbenches, sketch models \\
+\filepath{models} & generated Simulink models (git-ignored) \\
+\filepath{docs} & documentation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+At the repository root sit the most active example entry points, which double
+as the clearest end-to-end demonstrations of the framework:
+
+\begin{itemize}
+  \item \filepath{Amplifier\_two\_stage\_sample\_script.m} --- the primary
+    active example, a two-stage Miller OTA flow from behavioral assembly
+    through netlisting and back-annotation;
+  \item \filepath{Amplifier\_miller\_ota\_family\_sample\_script.m} --- a
+    behavioral comparison of two-stage and three-stage Miller OTA families
+    using explicit feedback shells;
+  \item \filepath{Analog\_filter\_sample\_script.m} --- active-filter
+    assembly and comparison across multiple topologies;
+  \item \filepath{CTMOD1\_sample\_script.m} --- a continuous-time
+    delta-sigma model with comparators and DAC interaction.
+\end{itemize}
+
+Switched-capacitor and quantizer sample artifacts live under
+\filepath{examples/switched-capacitor}, so the repository root stays focused
+on the most active top-level flows. Generated artifacts --- the Simulink
+build cache \filepath{slprj/}, scratch outputs under \filepath{dump/}, and
+the generated models under \filepath{models/} --- are kept out of version
+control; the scripts that produce them are the source of truth. A few
+top-level folders, notably \filepath{legacy\_code}, \filepath{mask\_icons},
+and \filepath{local\_xterm}, are historical or supporting material and are
+not good first stops.
+
+One honest caveat belongs in the first chapter rather than the last: the
+repository should be treated as an active research and design framework, not
+a polished turnkey package. The main examples assume MATLAB and Simulink on
+the local machine, machine-specific settings supplied through the
+configuration layer, and a Cadence Spectre and OCEAN environment reachable
+over SSH for the circuit stages. They are best read as reference workflows
+for the current infrastructure rather than one-command portable demos.
+\autoref{ch:env} explains exactly what is needed and how to configure it.
+
+\section{How to Read This Manual}
+
+This manual consolidates and organizes the repository's documentation into a
+book. It is divided into four parts plus a reference appendix, and different
+readers will want to enter at different points.
+
+\begin{description}
+  \item[Part I: Getting Started (\autoref{part:start}).] A tutorial path.
+    This chapter and \autoref{ch:env} get the environment configured;
+    \autoref{ch:first-design} then walks through a first complete design so
+    you experience the model $\rightarrow$ predict $\rightarrow$ netlist
+    $\rightarrow$ simulate $\rightarrow$ back-annotate loop once, end to end,
+    before studying any layer in depth. If you are new to \gammaflow{}, read
+    Part I in order.
+  \item[Part II: Concepts and Architecture (\autoref{part:concepts}).] The
+    ideas behind the framework. \autoref{ch:architecture} maps the layers
+    and how they connect; \autoref{ch:softcells} develops the soft-cell
+    abstraction properly; \autoref{ch:sc-modeling} covers the
+    switched-capacitor modeling path, which has its own conventions for
+    sampled-data behavior.
+  \item[Part III: Workflows (\autoref{part:workflows}).] The
+    designer-centered processes. \autoref{ch:workflow} describes the main
+    script-first framework workflow and its stage handoffs;
+    \autoref{ch:sketch-first} describes the optional sketch-first entry path
+    that starts from a Simulink sketch instead of a script;
+    \autoref{ch:netlisting} covers netlist generation, simulation-script
+    generation, remote execution, and back-annotation in detail.
+  \item[Part IV: Worked Examples and Case Studies (\autoref{part:examples}).]
+    Complete designs studied closely: the Miller OTA family
+    (\autoref{ch:miller}), the active filter and continuous-time delta-sigma
+    examples (\autoref{ch:filter-ctdsm}), switched-capacitor building blocks
+    (\autoref{ch:sc-blocks}), a discrete-time delta-sigma modulator
+    (\autoref{ch:dt-dsm}), a noise-shaping SAR (\autoref{ch:ns-sar}), and a
+    chapter of debugging lessons learned (\autoref{ch:debugging}).
+  \item[Reference appendix.] \autoref{app:catalog} is the soft-cell catalog
+    --- every cell, its parameters, and usage guidance --- and
+    \autoref{app:tf} is the math-first reference for each cell's behavioral
+    transfer function. These are lookup material; you will return to them
+    constantly once you start building.
+\end{description}
+
+A reader in a hurry who wants the shortest useful path should read this
+chapter, set up the environment with \autoref{ch:env}, run the first design
+in \autoref{ch:first-design}, and then jump directly to whichever Part IV
+case study most resembles the system they want to build, using
+\autoref{app:catalog} as a companion. The concept chapters in Part II will
+make more sense after you have watched the loop run once than before.

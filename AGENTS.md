@@ -22,6 +22,7 @@ The main goal is to improve its **documentation, structure, and usability** so t
 
 ## Pointers
 
+- user manual (LaTeX, single PDF): [docs/manual/README.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/manual/README.md)
 - architecture overview: [docs/architecture.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/architecture.md)
 - environment and setup assumptions: [docs/environment.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/environment.md)
 - active entry points: [docs/entry-points.md](/Users/sli767/Documents/Analog-Design-Automation-Framwork/docs/entry-points.md)

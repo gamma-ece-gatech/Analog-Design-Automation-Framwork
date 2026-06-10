@@ -1,0 +1,399 @@
+\chapter{The Framework Workflow}\label{ch:workflow}
+
+This chapter describes \gammaflow{} from the perspective of how a designer
+naturally works through a design problem. It is intentionally not tied to
+any one sample script: a script is only one possible way to carry state
+between stages, and the conceptual contract described here is broader than
+any particular file in the repository. For worked examples that map this
+workflow onto concrete designs, see the example chapters in
+Part~\ref{part:examples}, in particular the Miller OTA family in
+Chapter~\ref{ch:miller}.
+
+\section{The Designer-Centered View}
+
+A designer usually does not begin by filling in every numeric constraint at
+once. The more natural order is to settle the structure first and the
+numbers second:
+
+\begin{enumerate}
+  \item inspect what soft cells are available,
+  \item choose the blocks that match the target system,
+  \item connect those blocks into a system structure,
+  \item assign block specs, loads, and design constraints,
+  \item validate the behavioral model,
+  \item generate the circuit implementation, and
+  \item back-annotate circuit results into the model.
+\end{enumerate}
+
+In other words: \emph{blocks first, constraints second, validation third}.
+This ordering matters because it matches how architectural intuition
+actually develops. Early in a design, the interesting question is whether a
+particular arrangement of transconductors, integrators, and loads can do
+the job at all; only once that structure feels right is it worth committing
+to specific gain, bandwidth, or common-mode numbers, and only once those
+numbers produce a plausible behavioral response is it worth generating
+transistor-level artifacts.
+
+The sequence above can start from either of two active entry styles:
+
+\begin{description}
+  \item[Script-first.] Write the MATLAB workflow script directly,
+    instantiating soft-cell objects and routing them in code. This is the
+    default path used throughout most of this manual.
+  \item[Sketch-first.] Draw or edit a Simulink model first, then import it
+    into a MATLAB script scaffold that rejoins the script-first flow.
+    Chapter~\ref{ch:sketch-first} covers this path in detail.
+\end{description}
+
+Whichever entry style is used, the sequence leads to three major working
+stages, plus one preparation step. Each stage ends at a \emph{breakpoint}:
+a checkable condition that tells the designer the stage is genuinely done
+and the next one can begin. Figure~\ref{fig:workflow-stages} shows the
+overall shape.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-workflow-stages}
+\caption{The \gammaflow{} workflow at a glance. A preparation step
+(exploring the soft-cell library) feeds Stage~1, which builds and validates
+the behavioral model. Breakpoint~1 is reached when the model is assembled
+and validated. Stage~2 creates circuit-level artifacts, ending at
+Breakpoint~2 when netlists and the simulation setup are ready. Stage~3
+back-annotates extracted circuit results into the behavioral model,
+producing an updated model ready for another iteration.}
+\label{fig:workflow-stages}
+\end{figure}
+
+\section{Preparation: Explore the Library}
+
+Before building anything, the designer needs to know what building blocks
+are available and what signal conversions they support. This step costs
+little and prevents the common mistake of designing around a block that
+does not exist, or that exists only as a behavioral stub without netlisting
+support.
+
+The questions a designer typically asks at this point are:
+
+\begin{itemize}
+  \item What soft cells already exist?
+  \item Which ones are mature enough to use?
+  \item Which blocks support behavioral modeling only, and which also
+    support netlisting?
+  \item Which signal types do they accept and produce?
+\end{itemize}
+
+The primary reference for answering these questions is the soft-cell
+catalog (Chapter~\ref{ch:softcells} and Appendix~\ref{app:catalog}). The
+inputs to this step are simply the designer's intent: a target architecture
+idea, the required signal path (for example,
+voltage $\rightarrow$ current $\rightarrow$ voltage), and any initial
+preference about sources, loads, or special support blocks.
+
+The outputs are correspondingly lightweight: a shortlist of candidate soft
+cells, a tentative signal-flow plan, and a decision about which cells are
+acceptable for the intended workflow. At the end of this step, the designer
+should know which blocks are even in play.
+
+\begin{tipbox}{Check netlisting support early}
+Not every soft cell that works behaviorally also supports circuit
+generation. If the end goal is a transistor-level implementation, verify
+during preparation that the candidate cells are netlist-supported (see
+Chapter~\ref{ch:netlisting}). Discovering a behavioral-only block at
+Stage~2 means redoing part of Stage~1.
+\end{tipbox}
+
+\section{Stage 1: Build the Behavioral Model}
+
+The first major stage turns a rough architecture idea into a runnable
+behavioral model. The important shift relative to a spec-sheet-driven
+mindset is the ordering inside the stage: first choose and connect the
+blocks, then assign block-level specs and constraints, then validate the
+assembled model.
+
+\subsection{Stage Goal}
+
+Produce an assembled soft-cell model that can predict system behavior and
+be checked \emph{before} circuit generation. The behavioral model is the
+cheap place to discover that an architecture does not work; Stage~2 is the
+expensive place.
+
+\subsection{What the Designer Is Asking}
+
+\begin{itemize}
+  \item Which specific blocks should represent my system?
+  \item How should they be connected?
+  \item What gain, bandwidth, load, common-mode, or timing constraints
+    should I place on each block?
+  \item Does the assembled system behave plausibly before circuit
+    generation?
+\end{itemize}
+
+\subsection{Inputs}
+
+Stage~1 consumes the shortlist from the preparation step plus the
+designer's quantitative intent: selected soft cells from the library, the
+intended connection topology, system-level targets (gain, bandwidth, load,
+sampling rate, common-mode levels), block-level design constraints derived
+from those system targets, and stimulus and observation choices.
+
+\subsection{Actions}
+
+The work of the stage is to instantiate source, processing, and sink soft
+cells; define block-level constraints; route the blocks with the routing
+layer; build the system transfer-function view; optionally build the
+Simulink view for time-domain prediction; and simulate or inspect the AC
+and transient behavior of the assembled system.
+
+\subsection{Outputs}
+
+When the stage is done, the designer holds instantiated soft-cell objects,
+a block topology and routing definition, behavioral transfer functions and
+the routed system response, optionally a Simulink model, and predicted
+metrics such as gain, bandwidth, crossover frequency, pole-zero behavior,
+or transient response.
+
+\subsection{Breakpoint 1: Assembled and Validated}
+
+Stage~1 is complete when the behavioral model is assembled and the designer
+is satisfied that the architecture is worth implementing at the circuit
+level. Concretely, four things should exist at this breakpoint:
+
+\begin{itemize}
+  \item a chosen block list,
+  \item a connection graph or routing plan,
+  \item assigned block constraints, and
+  \item validated behavioral predictions.
+\end{itemize}
+
+These artifacts do not have to live in one monolithic script. In the
+current repository they often live in MATLAB objects created by a script,
+but the conceptual contract is broader than that.
+
+\subsection{The Sketch-First Variant of Stage 1}
+
+In the sketch-first mode of Chapter~\ref{ch:sketch-first}, Stage~1 can also
+begin as a top-level Simulink diagram that is imported into a generated
+script scaffold before the rest of the active flow continues. The boundary
+to keep in mind is that the imported model is a \emph{seed} artifact, while
+the generated \code{.m} script remains the main handoff into the
+established behavioral, routing, and netlisting flow.
+
+For supported blocks, the generated script can also push resolved values
+back into the original sketch model after construction and routing. That
+gives the sketch-first path a partial round-trip, even though the script
+still remains the main editable workflow artifact.
+
+\section{Stage 2: Create Circuit-Level Artifacts}
+
+The second major stage begins only after the behavioral model looks good
+enough to justify transistor-level implementation. Its character is quite
+different from Stage~1: instead of exploring and validating, the designer
+is now converting a settled configuration into concrete files.
+
+\subsection{Stage Goal}
+
+Convert the validated soft-cell configuration into netlists, extraction
+scripts, and a runnable simulation setup.
+
+\subsection{What the Designer Is Asking}
+
+\begin{itemize}
+  \item Which netlist-supported cells correspond to the behavioral blocks
+    I chose?
+  \item What concrete circuit topology did each block resolve to?
+  \item What files do I need in order to run Spectre and extract useful
+    results?
+  \item Where should those generated files be placed and run?
+\end{itemize}
+
+\subsection{Inputs}
+
+Stage~2 consumes the validated soft-cell objects from Stage~1, including
+the selected topologies and sizing results embedded in those objects,
+together with supply and process information, simulation setup choices, and
+an output or run directory.
+
+\subsection{Actions}
+
+The generation work covers the top-level netlist, subcircuit netlists for
+supported soft cells, support circuitry such as CMFB where required, OCEAN
+extraction scripts, and shell or batch scripts for simulation. The final
+action is logistical: move or upload the generated files into the
+execution environment.
+
+\subsection{Outputs}
+
+The stage produces a top-level Spectre netlist, subcircuit netlists, OCEAN
+extraction scripts, a shell script for batch execution, and a run or dump
+directory containing the generated artifacts.
+
+\subsection{Breakpoint 2: Netlists and Simulation Setup Ready}
+
+Stage~2 is complete when the circuit-level artifacts exist and the
+simulation setup is ready to run. At this breakpoint the designer should
+have:
+
+\begin{itemize}
+  \item netlists ready for simulation,
+  \item extraction scripts ready for measurement,
+  \item a known run location, and
+  \item a known handoff method into the simulator environment.
+\end{itemize}
+
+\section{Stage 3: Back-Annotate and Refine}
+
+The third major stage closes the loop between behavioral prediction and
+transistor-level implementation. It is what distinguishes a workflow from a
+one-shot generator: circuit results flow back into the model that produced
+them.
+
+\subsection{Stage Goal}
+
+Use extracted circuit results to update the original soft-cell model and
+compare the refined system behavior against the initial prediction.
+
+\subsection{What the Designer Is Asking}
+
+\begin{itemize}
+  \item What did the circuit actually achieve?
+  \item Which block parameters shifted most from the initial estimate?
+  \item How should those measured values update the behavioral model?
+  \item After refinement, does the system still meet the original design
+    intent?
+\end{itemize}
+
+\subsection{Inputs}
+
+Stage~3 consumes the extracted result files from simulation, the original
+soft-cell objects from Stage~1, and the post-extraction helper functions
+provided by the framework.
+
+\subsection{Actions}
+
+The work is to parse the extracted text or measurement files; recover
+quantities such as \code{gm}, gain, poles, zeros, and capacitances; compute
+refined block parameters such as output resistance; back-annotate those
+values into the soft-cell objects; and rebuild the system model to compare
+pre- and post-annotation behavior.
+
+\subsection{Outputs}
+
+The stage yields updated soft-cell objects, refined behavioral transfer
+functions, comparison plots or metrics showing original versus
+back-annotated behavior, and---most importantly---a clearer decision about
+whether another design iteration is needed. If it is, the loop returns to
+Stage~1 with a better-calibrated model.
+
+\section{Artifacts and Stage Handoffs}
+
+The framework is object-centric, but it is still useful to describe the
+stage handoffs in artifact terms: what actually crosses each boundary, in
+what form, and how reliable that form currently is.
+Table~\ref{tab:artifact-types} summarizes the handoff artifacts as
+precisely as the active implementation allows.
+
+\begin{table}[t]
+\centering
+\caption{Exact artifact types by stage handoff in the current active flow.}
+\label{tab:artifact-types}
+\begin{tabularx}{\textwidth}{@{}lXXl@{}}
+\toprule
+\textbf{Stage handoff} & \textbf{Exact artifact type} & \textbf{Examples in current flow} & \textbf{Current stability} \\
+\midrule
+Preparation $\rightarrow$ Stage 1 &
+  \code{.md}, \code{.m} &
+  soft-cell docs, user workflow script &
+  explicit but lightweight \\
+\addlinespace
+Stage 1 $\rightarrow$ Stage 2 &
+  \code{.m} plus in-memory MATLAB objects &
+  configured soft-cell instances, routed model, transfer function \code{H} &
+  partially implicit \\
+\addlinespace
+Optional Stage 1 side artifact &
+  unsaved or optionally savable Simulink model &
+  model created with \code{new\_system(...)} &
+  not yet a reliable handoff artifact \\
+\addlinespace
+Stage 2 $\rightarrow$ simulation environment &
+  \code{.scs}, \code{.ocn}, \code{.tcsh} &
+  top-level netlist, subcircuit netlists, OCEAN extraction scripts, batch shell script &
+  explicit and strong \\
+\addlinespace
+Simulation runtime byproducts &
+  \code{.log} and simulator-generated run data &
+  Spectre log files &
+  environment-dependent \\
+\addlinespace
+Simulation results $\rightarrow$ Stage 3 &
+  \code{.txt} &
+  operating point, capacitance, gain, pole-zero, and transient result files &
+  explicit and strong \\
+\addlinespace
+Stage 3 $\rightarrow$ next iteration &
+  updated in-memory MATLAB objects, reused \code{.m} workflow &
+  back-annotated soft-cell objects and rebuilt transfer function &
+  partially implicit \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In summary, the boundary crossings look like this:
+
+\begin{description}
+  \item[Preparation to Stage 1.] Soft-cell documentation and the
+    designer's architecture intent go in; a selected block set and a
+    connection intent come out.
+  \item[Stage 1 to Stage 2.] The assembled soft-cell model and its
+    validated behavioral response go in; configured soft-cell objects with
+    selected topologies and constraints, and model state ready for
+    netlisting, come out.
+  \item[Stage 2 to Stage 3.] Generated netlists and extraction scripts
+    plus completed circuit simulations go in; extracted result files,
+    typically text-based measurement outputs, come out.
+  \item[Stage 3 back to Stage 1.] Extracted circuit metrics go in; an
+    updated behavioral model comes out, ready for another evaluation
+    cycle.
+\end{description}
+
+\begin{designnote}{The Stage 1 to Stage 2 handoff is mostly in-memory}
+The most important current limitation of the artifact picture is that the
+Stage~1 to Stage~2 handoff is not yet a clean serialized design package. It
+is mostly carried by MATLAB object state in memory: configured soft-cell
+instances, the routed model, and the system transfer function live in the
+workspace of the session that created them. There is no formal saved
+Stage~1 design artifact such as a dedicated project file, and the Simulink
+model that may exist during the session is not the canonical stage boundary
+artifact in the current sample flow. Practically, this means the workflow
+\code{.m} script doubles as the reproducibility mechanism: if the session
+is lost, rerunning the script is how Stage~1 state is recreated.
+\end{designnote}
+
+\subsection{The Short Practical Version}
+
+If you only remember one mapping from this chapter, make it the file types
+the current active flow uses:
+
+\begin{itemize}
+  \item \code{.m} for workflow definition and orchestration,
+  \item \code{.scs} for Spectre netlists,
+  \item \code{.ocn} for OCEAN extraction scripts,
+  \item \code{.tcsh} for batch execution, and
+  \item \code{.txt} for extracted measurement results.
+\end{itemize}
+
+What the flow does \emph{not} yet reliably use is just as important: there
+is no formal saved Stage~1 design artifact, and the behavioral-model
+handoff is still mostly MATLAB workspace state.
+
+\section{Documenting a New Workflow}
+
+When writing a workflow guide for a specific design example---whether for
+this manual or for the repository documentation---make the following items
+explicit, in this order: which soft cells are considered first; how the
+designer chooses among them; what the assembly order is; what constraints
+are assigned after assembly; what marks Breakpoint~1; what files are
+generated for Stage~2; what marks Breakpoint~2; which extracted files feed
+Stage~3; what gets back-annotated; and which parts of the flow are active,
+manual, fragile, generated, or legacy. The example chapters in
+Part~\ref{part:examples} follow this template.

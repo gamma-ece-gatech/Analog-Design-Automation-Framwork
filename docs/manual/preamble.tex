@@ -1,0 +1,166 @@
+% ======================================================================
+% GAMMA-Flow User Manual -- shared preamble
+% Compile with tectonic (XeTeX-based). Build: tools/build.sh
+% ======================================================================
+\usepackage[a4paper,top=2.6cm,bottom=2.8cm,inner=2.6cm,outer=2.4cm,headsep=1em]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc,fit,backgrounds,decorations.pathreplacing,shadows.blur}
+\usepackage[american]{circuitikz}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{calc}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[most]{tcolorbox}
+\usepackage{etoolbox}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+
+% ----------------------------------------------------------------------
+% Palette
+% ----------------------------------------------------------------------
+\definecolor{gfblue}{HTML}{1F4E79}     % deep blue: structure, voltage
+\definecolor{gfteal}{HTML}{0E7C7B}     % teal: behavioral/model world
+\definecolor{gforange}{HTML}{D97925}   % orange: circuit world, current
+\definecolor{gfred}{HTML}{B3403A}      % red: warnings, back-annotation
+\definecolor{gfgold}{HTML}{C9A227}     % gold: highlights, chosen paths
+\definecolor{gfgray}{HTML}{5A6472}     % neutral gray
+\definecolor{gfpaper}{HTML}{F7F5F0}    % warm paper background
+\definecolor{gflightblue}{HTML}{DCE7F2}
+\definecolor{gflightteal}{HTML}{DDEEED}
+\definecolor{gflightorange}{HTML}{F9E6D4}
+\definecolor{gflightgray}{HTML}{ECEEF1}
+\definecolor{codebg}{HTML}{F4F4F2}
+\definecolor{codekw}{HTML}{1F4E79}
+\definecolor{codestr}{HTML}{B3403A}
+\definecolor{codecmt}{HTML}{5A8050}
+
+% ----------------------------------------------------------------------
+% Hyperref (load late)
+% ----------------------------------------------------------------------
+\usepackage[colorlinks=true,linkcolor=gfblue,citecolor=gfteal,urlcolor=gfteal,
+            pdftitle={GAMMA-Flow User Manual},pdfauthor={GAMMA-Flow}]{hyperref}
+
+% ----------------------------------------------------------------------
+% Headings & headers
+% ----------------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{gfblue}}
+  {\flushright\normalsize\color{gfgray}\MakeUppercase{\chaptertitlename}\
+   {\fontsize{44}{44}\selectfont\color{gfgold}\thechapter}}
+  {1ex}{\titlerule[1.2pt]\vspace{1.2ex}\filright}
+  [\vspace{1ex}]
+\titleformat{\section}{\normalfont\Large\bfseries\color{gfblue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{gfteal}}{\thesubsection}{1em}{}
+
+\pagestyle{fancy}
+% no \MakeUppercase in running heads: titles may contain \filepath/\code macros
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
+\renewcommand{\sectionmark}[1]{\markright{\thesection.\ #1}}
+\fancyhf{}
+\fancyhead[LE]{\small\color{gfgray}\leftmark}
+\fancyhead[RO]{\small\color{gfgray}\rightmark}
+\fancyfoot[LE,RO]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[LE,RO]{\small\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+
+% ----------------------------------------------------------------------
+% Inline semantic macros
+% ----------------------------------------------------------------------
+\newcommand{\cellname}[1]{\texttt{\textcolor{gfblue}{#1}}}
+\newcommand{\filepath}[1]{\texttt{\small\textcolor{gfgray}{#1}}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\gammaflow}{GAMMA-Flow}
+
+% ----------------------------------------------------------------------
+% Code listings
+% ----------------------------------------------------------------------
+\lstdefinestyle{matlabcode}{
+  language=Matlab,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{codekw}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codecmt}\itshape,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gflightgray},
+  framerule=0.6pt, framesep=6pt,
+  breaklines=true, breakatwhitespace=true,
+  showstringspaces=false,
+  columns=fullflexible, keepspaces=true,
+  upquote=true,
+  morekeywords={tf,sumblk,connect,bodeplot,dcgain,bandwidth}
+}
+\lstdefinestyle{plaincode}{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{gflightgray},
+  framerule=0.6pt, framesep=6pt,
+  breaklines=true, showstringspaces=false,
+  columns=fullflexible, keepspaces=true,
+  upquote=true
+}
+\lstset{style=plaincode}
+% pandoc --listings compatibility
+\providecommand{\passthrough}[1]{#1}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+% pandoc emits {\def\LTcaptype{none} ...} around uncaptioned longtables;
+% the caption package then needs a 'none' counter to exist
+\newcounter{none}
+
+% ----------------------------------------------------------------------
+% Note boxes
+% ----------------------------------------------------------------------
+\newtcolorbox{designnote}[1]{%
+  enhanced, colback=gflightteal!60, colframe=gfteal,
+  fonttitle=\bfseries, title={#1},
+  boxrule=0.8pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  before skip=10pt, after skip=10pt}
+\newtcolorbox{pitfall}[1]{%
+  enhanced, colback=red!4, colframe=gfred,
+  fonttitle=\bfseries, title={Pitfall: #1},
+  boxrule=0.8pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  before skip=10pt, after skip=10pt}
+\newtcolorbox{tipbox}[1]{%
+  enhanced, colback=gfgold!8, colframe=gfgold!80!black,
+  fonttitle=\bfseries, title={#1},
+  boxrule=0.8pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt,
+  before skip=10pt, after skip=10pt}
+
+% ----------------------------------------------------------------------
+% Shared TikZ styles for figures
+% ----------------------------------------------------------------------
+\tikzset{
+  gfblock/.style={draw=gfblue, fill=gflightblue, thick, rounded corners=3pt,
+    align=center, minimum height=9mm, inner sep=5pt,
+    font=\small\sffamily},
+  gfmodel/.style={gfblock, draw=gfteal, fill=gflightteal},
+  gfcircuit/.style={gfblock, draw=gforange, fill=gflightorange},
+  gfneutral/.style={gfblock, draw=gfgray, fill=gflightgray},
+  gfgold/.style={gfblock, draw=gfgold!80!black, fill=gfgold!15},
+  gfartifact/.style={draw=gfgray, fill=white, thin, align=center,
+    font=\scriptsize\ttfamily, inner sep=3pt,
+    drop shadow={shadow xshift=0.5pt, shadow yshift=-0.5pt}},
+  gfarrow/.style={-{Stealth[length=2.6mm]}, thick, gfgray},
+  gfarrowblue/.style={-{Stealth[length=2.6mm]}, very thick, gfblue},
+  gfarrowteal/.style={-{Stealth[length=2.6mm]}, very thick, gfteal},
+  gfarroworange/.style={-{Stealth[length=2.6mm]}, very thick, gforange},
+  gfarrowred/.style={-{Stealth[length=2.6mm]}, very thick, gfred},
+  gflabel/.style={font=\scriptsize\sffamily, text=gfgray, align=center},
+  gfphase/.style={font=\footnotesize\sffamily\bfseries}
+}
+
+% drop shadow needs this library loaded after tikz
+\usetikzlibrary{shadows}
+
+\captionsetup{font=small, labelfont={bf,color=gfblue}, margin=1em}
+
+\setlist{itemsep=2pt, topsep=4pt}

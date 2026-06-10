@@ -1,0 +1,60 @@
+% Script-first and sketch-first entries converging on the shared core
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  % ----- script-first door
+  \node[gfblock, minimum width=42mm, minimum height=20mm, align=left] (script) at (0,2.0)
+    {\textbf{script-first}\\[2pt]
+     {\scriptsize handwritten \code{.m} workflow:}\\[-1pt]
+     {\scriptsize specs $\rightarrow$ constructors $\rightarrow$ routing}};
+  % little .m doc glyph
+  \begin{scope}[shift={(-2.75,1.65)}]
+    \draw[gfblue, thick, fill=white] (0,0) rectangle (0.62,0.8);
+    \draw[gfblue, thick] (0.45,0.8) -- (0.62,0.63);
+    \node[font=\tiny\ttfamily, text=gfblue] at (0.31,0.18) {.m};
+    \foreach \y in {0.62,0.5,0.38} \draw[gfgray, thin] (0.08,\y) -- (0.54,\y);
+  \end{scope}
+
+  % ----- sketch-first door
+  \node[gfmodel, minimum width=42mm, minimum height=20mm, align=left] (sketch) at (0,-2.0)
+    {\textbf{sketch-first}\\[2pt]
+     {\scriptsize Simulink sketch defines topology;}\\[-1pt]
+     {\scriptsize importer derives a script scaffold}};
+  % little canvas glyph
+  \begin{scope}[shift={(-2.82,-2.45)}]
+    \draw[gfteal, thick, fill=white] (0,0) rectangle (0.85,0.66);
+    \draw[gfteal, thin, fill=gflightteal] (0.08,0.38) rectangle (0.32,0.56);
+    \draw[gfteal, thin, fill=gflightteal] (0.5,0.1) rectangle (0.74,0.28);
+    \draw[gfteal, thin] (0.32,0.47) -- (0.42,0.47) -- (0.42,0.19) -- (0.5,0.19);
+  \end{scope}
+
+  % ----- shared core
+  \node[gfgold, minimum width=54mm, minimum height=32mm] (core) at (7.2,0) {};
+  \node[font=\small\sffamily\bfseries, text=gfgold!50!black] at (7.2,1.15) {shared core};
+  \node[gfneutral, minimum width=46mm, minimum height=6mm, font=\scriptsize\sffamily]
+    (c1) at (7.2,0.5)  {soft-cell constructors};
+  \node[gfneutral, minimum width=46mm, minimum height=6mm, font=\scriptsize\sffamily]
+    (c2) at (7.2,-0.2) {series\_route / connect\_route};
+  \node[gfneutral, minimum width=46mm, minimum height=6mm, font=\scriptsize\sffamily]
+    (c3) at (7.2,-0.9) {netlisting + back-annotation};
+
+  % ----- outputs
+  \node[gfmodel, minimum width=32mm, align=center] (outm) at (13.6,1.5)
+    {behavioral\\[-2pt]prediction};
+  \node[gfcircuit, minimum width=32mm, align=center] (outc) at (13.6,-1.5)
+    {Spectre netlists\\[-2pt]+ OCEAN scripts};
+
+  % ----- arrows
+  \draw[gfarrowblue] (script.east) to[bend left=14]
+     node[gflabel, above, sloped] {direct} ($(core.west)+(0,0.8)$);
+  \draw[gfarrowteal] (sketch.east) to[bend right=14]
+     node[gflabel, below, sloped] {generated \code{.m} scaffold} ($(core.west)+(0,-0.8)$);
+  \draw[gfarrowteal]   ($(core.east)+(0,0.8)$)  to[bend left=10]  (outm.west);
+  \draw[gfarroworange] ($(core.east)+(0,-0.8)$) to[bend right=10] (outc.west);
+
+  % push-back dashed
+  \draw[gfarrowteal, densely dashed] ($(core.south)+(-0.8,0)$)
+     to[bend left=18]
+     node[gflabel, below=2pt, sloped] {optional push-back sync}
+     ($(sketch.south east)+(-0.3,-0.05)$);
+\end{tikzpicture}%
+}

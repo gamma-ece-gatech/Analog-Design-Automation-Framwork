@@ -1,0 +1,300 @@
+\chapter{Sketch-First Mode}\label{ch:sketch-first}
+
+This chapter documents the \emph{sketch-first} flow: an optional entry path
+into \gammaflow{} that starts from a Simulink diagram instead of a MATLAB
+script. It is an onboarding path, not a replacement for the script-first
+flow described in Chapter~\ref{ch:workflow}---everything downstream of the
+import still runs through the same behavioral, netlisting, and
+back-annotation machinery.
+
+In practice, sketch-first mode means:
+
+\begin{enumerate}
+  \item start from a Simulink sketch first,
+  \item import that sketch into a structured design spec,
+  \item generate a MATLAB script scaffold from the imported sketch,
+  \item optionally push resolved values back into the original sketch, and
+  \item finish block specs and continue with the normal script-driven
+    flow.
+\end{enumerate}
+
+\section{Why It Exists}
+
+In the default active flow, a designer writes a top-level \code{.m} script,
+instantiates soft-cell objects, and lets that script build the Simulink
+model programmatically. That works well once the framework's idioms are
+familiar, but it asks a new user to express a circuit topology in code
+before they have ever seen the library in action.
+
+Many designers are more comfortable drawing the signal path than writing
+the script from scratch. Sketch-first mode exists to meet them there. It is
+especially useful for:
+
+\begin{itemize}
+  \item early architecture sketching,
+  \item onboarding new users, and
+  \item translating a visual idea into the current script-driven flow.
+\end{itemize}
+
+It is worth being precise about what the import layer is and is not. It is
+a \emph{thin planning layer} placed in front of the existing framework: it
+reads a diagram, normalizes it into a design spec, and emits plans and a
+script scaffold. It is \emph{not} a separate simulator stack. Nothing about
+behavioral simulation, routing, netlisting, or back-annotation is
+duplicated or reimplemented for sketches; the sketch is simply a different
+way to arrive at the same Stage~1 starting point.
+
+\section{The Import Pipeline}
+
+Figure~\ref{fig:sketch-import} shows the pipeline. The user draws a
+Simulink sketch containing sources, soft cells, probes, and optional
+hierarchy. The importer then proceeds in well-separated steps:
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-sketch-import}
+\caption{The sketch-first import pipeline. A user-drawn Simulink sketch is
+read by \code{extract\_softcell\_graph} into a normalized design spec. Two
+planning helpers, \code{generate\_route\_plan\_from\_spec} and
+\code{generate\_connect\_plan\_from\_spec}, derive the static routing plan
+and the active AC path plan from that spec. The plans feed
+\code{generate\_m\_script\_from\_spec}, which writes the generated MATLAB
+scaffold. An optional push-back sync,
+\code{sync\_soft\_cells\_to\_sketch\_model}, updates the original sketch
+from resolved soft-cell object state after the script has run.}
+\label{fig:sketch-import}
+\end{figure}
+
+\begin{enumerate}
+  \item \code{extract\_softcell\_graph} recovers the blocks, hierarchy,
+    probes, and rough connectivity from the model and produces a
+    normalized spec.
+  \item \code{generate\_route\_plan\_from\_spec} builds the static
+    \code{series\_route(...)} actions and the hierarchy interface plan,
+    while \code{generate\_connect\_plan\_from\_spec} chooses the active AC
+    path and emits the \code{connect\_route(...)} scaffold.
+  \item \code{generate\_m\_script\_from\_spec} consumes both plans and
+    writes the generated MATLAB scaffold: constructor calls, the route
+    scaffold, and the \code{connect\_route} scaffold.
+\end{enumerate}
+
+From there, the user fills in unresolved specs in the generated script and
+continues through the normal flow. Optionally, after the script has run and
+the soft-cell objects hold resolved values,
+\code{sync\_soft\_cells\_to\_sketch\_model} pushes those values back into
+the original sketch model. This gives the sketch-first path a
+\emph{partial round-trip}: the sketch can be refreshed from the resolved
+design, even though the script remains the main editable workflow
+artifact.
+
+\begin{designnote}{The boundary rule: seed in, script out}
+The sketch is a topology and parameter \emph{seed}; the generated MATLAB
+script is the \emph{artifact} that rejoins the main flow. Everything that
+matters downstream---behavioral validation, routing, netlisting,
+back-annotation---consumes the script and the objects it builds, not the
+sketch. The push-back sync softens this boundary for supported blocks by
+letting resolved values flow back into the diagram, but it does not move
+the boundary: even with sync enabled, the script remains the main handoff
+artifact for the established flow, and edits that should persist belong in
+the script.
+\end{designnote}
+
+\section{What the Importer Supports}
+
+The first implementation is intentionally conservative. It lives under
+\filepath{analog\_auto\_functions/sketch\_first}, with one top-level user
+entry point and a set of focused helpers.
+
+\subsection{Helper Functions}
+
+\begin{description}
+  \item[\code{import\_simulink\_softcell\_sketch(...)}] top-level user
+    entry point.
+  \item[\code{extract\_softcell\_graph(...)}] recover blocks, hierarchy,
+    and raw connections from the model.
+  \item[\code{simulink\_block\_to\_softcell\_spec(...)}] map one model
+    block into a soft-cell-oriented import record.
+  \item[\code{generate\_route\_plan\_from\_spec(...)}] build static
+    \code{series\_route(...)} and hierarchy-interface actions.
+  \item[\code{generate\_connect\_plan\_from\_spec(...)}] choose the active
+    AC path and emit the \code{connect\_route(...)} scaffold.
+  \item[\code{sync\_soft\_cells\_to\_sketch\_model(...)}] push resolved
+    object values back into an existing sketch model.
+  \item[\code{generate\_m\_script\_from\_spec(...)}] write the MATLAB
+    script scaffold.
+\end{description}
+
+\subsection{Supported Blocks}
+
+The blocks the importer maps automatically today are:
+
+\begin{itemize}
+  \item \code{simulink/Sources/Sine Wave} as \cellname{SineSource},
+  \item \code{simulink/Sources/Constant} as \cellname{ConstSource},
+  \item \code{analog\_soft\_cells/Transconductance} as \cellname{GmClass},
+  \item \code{analog\_soft\_cells/Transimpedance} as \cellname{RmClass},
+    and
+  \item \code{analog\_soft\_cells/Current-Voltage Probe} as
+    \cellname{IVSink}.
+\end{itemize}
+
+Two additional classes are supported with an explicit block-tag override
+(see below): \code{softcell:integIVzClass} and
+\code{softcell:HierarchyCellClass}.
+
+\subsection{What the Importer Generates}
+
+For a sketch built from supported blocks, the importer will generate:
+
+\begin{itemize}
+  \item \code{series\_route(...)} calls for recovered static connections,
+  \item hierarchy membership and \code{configure\_siso\_interface(...)}
+    calls when a supported hierarchy container is detected,
+  \item a best-effort \code{connect\_route(...)} scaffold for the active
+    AC path, and
+  \item an optional push-back sync section for the original sketch model.
+\end{itemize}
+
+If the sketch contains ambiguous blocks, branching, merging, feedback, or
+unsupported library components, the generated script keeps those
+connections as an explicit route plan and leaves TODOs instead of
+over-guessing. This is a deliberate design choice: a visible TODO is easier
+to fix than a silently wrong route.
+
+\subsection{Tag Overrides for Ambiguous Blocks}
+
+Some library blocks are too generic to map safely into one constructor.
+The main current example is the \code{analog\_soft\_cells/Integrator}
+library block, which can correspond to multiple soft-cell classes depending
+on the intended signal types and modeling assumptions.
+
+For those cases, set the Simulink block \code{Tag} property to an explicit
+class hint:
+
+\begin{lstlisting}[style=plaincode]
+softcell:integIVzClass
+\end{lstlisting}
+
+This tells the importer which constructor scaffold to emit.
+
+\section{Using the Flow}
+
+The flow is meant to be runnable directly by a user: it does not assume an
+agent is present to finish the routing by hand, and it can be driven either
+interactively in MATLAB or as a batch job.
+
+\subsection{Recommended Walkthrough}
+
+\begin{enumerate}
+  \item Create a sketch using supported soft-cell library blocks.
+  \item Add explicit \code{Tag} overrides where the block type is
+    ambiguous.
+  \item Run \code{import\_simulink\_softcell\_sketch(...)}.
+  \item Open the generated \code{.m} scaffold.
+  \item Replace placeholder specs with real design targets.
+  \item Confirm routing and common-mode assumptions.
+  \item If useful, enable push-back sync and update the original sketch.
+  \item Continue with the normal behavioral validation and netlisting
+    flow (Chapters~\ref{ch:workflow} and~\ref{ch:netlisting}).
+\end{enumerate}
+
+\subsection{Interactive Use}
+
+In an interactive MATLAB session, the whole import is one call after the
+project environment is set up:
+
+\begin{lstlisting}[style=matlabcode]
+setup_project_environment();
+spec = import_simulink_softcell_sketch("my_sketch_model", "my_sketch_import.m");
+\end{lstlisting}
+
+That single call reads the top-level blocks and connections in
+\code{my\_sketch\_model}, normalizes supported blocks into a design spec,
+derives the routing and AC-assembly scaffolds, and writes a script scaffold
+to \code{my\_sketch\_import.m}.
+
+\subsection{Batch Use}
+
+The same import can run unattended from the shell:
+
+\begin{lstlisting}[style=plaincode]
+/Applications/MATLAB_R2025b.app/bin/matlab -batch "addpath(genpath(fullfile(pwd,'analog_auto_functions'))); addpath(fullfile(pwd,'analog_soft_cell_library')); setup_project_environment; import_simulink_softcell_sketch('my_sketch_model', 'my_sketch_import.m');"
+\end{lstlisting}
+
+\subsection{The Push-Back Sync Section}
+
+The generated scaffold includes an optional section, disabled by default,
+that performs the push-back sync after the script has resolved the
+soft-cell objects:
+
+\begin{lstlisting}[style=matlabcode]
+sync_original_sketch = false;
+if sync_original_sketch
+    sync_soft_cells_to_sketch_model("my_sketch_model", {...}, true);
+end
+\end{lstlisting}
+
+This lets the user run the resolved script flow first and then update the
+original sketch model from the actual soft-cell object state. The sync is
+limited to the supported imported block set, so the round-trip is partial
+by design.
+
+\begin{tipbox}{Run the script before syncing}
+The push-back sync copies values out of soft-cell \emph{objects}, so it is
+only meaningful after the generated script has been completed and executed.
+Fill in the placeholder specs, run the script through construction and
+routing, and only then flip \code{sync\_original\_sketch} to true.
+\end{tipbox}
+
+\section{Validated Examples}
+
+The current implementation has been exercised against two repository
+models:
+
+\begin{itemize}
+  \item \filepath{examples/sketches/OTA\_sample\_design.slx} and
+  \item \filepath{examples/sketches/OTA\_hierarchy\_experiment.slx},
+\end{itemize}
+
+with the corresponding generated scaffolds in
+\filepath{dump/OTA\_sample\_design\_from\_sketch.m} and
+\filepath{dump/OTA\_hierarchy\_experiment\_from\_sketch.m}.
+
+Those examples validate that the flow can currently recover flat OTA
+routing, hierarchy-container preservation, \code{series\_route(...)}
+scaffolding, \code{connect\_route(...)} scaffolding for the active OTA
+path, and push-back sync into the original flat OTA sketch.
+
+\section{Current Limitations}
+
+The conservative scope of the first version shows up as a set of explicit
+limitations:
+
+\begin{itemize}
+  \item not every library component can be imported automatically yet;
+  \item the generated script is a scaffold, not a finalized design script;
+  \item behavioral intent that is not encoded in the sketch still needs to
+    be filled in manually;
+  \item some saved models still expose symbolic internal values rather
+    than resolved numeric seeds, such as \code{K} in an imported
+    integrator;
+  \item the chosen \code{connect\_route(...)} path is a best-effort static
+    heuristic, so unusual multi-loop systems should still be reviewed by
+    the user; and
+  \item push-back sync is currently limited to the supported imported
+    block set and does not yet guarantee full round-trip fidelity for
+    arbitrary Simulink edits outside that subset.
+\end{itemize}
+
+\begin{pitfall}{Do not treat the scaffold as a finished design}
+The generated script compiles the \emph{structure} of the sketch, not its
+\emph{intent}. Gain, bandwidth, load, and common-mode targets that were
+never drawn into the diagram appear as placeholders, and ambiguous
+connectivity appears as TODOs. Skipping the spec-completion step and
+running the scaffold as-is produces a model that routes correctly but
+predicts nothing useful.
+\end{pitfall}
+
+These limits are deliberate. The goal of the current version is to make
+sketch-first onboarding easier without weakening the script-first workflow
+that already drives the rest of the framework.

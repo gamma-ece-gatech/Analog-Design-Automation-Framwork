@@ -1,0 +1,435 @@
+\chapter{Case Study: Switched-Capacitor Building Blocks}\label{ch:sc-blocks}
+
+\section{Design Goal}
+
+This chapter is a guided tour of the switched-capacitor example set in
+\filepath{examples/switched-capacitor/}. The goal of the example set is
+practical rather than architectural: each script isolates one
+switched-capacitor mechanism --- sampling, charge sharing, charge transfer
+around an OTA virtual node, multi-input summation, code-dependent DAC
+action --- and demonstrates it with the smallest \gammaflow{} model that can
+exhibit the behavior. Every example follows the same pattern: an
+event-driven analytical reference computed directly from a soft-cell
+object, a generated Simulink model built from the same object, and a
+comparison plot that overlays the two. When the analytical prediction and
+the Simulink trace agree, you have evidence that both the shell's
+sampled-data mathematics and its Simulink realization implement the same
+contract.
+
+The chapter walks the set from simple to complex: basic two-capacitor
+sampling and charge sharing, the sample-and-hold amplifier with finite
+settling, the non-delayed and delayed sampling variants, the multi-input
+summing amplifier with mixed delay modes, and finally the MDAC
+residue-amplifier shell. The event-mode conventions that all of these
+examples rely on --- phase-end prediction, publication of delayed-path
+values at the transfer-phase rising edge, and the separation between event
+and waveform simulation modes --- are defined in \autoref{ch:sc-modeling};
+this chapter applies them rather than re-deriving them.
+
+\section{The Example Set at a Glance}
+
+The folder collects paired MATLAB script plus Simulink model examples for
+track-and-hold, SHA and MDAC behavior, switched-capacitor DAC assembly,
+dual-phase sampling and charge sharing, second-order discrete-time
+$\Delta\Sigma$ assembly, and ideal quantizer response, plus a set of
+code-only regression scripts. The entries most relevant to this chapter
+are listed below.
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Script & Purpose \\
+\midrule
+\filepath{SC\_two\_th\_option2\_sample\_script.m} & current option-2 SC example \\
+\filepath{SC\_phi1\_dual\_sample\_phi2\_share\_sample\_script.m} & dual sampling, then sharing \\
+\filepath{SC\_track\_hold\_sample\_script.m} & compact track-and-hold \\
+\filepath{SC\_sha\_sample\_script.m} & SHA with finite settling \\
+\filepath{SC\_sha\_non\_delayed\_sample\_script.m} & live-input $\phi_2$ SHA variant \\
+\filepath{SC\_sum\_mixed\_delay\_modes\_sample\_script.m} & mixed-mode summing stage \\
+\filepath{SC\_mdac\_sample\_script.m} & MDAC residue amplifier \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each script saves its generated model as an \filepath{.slx} file, so you
+can open the paired model directly when you want the Simulink view of the
+same flow without re-running the builder.
+
+\section{Shared Scaffolding: Clocks and the Event-Mode Pattern}
+
+All of the examples in this chapter share the same scaffolding. They add
+the \filepath{analog\_auto\_functions} and
+\filepath{analog\_soft\_cell\_library} trees to the path, call
+\code{setup\_project\_environment} to obtain the project configuration
+(including the dump directory where plots land), and then declare a pair
+of nonoverlapping clock phases. The SHA script's version is representative:
+
+\begin{lstlisting}[style=matlabcode]
+Fs = 10e6;
+phi1 = ClockPhaseClass("phi1", Fs, 0.45, 0.00, 0.05);
+phi2 = ClockPhaseClass("phi2", Fs, 0.45, 0.50, 0.05);
+Ts = phi1.get_period();
+Tstop = N_samples * Ts;
+\end{lstlisting}
+
+Each \cellname{ClockPhaseClass} object carries a name, the sampling
+frequency, a duty fraction, a phase offset as a fraction of the period,
+and a transition allowance. Here $\phi_1$ occupies the first 45\% of the
+cycle and $\phi_2$ the second 45\%, starting at the half-period point, so
+the two phases never overlap. The same two objects are used three ways:
+to drive the analytical reference (through helpers such as
+\code{get\_track\_time()}), to configure the soft cells, and to generate
+the Simulink pulse sources via \code{sc\_add\_phase\_pulse}. This single
+source of truth for timing is what makes the reference-versus-Simulink
+comparison meaningful.
+
+The OTA inside each loop is also shared scaffolding. The scripts build an
+\cellname{IdealGmClass} with a modest $g_m$ and output resistance, then
+convert it to the switched-capacitor OTA abstraction:
+
+\begin{lstlisting}[style=matlabcode]
+ota_ref = IdealGmClass("ota_sha_ideal", ota_gm, ota_rout, CL, "");
+ota_eq = SCOTAEquivalent.from_ideal_gm(ota_ref, vcm);
+\end{lstlisting}
+
+\begin{designnote}{Why the OTA is deliberately mediocre}
+The example scripts choose $g_m = 100\,\mu$S and
+$r_\mathrm{out} = 100\,\mathrm{k}\Omega$, giving a DC gain of only a few
+hundred. This is intentional: with an essentially infinite-gain OTA, the
+finite-gain target, the dominant-pole settling estimate, and the
+transfer-function settling estimate would all collapse onto the ideal
+answer and the plots would teach nothing. A visibly imperfect OTA is what
+separates the curves.
+\end{designnote}
+
+\section{Starting Simple: Two-Capacitor Sampling and Charge Sharing}
+
+The gentlest entry points, per the example-set README, are the basic
+composition examples. \filepath{SC\_two\_th\_option2\_sample\_script.m} is
+the current switched-capacitor option-2 example: a composition of two
+track-and-hold elements demonstrating the option-2 style of assembling SC
+behavior from library blocks.
+\filepath{SC\_phi1\_dual\_sample\_phi2\_share\_sample\_script.m}
+demonstrates simultaneous sampling followed by charge sharing: two
+capacitors sample independently during $\phi_1$ and are then connected
+during $\phi_2$, so the output settles to the charge-conservation average.
+\filepath{SC\_track\_hold\_sample\_script.m} is the compact track-and-hold
+reference. These three scripts contain no OTA and no feedback; they are
+worth running first because they exercise only the passive half of the
+event-mode machinery --- phase gating, sampling instants, and
+charge-sharing arithmetic --- before any closed-loop settling enters the
+picture.
+
+\section{The Sample-and-Hold Amplifier (SC\_sha)}
+
+\subsection{Goal and Blocks}
+
+\filepath{SC\_sha\_sample\_script.m} builds a compact switched-capacitor
+sample-and-hold amplifier from a single \cellname{SCFBSumClass} shell.
+During $\phi_1$ the input is sampled on $C_s$ while $C_f$ is reset; during
+$\phi_2$ the sampled charge is transferred onto $C_f$ around the OTA
+virtual node. With $C_s = 1\,$pF and $C_f = 2\,$pF the ideal closed-loop
+gain is $C_s/C_f = 0.5$ V/V, and the finite OTA gain and finite $\phi_2$
+duration introduce static and dynamic errors that the script makes
+visible.
+
+The script constructs three event-mode reference shells from the same
+component values, differing only in settling method and sampling
+topology:
+
+\begin{lstlisting}[style=matlabcode]
+sha_ref_top = SCFBSumClass("sha_ref_top", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, "", "event", "tf", 1, "top_plate");
+sha_ref_dom = SCFBSumClass("sha_ref_dom", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, "", "event", "dominant_pole", 1, sampling_topology);
+sha_ref_tf = SCFBSumClass("sha_ref_tf", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, "", "event", "tf", 1, sampling_topology);
+\end{lstlisting}
+
+The empty string in the model-path argument means these objects build no
+Simulink block; they exist purely for analytical prediction. The
+\code{"dominant\_pole"} and \code{"tf"} arguments select two different
+finite-settling estimators for the $\phi_2$ phase-end value, and the
+\code{"top\_plate"} versus \code{"bottom\_plate"} arguments select the
+sampled-data gain polarity (inverting versus noninverting for delayed
+inputs, as described in \autoref{ch:sc-modeling}).
+
+\subsection{The Event-Driven Reference Loop}
+
+The reference is computed one clock cycle at a time with the phase-end
+prediction API, feeding each cycle's output back as the next cycle's prior
+state:
+
+\begin{lstlisting}[style=matlabcode]
+for n = 1:N_samples
+    vphi1(n) = sha_ref_dom.predict_phi1_output(vprev);
+    vphi2_target(n) = sha_ref_dom.predict_phi2_target_output(vin_samples(n), vprev);
+    vphi2_dom(n) = sha_ref_dom.predict_phi2_output(vin_samples(n), vprev);
+    vphi2_tf(n) = sha_ref_tf.predict_phi2_output(vin_samples(n), vprev_tf);
+    vphi2_top_tf(n) = sha_ref_top.predict_phi2_output(vin_samples(n), vprev_top_tf);
+    vprev = vphi2_dom(n);
+    vprev_tf = vphi2_tf(n);
+end
+\end{lstlisting}
+
+Three distinct quantities appear here. The \emph{target} output is where
+the loop would settle with unlimited time --- it includes the finite-DC-gain
+error but no settling error. The \emph{dominant-pole} and \emph{tf}
+predictions additionally include incomplete settling within the available
+$\phi_2$ window, estimated two different ways. The script also runs the
+top-plate shell in parallel and asserts that, sample for sample, the
+top-plate and bottom-plate transfer-function predictions sum to zero:
+
+\begin{lstlisting}[style=matlabcode]
+max_top_bottom_sum_error = max(abs(vphi2_tf + vphi2_top_tf));
+assert(max_top_bottom_sum_error < 1e-12, ...
+    'SC SHA bottom-plate mode did not produce the expected sign inversion; ...');
+\end{lstlisting}
+
+\begin{tipbox}{Cheap invariants beat eyeballing}
+The top-plus-bottom assertion costs two lines and turns a polarity
+convention into a regression check. Whenever a soft cell offers two
+configurations that should be exact mirrors of each other, run both in the
+reference loop and assert the relationship numerically rather than
+comparing plots by eye.
+\end{tipbox}
+
+\subsection{Assembly and Results}
+
+The Simulink half of the script regenerates the SC library blocks with
+\code{update\_sc\_soft\_cell\_library()}, creates a fresh model, and
+instantiates one more \cellname{SCFBSumClass} --- this time with the model
+name supplied, so the constructor places a real block:
+
+\begin{lstlisting}[style=matlabcode]
+sha1 = SCFBSumClass("sha1", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, mymodel, "event", "tf", 1, sampling_topology);
+add_line(mymodel, 'vin_src/1', 'sha1/1');
+add_line(mymodel, 'phi1_gate/1', 'sha1/2');
+add_line(mymodel, 'phi2_gate/1', 'sha1/3');
+\end{lstlisting}
+
+A staircase input (a Zero-order-hold \code{timeseries} stepping from
+0.10 V to 0.80 V over 20 samples) drives both the reference and the model.
+The final plot overlays the input staircase, the $\phi_2$ target, the
+dominant-pole reference, the TF-based reference, and the simulated Simulink
+output on one axis, with the $\phi_1$/$\phi_2$ gating waveforms on a second
+axis. The script then prints the quantities a designer would actually
+check by hand: the OTA DC gain, the $\phi_2$ feedback factor, the settling
+time constant from \code{estimate\_phi2\_settling\_tau()}, the settling
+fraction $\alpha$ from both estimators, and the closed-loop gains of the
+bottom-plate and top-plate shells. The validation criterion is simple: the
+Simulink trace must land on the TF-based reference at every phase
+boundary, and both must approach the target as the OTA improves.
+
+\section{Delayed Versus Non-Delayed Sampling Variants}
+
+\cellname{SCFBSumClass} supports three per-capacitor operation modes, and
+the example set dedicates a script to the contrast.
+\filepath{SC\_sha\_non\_delayed\_sample\_script.m} is, per the README, the
+\cellname{SCFBSumClass} live-input $\phi_2$ mode with continuous output
+during $\phi_2$: instead of sampling the input in $\phi_1$ and transferring
+a stored charge in $\phi_2$, the shell resets $C_s$ during $\phi_1$ and
+connects the \emph{live} input to the OTA/$C_f$ loop during $\phi_2$, so
+the output evolves continuously within the transfer phase.
+
+The three modes are:
+
+\begin{description}
+  \item[\code{"delayed"}] the classic sampled-data shell: $\phi_1$ samples
+    the input on $C_s$, and $\phi_2$ settles from that stored sample toward
+    the OTA-closed result. The polarity follows the selected sampling
+    topology.
+  \item[\code{"non\_delayed"}] the live-input shell: $\phi_1$ resets
+    $C_s$, $\phi_2$ connects the live input, and the output is continuous
+    within $\phi_2$. This path is inherently inverting, independent of the
+    sampling-topology choice.
+  \item[\code{"extra\_delayed"}] a one-more-cycle path: the value sampled
+    in $\phi_1[k]$ is intentionally held through one transfer opportunity
+    and used at $\phi_2[k+1]$.
+\end{description}
+
+\begin{pitfall}{Non-delayed paths invert no matter what}
+The sampling-topology argument controls polarity only for delayed and
+extra-delayed inputs. A \code{non\_delayed} input behaves like an inverting
+switched-capacitor amplifier regardless of whether you declared
+\code{"top\_plate"} or \code{"bottom\_plate"}. If a non-delayed branch must
+contribute with positive sign --- as in the $\Delta\Sigma$ feedforward
+summer of \autoref{ch:dt-dsm} --- you must apply an explicit sign flip on
+that branch through the \code{input\_signs} vector.
+\end{pitfall}
+
+\section{Multi-Input Summing with Mixed Delay Modes (SC\_sum)}
+
+\subsection{Goal and Blocks}
+
+The multi-input switched-capacitor summing amplifier is exercised by
+\filepath{SC\_sum\_mixed\_delay\_modes\_sample\_script.m}, which pushes
+\cellname{SCFBSumClass} into its most general configuration: multiple
+sampling capacitors where one capacitor samples in $\phi_1$ (delayed) and
+the other is reset in $\phi_1$ and then driven live in $\phi_2$
+(non-delayed), both summing into the same $C_f$ around the same OTA. The
+declaration is a direct extension of the SHA case --- $C_s$ becomes a
+vector, and so do the signs and modes:
+
+\begin{lstlisting}[style=matlabcode]
+Cs = [1.0 0.8] * 1e-12;
+Cf = 2.2e-12;
+input_signs = [1 1];
+operation_modes = ["delayed" "non_delayed"];
+sampling_topology = "bottom_plate";
+
+scfb_ref = SCFBSumClass("scfb_ref_mixed", ota_eq, Cs, Cf, CL, phi1, phi2, ...
+    vcm, reset_feedback_each_phi1, "", "event", "tf", input_signs, ...
+    sampling_topology, operation_modes);
+\end{lstlisting}
+
+The two inputs are deliberately different in character: the delayed branch
+sees a per-cycle staircase from $-0.22$ V to $0.30$ V, while the live
+branch sees a continuous sinusoid at $F_s/11$. The script packs both into
+a two-column \code{timeseries} feeding the Simulink block's vector input.
+
+\subsection{Mixed-Mode Reference with vin Specs}
+
+Because the two branches consume their inputs at different times, the
+analytical reference cannot pass a plain vector of input values. Instead
+it builds the explicit mixed-mode input struct that
+\cellname{SCFBSumClass} accepts, separating the value sampled at the end
+of $\phi_1$ from the live value during $\phi_2$, and uses the
+within-phase prediction API to trace the continuous output trajectory:
+
+\begin{lstlisting}[style=matlabcode]
+vin_spec = struct( ...
+    'phi1_sampled', [sampled_delayed_value vcm], ...
+    'phi2_live',    [sampled_delayed_value vin_live(k)]);
+vout_ref_plot(k) = scfb_ref.predict_phi2_output_at_time(vin_spec, vprev, ...
+    t_local - phi2_start);
+\end{lstlisting}
+
+Delayed $C_s$ entries read from \code{phi1\_sampled}; non-delayed entries
+read from \code{phi2\_live}. Inside the active $\phi_2$ window the script
+calls \code{predict\_phi2\_output\_at\_time(...)} with the elapsed time
+into the phase, so the reference reproduces the continuous settling of
+the live branch rather than only its phase-end value; after the phase
+closes it falls back to \code{predict\_phi2\_output(...)} for the held
+value.
+
+\subsection{Results}
+
+The script plots three stacked panels: the delayed staircase input, the
+live sinusoidal input, and the output panel overlaying the analytical
+reference (dashed) against the Simulink trace, with the phase gates on a
+second axis. It finishes by printing the operation modes and the
+per-input closed-loop gains from \code{get\_closed\_loop\_gain()}. The
+validation here is the most demanding of the three scripts in this
+chapter: the Simulink output must track the analytical reference not just
+at phase boundaries but \emph{through} each $\phi_2$ window, since the
+non-delayed branch makes the output a continuous function of a moving
+input.
+
+\section{The MDAC Residue Amplifier (SC\_mdac)}
+
+\subsection{Goal and Blocks}
+
+\filepath{SC\_mdac\_sample\_script.m} steps up from the single-purpose
+shells to a pipelined-ADC building block: the multiplying DAC, modeled by
+\cellname{SCMdacClass}. During $\phi_1$ the input is bottom-plate sampled
+onto a capacitor array; during $\phi_2$ the opposite plates are driven by
+a digital code to the references, generating the residue
+\[
+V_\mathrm{out,ideal} = G\,(V_\mathrm{in} - V_\mathrm{DAC}),
+\qquad G = \frac{\sum_i C_{s,i}}{C_f},
+\]
+where $V_\mathrm{DAC}$ is the capacitor-weighted average of the
+code-decoded reference levels. Finite OTA DC gain creates a static gain
+error, and finite $\phi_2$ settling creates a dynamic residue-settling
+error --- the same two error families as the SHA, now applied to a
+code-dependent transfer.
+
+The array setup uses the binary-weighted helper, and the script picks
+$C_f$ for an ideal residue gain of 2 V/V:
+
+\begin{lstlisting}[style=matlabcode]
+nbits = 2;
+unit_cap = 1e-12;
+sample_caps = SCMdacClass.binary_weighted_caps(nbits, unit_cap);
+Cf = sum(sample_caps) / 2;   % ideal residue gain of 2 V/V
+vrefp = 0.5;  vrefn = -0.5;
+
+mdac_ref_tf = SCMdacClass("mdac_ref_tf", ota_eq, sample_caps, Cf, CL, ...
+    phi1, phi2, vrefp, vrefn, vcm, Cpar_in, vcm, "", "event", "tf", ...
+    reset_feedback_each_phi1);
+\end{lstlisting}
+
+\begin{tipbox}{The dummy capacitor rides along}
+\code{binary\_weighted\_caps(n, unit)} appends a dummy unit capacitor at
+the end of the array --- for $n=4$ the result is
+$[8\ 4\ 2\ 1\ 1] \times C_\mathrm{unit}$. The dummy is held at
+$V_\mathrm{CM}$, is \emph{not} decoded from the code, but \emph{is}
+included in $\sum C_s$ and therefore in the residue gain and the feedback
+factor. \code{get\_dummy\_cap\_indices()} reports its position if you need
+to reason about the physical array.
+\end{tipbox}
+
+\subsection{The Reference Loop with Codes}
+
+The reference loop mirrors the SHA structure but adds the code input,
+cycling through all $2^{n}$ codes while the input ramps:
+
+\begin{lstlisting}[style=matlabcode]
+for n = 1:N_samples
+    vphi1(n) = mdac_ref_dom.predict_phi1_output(vprev);
+    vdac_ref(n) = mdac_ref_dom.predict_vdac(code_samples(n));
+    vres_ideal(n) = mdac_ref_dom.predict_ideal_residue(vin_samples(n), code_samples(n));
+    vphi2_target(n) = mdac_ref_dom.predict_phi2_target_output( ...
+        vin_samples(n), code_samples(n), vprev);
+    vphi2_dom(n) = mdac_ref_dom.predict_phi2_output(vin_samples(n), code_samples(n), vprev);
+    vphi2_tf(n) = mdac_ref_tf.predict_phi2_output(vin_samples(n), code_samples(n), vprev_tf);
+    vprev = vphi2_dom(n);
+end
+\end{lstlisting}
+
+This separates four layers of the answer: the DAC level itself
+(\code{predict\_vdac}), the textbook residue
+(\code{predict\_ideal\_residue}), the finite-gain target
+(\code{predict\_phi2\_target\_output}), and the finite-settling prediction
+in two estimator flavors. The Simulink assembly adds a second
+From-Workspace source for the code and wires it into the MDAC block's
+second port; everything else follows the SHA template.
+
+\subsection{Results}
+
+The output plot overlays the input staircase, the DAC voltage, the ideal
+residue, the static-gain target, the TF-based reference, and the Simulink
+trace, with the normalized code and the phase gates on the right axis.
+The printed summary includes the ideal residue gain, total sampling
+capacitance, normalized capacitor weights, OTA DC gain, $\phi_2$ feedback
+factor and settling $\tau$, both settling-$\alpha$ estimates, and the
+first-sample ideal-versus-target residue pair --- a one-line readout of
+the static gain error. As with the SHA, the model is validated when the
+Simulink phase-boundary values coincide with the TF-based event reference
+across all codes.
+
+\section{Lessons}
+
+\begin{itemize}
+  \item \textbf{One pattern, every block.} Analytical reference, generated
+    model, overlay plot. Reusing the pattern means each new shell only has
+    to demonstrate its one new mechanism.
+  \item \textbf{The reference object is free.} Constructing a soft cell
+    with an empty model path gives you the full prediction API without
+    touching Simulink --- use it for design exploration and for invariant
+    checks like the top/bottom polarity assertion.
+  \item \textbf{Targets and settled values are different curves.} Keeping
+    \code{predict\_phi2\_target\_output} separate from
+    \code{predict\_phi2\_output} cleanly splits static (finite-gain) error
+    from dynamic (settling) error in every plot.
+  \item \textbf{Polarity is mode-dependent.} Delayed paths follow the
+    sampling topology; non-delayed paths always invert. Encode the
+    intended sign in \code{input\_signs} and verify it numerically.
+  \item \textbf{Loading is part of the cell.} $C_L$ in these shells is the
+    effective $\phi_2$ output load, and downstream sampled-capacitor
+    loading folds into \code{CL\_effective} --- a detail that becomes
+    central when the blocks are chained into the modulator of
+    \autoref{ch:dt-dsm}.
+\end{itemize}

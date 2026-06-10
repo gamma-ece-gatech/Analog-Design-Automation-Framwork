@@ -1,0 +1,318 @@
+\chapter{Case Study: Discrete-Time CIFF $\Delta\Sigma$ Modulator}\label{ch:dt-dsm}
+
+\section{Design Goal}
+
+This chapter assembles the switched-capacitor building blocks of
+\autoref{ch:sc-blocks} into a complete data converter: a second-order
+discrete-time $\Delta\Sigma$ modulator in the CIFF
+(cascade-of-integrators, feed-forward) topology, with a 4-bit internal
+quantizer. The primary entry point is
+\filepath{examples/switched-capacitor/DTDSM\_2nd\_order\_CIFF\_sample\_script.m},
+documented in \filepath{docs/workflows/dt-ciff-dsm.md}. The case study has
+two purposes. First, it shows that the SC soft cells compose: the same
+\cellname{SCMdacClass} and \cellname{SCFBSumClass} shells validated in
+isolation become the integrators and the feedforward summer of a clocked
+feedback loop, with no modulator-specific block code. Second, it
+demonstrates the framework's three workflow variants --- event-mode
+Simulink, waveform-mode Simulink, and code-only MATLAB --- producing
+consistent results on a nontrivial closed-loop system.
+
+A second-order modulator is a good stress test precisely because nothing
+about it is forgiving. The loop contains memory (non-reset integrator
+capacitors), a nonlinear clocked element (the quantizer), feedback with
+strict phase ordering, and sign conventions that must be exactly right ---
+a single inverted branch turns noise shaping into oscillation or dead
+silence. The bring-up traps encountered while building this model are
+catalogued in \autoref{ch:debugging}; this chapter describes the working
+design.
+
+\section{Architecture and Signal Flow}
+
+\subsection{Why CIFF}
+
+In a CIFF modulator the loop filter is a cascade of integrators whose
+outputs are fed \emph{forward} to a summing node in front of the
+quantizer, rather than each receiving its own feedback DAC. Only the
+first integrator receives the DAC feedback. The nominal noise-shaping
+target for a second-order loop is the familiar
+\[
+\mathrm{NTF}(z) = \left(1 - z^{-1}\right)^{2},
+\]
+which places two transmission zeros at DC so that in-band quantization
+noise falls at 40 dB per decade of oversampling. (The workflow document
+itself states no closed-form NTF; the expression above is the textbook
+second-order target that the measured spectrum is judged against.)
+
+\subsection{The Block Cast}
+
+The script creates the modulator from five kinds of objects:
+
+\begin{itemize}
+  \item \cellname{SCMdacClass} --- the first integrator \emph{and} the DAC
+    feedback path, in one shell. The MDAC's capacitor array samples
+    $V_\mathrm{in}$ while its code-driven reference switching subtracts the
+    quantizer feedback, so the input summation and the DAC are a single
+    charge-domain operation.
+  \item \cellname{SCFBSumClass} --- the second integrator (a delayed-path
+    shell with non-reset $C_f$).
+  \item \cellname{SCFBSumClass} --- the CIFF feedforward summer (a
+    two-input, mixed-mode shell).
+  \item \cellname{IdealQuantizerClass} --- the 4-bit clocked quantizer.
+  \item \cellname{ClockPhaseClass} --- the nonoverlapping $\phi_1$ and
+    $\phi_2$ timing objects shared by every block.
+\end{itemize}
+
+The signal flow is: $V_\mathrm{in}$ and the feedback code enter the MDAC
+integrator; its output feeds both the second integrator and the delayed
+input of the CIFF summer; the second integrator's output feeds the
+summer's live input; the summer output drives the quantizer; and the
+quantizer code closes the loop back to the MDAC's code port through a
+feedback memory.
+
+\subsection{How the SC Shells Implement the Integrators}
+
+Both integrators are ordinary SC gain stages run in \emph{retain} mode:
+\code{reset\_feedback\_each\_phi1 = false} keeps the charge on $C_f$
+across cycles, which is exactly the difference between a residue
+amplifier and a discrete-time integrator (\autoref{ch:sc-blocks}). The
+integrator state therefore lives inside the switched-capacitor library
+blocks themselves --- an important point when reasoning about the loop,
+because the only external memory element in the model is the feedback
+code register.
+
+Integrator 1 uses a 4-bit binary-weighted \cellname{SCMdacClass} capacitor
+array so the full quantizer feedback code is represented in the DAC
+action. Integrator 2 and the summer are \cellname{SCFBSumClass} instances.
+
+\section{Loop Timing}
+
+The model uses the standard two-phase discipline, with the two integrators
+operating on opposite phases so each one's output is stable while the next
+stage samples it:
+
+\begin{itemize}
+  \item integrator 1 samples $V_\mathrm{in}$ on $\phi_1$ and transfers on
+    $\phi_2$;
+  \item integrator 2 samples integrator 1's output on $\phi_2$ and
+    transfers on $\phi_1$;
+  \item the CIFF summer samples integrator 1's output on $\phi_2$
+    (delayed path) and passes integrator 2's output live during $\phi_1$
+    (non-delayed path);
+  \item the quantizer triggers at the falling edge of $\phi_1$.
+\end{itemize}
+
+So $\phi_1$ is simultaneously the quantizer sample phase and the
+second-integrator transfer phase, while $\phi_2$ is the first-integrator
+transfer phase and the second-integrator sample phase. The loop blocks use
+the event-mode semantics of \autoref{ch:sc-modeling}: a delayed-path block
+publishes its settled phase-end value at the \emph{rising} edge of its
+transfer phase, so a downstream live path can consume the updated value
+within that same phase. This publication rule is what lets the summer's
+live $\phi_1$ branch see the freshly transferred integrator-2 output in
+time for the quantizer decision at the $\phi_1$ falling edge.
+
+\section{Sign Conventions}
+
+The CIFF summer is configured to implement
+\[
+V_\mathrm{sum} = V_\mathrm{int1} + V_\mathrm{int2}.
+\]
+But as established in \autoref{ch:sc-blocks}, \cellname{SCFBSumClass}
+models \code{non\_delayed} paths as inherently inverting --- the live path
+behaves like an inverting switched-capacitor amplifier. The script
+therefore applies an explicit second sign flip on the integrator-2 branch
+of the summer:
+
+\begin{lstlisting}[style=matlabcode]
+sum_input_signs = [1 -1];
+sum_operation_modes = ["delayed" "non_delayed"];
+\end{lstlisting}
+
+The $-1$ cancels the built-in inversion of the non-delayed branch, so
+both integrator outputs enter the quantizer with positive sign.
+
+\begin{pitfall}{Sign bugs in a feedback loop do not announce themselves}
+An inverted feedforward branch in an open-loop test produces an obviously
+flipped waveform. The same bug inside the modulator loop instead changes
+the effective loop filter, and the symptom is a wrong or unstable
+spectrum with no single trace that looks visibly inverted. Verify branch
+polarities at the block level (as the SHA example does with its
+top/bottom-plate assertion) \emph{before} closing the loop. See
+\autoref{ch:debugging} for the full catalogue of traps encountered during
+this design's bring-up.
+\end{pitfall}
+
+\section{Quantizer and Feedback}
+
+The quantizer is a 4-bit unsigned ideal ADC: codes 0 to 15, mid-code 8,
+references $V_\mathrm{refn} = -0.5$ V and $V_\mathrm{refp} = 0.5$ V,
+giving an LSB of 0.0625 V. Two initialization and wiring details matter:
+
+\begin{itemize}
+  \item Both the quantizer and the feedback memory are initialized at
+    mid-code, so the zero-input operating point does not start with
+    artificial full-scale negative feedback slamming the first integrator.
+  \item The feedback memory exists to break the Simulink algebraic loop,
+    and only for that. It stores the quantizer code for one decision
+    cycle; it does \emph{not} hold integrator state. The non-reset $C_f$
+    state lives inside the SC library blocks.
+\end{itemize}
+
+\section{Downstream Sampling Loads}
+
+Chaining SC stages means each stage loads its driver with sampling
+capacitance, and the settling accuracy of every integrator depends on
+getting that load right. The script uses \code{series\_route(...)} for the
+direct analog soft-cell connections, which automatically registers the
+downstream sampling load for the integrator-1 to integrator-2 connection.
+The CIFF summer, however, takes one vector Simulink input assembled
+through a \code{Mux}, so its two per-capacitor branches are wired with
+explicit \code{add\_line(...)} calls --- and their loads must be registered
+explicitly through
+\code{set\_downstream\_sampling\_load\_contribution(...)}.
+
+The resulting load map is:
+
+\begin{itemize}
+  \item integrator 1 sees the integrator-2 sampling capacitor;
+  \item integrator 1 also sees the delayed integrator-1 input capacitor of
+    the CIFF summer;
+  \item integrator 2 sees the live, non-delayed integrator-2 input
+    capacitor of the CIFF summer.
+\end{itemize}
+
+Each integrator then uses $C_{L,\mathrm{eff}} = C_L + C_\mathrm{downstream}$
+for its OTA settling and output-loading calculations.
+
+\begin{designnote}{Automatic where possible, explicit where necessary}
+\code{series\_route} exists precisely so that load bookkeeping cannot be
+forgotten on plain point-to-point connections. The summer's Mux input is
+the exception that proves the rule: whenever wiring drops below the
+soft-cell routing layer to raw \code{add\_line}, the load registration
+drops with it and must be restored by hand.
+\end{designnote}
+
+\section{Workflow Variants}
+
+The same modulator exists as three entry points, exercising the workflow
+modes described in \autoref{ch:workflow}.
+
+\subsection{Event-Mode Simulink}
+
+\filepath{DTDSM\_2nd\_order\_CIFF\_sample\_script.m} builds and runs the
+event-mode model, generating
+\filepath{DTDSM\_2nd\_order\_CIFF\_sample.slx}. Every SC stage publishes
+phase-end values per the event-mode contract; this is the fastest Simulink
+variant and the reference for the other two.
+
+\subsection{Waveform-Mode Simulink}
+
+\filepath{DTDSM\_2nd\_order\_CIFF\_waveform\_sample\_script.m} builds the
+same loop with continuous within-phase settling by configuring every SC
+stage with:
+
+\begin{lstlisting}[style=matlabcode]
+simulation_mode = "waveform";
+settling_method = "tf";
+\end{lstlisting}
+
+Each stage's output then settles continuously during its active transfer
+phase along an equivalent exponential whose endpoint matches the TF-based
+settling result; if the TF endpoint is numerically indistinguishable from
+fully settled, the waveform falls back to the dominant closed-loop pole
+time constant rather than collapsing to an instantaneous jump. The ideal
+quantizer remains event-driven and still triggers at the $\phi_1$ falling
+edge. This remains a compact behavioral waveform, not a switch-level
+transient model. The waveform-mode artifacts carry a
+\code{dtdsm\_2nd\_order\_ciff\_waveform\_} prefix so they do not
+overwrite the event-mode results.
+
+\subsection{Code-Only MATLAB}
+
+\filepath{DTDSM\_2nd\_order\_CIFF\_code\_sample\_script.m} simulates the
+phase-ordered loop entirely in MATLAB: it instantiates the same soft-cell
+classes with empty model paths and drives their analytical prediction APIs
+from an explicit phase scheduler, never creating or executing a Simulink
+model. The scheduler uses TF-based phase-end settling and reproduces the
+event-mode Simulink quantizer output \emph{sample-for-sample} for the
+documented 1024-cycle configuration --- the strongest available evidence
+that the Simulink blocks and the prediction APIs implement the same
+mathematics. The code-only script additionally evaluates dense
+within-phase waveforms through \code{predict\_phi2\_waveform(...)} during
+active transfer phases, holding state through nonoverlap intervals; the
+waveform plotting path is kept separate from the sampled phase-end
+scheduler so that plotting cannot perturb loop state. It saves a full
+response view, a few-cycle timing view, and a nanosecond-scale zoom of the
+largest integrator settling transitions, plus
+\code{dtdsm\_2nd\_order\_ciff\_code\_results.mat}.
+
+\section{Results and Validation}
+
+The event-mode script runs 1024 clock cycles with a coherently placed
+input tone:
+
+\begin{lstlisting}[style=matlabcode]
+fin = Fs * 11 / 1024;
+\end{lstlisting}
+
+Choosing bin 11 of a 1024-point record keeps the tone on an FFT bin, so no
+windowing leakage obscures the noise floor. The FFT is computed from the
+1024 sampled quantizer output codes taken at the $\phi_1$ falling edges
+--- that is, from the actual decision sequence, not from a resampled
+analog waveform. The main artifacts, written to the project dump
+directory, are:
+
+\begin{itemize}
+  \item \code{dtdsm\_2nd\_order\_ciff\_response.png} --- the transient
+    loop response;
+  \item \code{dtdsm\_2nd\_order\_ciff\_sampled\_output\_1024.png} --- the
+    sampled quantizer code sequence;
+  \item \code{dtdsm\_2nd\_order\_ciff\_output\_fft\_1024.png} --- the
+    output spectrum.
+\end{itemize}
+
+Three checks together validate the model. The spectrum must show the
+input tone at bin 11 over a quantization-noise floor that rises toward
+high frequency with the second-order shaped slope expected from the NTF
+target above --- flat or first-order-shaped noise indicates a broken
+integrator or feedback path. The transient view must show both
+integrators exercising a bounded internal range with the quantizer
+toggling around mid-code for small inputs. And the three workflow
+variants must agree: in particular, the code-only scheduler matching the
+event-mode Simulink quantizer codes sample-for-sample over all 1024
+cycles validates loop ordering, sign conventions, and settling arithmetic
+simultaneously.
+
+\begin{tipbox}{What this model deliberately leaves out}
+The workflow assumes behavioral, phase-oriented operation: switch
+nonidealities, $kT/C$ noise, charge injection, and clock feedthrough are
+not modeled, and the OTA closures use high-bandwidth
+\cellname{IdealGmClass} abstractions for near-complete settling. The
+measured noise floor is therefore quantization noise only. Treat the
+spectrum as an architecture check, not a thermal-noise budget.
+\end{tipbox}
+
+\section{Lessons}
+
+\begin{itemize}
+  \item \textbf{Composition is the test.} No modulator-specific soft cell
+    exists; the loop is built entirely from the shells of
+    \autoref{ch:sc-blocks} plus an ideal quantizer. The case study
+    validates the cells' interfaces as much as the architecture.
+  \item \textbf{The MDAC shell collapses two functions.} Using
+    \cellname{SCMdacClass} as integrator 1 merges input sampling and DAC
+    feedback into one charge-domain operation, eliminating a separate
+    summing node and its sign hazards.
+  \item \textbf{Event-mode publication order is load-bearing.} The
+    rising-edge publication rule is not a convenience --- the quantizer
+    decision depends on the summer's live branch seeing integrator 2's
+    same-phase transfer.
+  \item \textbf{State lives in the cells.} The only external register is
+    the algebraic-loop-breaking feedback memory; integrator memory is the
+    non-reset $C_f$ inside each shell.
+  \item \textbf{Cross-validate workflows.} A sample-for-sample match
+    between the code-only scheduler and the Simulink model is a far
+    sharper acceptance test than visual spectrum comparison. When the two
+    diverge, consult \autoref{ch:debugging} before touching the
+    architecture.
+\end{itemize}

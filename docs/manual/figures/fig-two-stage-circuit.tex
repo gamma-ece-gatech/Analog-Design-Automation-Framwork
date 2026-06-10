@@ -1,0 +1,56 @@
+% Simplified two-stage Miller OTA schematic (what netlisting targets)
+\begin{tikzpicture}[scale=0.95, transform shape]
+  % ===== first stage: pmos mirror load =====
+  \draw (2,5) node[pmos] (M3) {};
+  \draw (6,5) node[pmos, xscale=-1] (M4) {};
+  \node[gflabel, left=1pt of M3.D] {M3};
+  \node[gflabel, right=1pt of M4.D] {M4};
+  % mirror gates + diode connection on M3
+  \draw (M3.G) -- (M4.G);
+  \draw (M3.G) ++(0.55,0) -- ++(0,0.95) -| (M3.D);
+  % ===== input pair =====
+  \draw (2,3.2) node[nmos] (M1) {};
+  \draw (6,3.2) node[nmos, xscale=-1] (M2) {};
+  \node[gflabel, right=1pt of M1.D] {M1};
+  \node[gflabel, left=1pt of M2.D] {M2};
+  \draw (M3.D) -- (M1.D);
+  \draw (M4.D) -- (M2.D);
+  \node[gflabel, text=gfblue, left=2pt of M1.G] {$v_{in+}$};
+  \node[gflabel, text=gfblue, right=2pt of M2.G] {$v_{in-}$};
+  % tail
+  \draw (M1.S) |- (4,2.4);
+  \draw (M2.S) |- (4,2.4);
+  \draw (4,2.4) to[I, l_=$I_{tail}$] (4,0.8);
+  % ===== rails =====
+  \draw (0.8,6.1) -- (10.8,6.1) node[gflabel, right] {$V_{DD}$};
+  \draw (0.8,0.8) -- (10.8,0.8) node[gflabel, right] {$V_{SS}$};
+  \draw (M3.S) -- (2,6.1);
+  \draw (M4.S) -- (6,6.1);
+  % ===== first-stage output node A =====
+  \coordinate (A) at (6,4.1);
+  \fill[gfblue] (A) circle (1.4pt);
+  \node[gflabel, text=gfblue, anchor=south west] at ($(A)+(0.06,0.04)$) {$A$};
+  % ===== second stage: common-source M5 with current-source load =====
+  \draw (9.4,2.6) node[nmos] (M5) {};
+  \node[gflabel, right=1pt of M5.D] {M5};
+  \draw (A) -- ++(1.8,0) |- (M5.G);
+  \draw (M5.S) -- (9.4,0.8);
+  \draw (9.4,6.1) to[I, l=$I_{2}$] (M5.D);
+  % output node
+  \coordinate (out) at (9.4,4.0);
+  \draw (M5.D) -- (9.4,4.6);
+  \fill[gfblue] (out) circle (1.4pt);
+  \draw (out) -- ++(1.5,0) node[gflabel, text=gfblue, right] {$v_{out}$};
+  % Miller cap from A to output
+  \draw (A) ++(0,0.0) -- ++(0,1.3) to[C, l=$C_c$] ($(out)+(0,1.3)$) -- (out);
+  % load cap
+  \draw ($(out)+(1.1,0)$) to[C, l=$C_L$] ++(0,-1.6) node[ground]{};
+
+  % ===== stage shading =====
+  \begin{scope}[on background layer]
+    \fill[gflightteal, opacity=0.45, rounded corners=6pt] (0.9,0.5) rectangle (7.2,6.6);
+    \fill[gflightorange, opacity=0.5, rounded corners=6pt] (7.6,0.5) rectangle (11.6,6.6);
+  \end{scope}
+  \node[gfphase, text=gfteal]   at (2.6,6.95) {stage 1: \cellname{GmClass} topology};
+  \node[gfphase, text=gforange] at (9.6,6.95) {stage 2: \cellname{integIVzClass}};
+\end{tikzpicture}

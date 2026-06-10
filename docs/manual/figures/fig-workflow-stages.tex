@@ -1,0 +1,46 @@
+% The framework workflow: preparation, three stages, two breakpoints
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  bp/.style={diamond, draw=gfgold!80!black, fill=gfgold!20, aspect=1.5,
+             inner sep=1pt, font=\scriptsize\sffamily\bfseries, align=center}]
+
+  % ----- main stations
+  \node[gfneutral, minimum width=27mm, minimum height=15mm, align=center] (prep) at (0,0)
+    {\textbf{Preparation}\\[-1pt]\scriptsize explore the\\[-2pt]library};
+  \node[gfmodel, minimum width=30mm, minimum height=15mm, align=center] (s1) at (3.9,0)
+    {\textbf{Stage 1}\\[-1pt]\scriptsize build the\\[-2pt]behavioral model};
+  \node[bp] (bp1) at (7.05,0) {BP\\1};
+  \node[gfcircuit, minimum width=30mm, minimum height=15mm, align=center] (s2) at (10.2,0)
+    {\textbf{Stage 2}\\[-1pt]\scriptsize create circuit\\[-2pt]artifacts};
+  \node[bp] (bp2) at (13.35,0) {BP\\2};
+  \node[gfblock, draw=gfred, fill=red!6, minimum width=30mm, minimum height=15mm,
+        align=center] (s3) at (16.5,0)
+    {\textbf{Stage 3}\\[-1pt]\scriptsize back-annotate\\[-2pt]and refine};
+
+  % ----- forward arrows
+  \draw[gfarrow] (prep) -- (s1);
+  \draw[gfarrow] (s1) -- (bp1);
+  \draw[gfarrow] (bp1) -- (s2);
+  \draw[gfarrow] (s2) -- (bp2);
+  \draw[gfarrow] (bp2) -- (s3);
+
+  % ----- iteration loop back
+  \draw[gfarrowred] (s3.north) to[bend right=20]
+    node[gflabel, above] {updated behavioral model $\rightarrow$ next iteration}
+    (s1.north);
+
+  % ----- breakpoint meaning
+  \node[gflabel, below=2mm of bp1, text width=26mm]
+    {model assembled\\and validated};
+  \node[gflabel, below=2mm of bp2, text width=26mm]
+    {netlists and sim\\setup ready};
+
+  % ----- artifact row
+  \node[gfartifact, below=9mm of prep] (a0) {.md docs\\shortlist};
+  \node[gfartifact, below=9mm of s1]   (a1) {.m + MATLAB\\objects, H(s)};
+  \node[gfartifact, below=9mm of s2]   (a2) {.scs\ \ .ocn\\.tcsh};
+  \node[gfartifact, below=9mm of s3]   (a3) {.txt results\\backannotated objs};
+  \foreach \s/\a in {prep/a0, s1/a1, s2/a2, s3/a3}
+    \draw[gfgray, densely dotted] (\s.south) -- (\a.north);
+\end{tikzpicture}%
+}

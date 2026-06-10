@@ -1,0 +1,52 @@
+% The eight layers of the framework
+\begin{tikzpicture}[
+  layer/.style={draw, thick, rounded corners=2pt, minimum width=62mm,
+                minimum height=8.4mm, align=center, font=\small\sffamily},
+  keyfile/.style={font=\scriptsize\ttfamily, text=gfgray, anchor=west}]
+
+  % layers, top to bottom
+  \node[layer, draw=gfgray,  fill=gflightgray]   (l1) at (0,0)
+    {\textbf{1}\; top-level script};
+  \node[layer, draw=gfblue,  fill=gflightblue,  below=2.6mm of l1] (l2)
+    {\textbf{2}\; soft-cell classes};
+  \node[layer, draw=gfblue,  fill=gflightblue,  below=2.6mm of l2] (l3)
+    {\textbf{3}\; sizing \& topology selection};
+  \node[layer, draw=gfteal,  fill=gflightteal,  below=2.6mm of l3] (l4)
+    {\textbf{4}\; routing \& system assembly};
+  \node[layer, draw=gfteal,  fill=gflightteal,  below=2.6mm of l4] (l5)
+    {\textbf{5}\; behavioral prediction};
+  \node[layer, draw=gforange,fill=gflightorange,below=2.6mm of l5] (l6)
+    {\textbf{6}\; netlist generation};
+  \node[layer, draw=gforange,fill=gflightorange,below=2.6mm of l6] (l7)
+    {\textbf{7}\; simulation \& extraction};
+  \node[layer, draw=gfred,   fill=red!6,        below=2.6mm of l7] (l8)
+    {\textbf{8}\; back-annotation};
+
+  % key files on the right
+  \node[keyfile] at ($(l1.east)+(0.35,0)$) {Amplifier\_two\_stage\_sample\_script.m};
+  \node[keyfile] at ($(l2.east)+(0.35,0)$) {GmClass, integIVzClass, SISOCellClass};
+  \node[keyfile] at ($(l3.east)+(0.35,0)$) {gmID\_sizing\_scripts/, gmID\_automation/};
+  \node[keyfile] at ($(l4.east)+(0.35,0)$) {series\_route, connect\_route};
+  \node[keyfile] at ($(l5.east)+(0.35,0)$) {connect(), bodeplot, dcgain, Simulink};
+  \node[keyfile] at ($(l6.east)+(0.35,0)$) {netlist\_top\_level\_gen, netlist\_Gm\_cell};
+  \node[keyfile] at ($(l7.east)+(0.35,0)$) {OCEAN scripts, ssh\_upload, Spectre};
+  \node[keyfile] at ($(l8.east)+(0.35,0)$) {backannotate\_Gm, backannotate\_Rout};
+
+  % design-intent arrow (down, left side)
+  \draw[gfarrowblue, line width=1.6pt]
+    ($(l1.west)+(-0.55,0.1)$) -- ($(l8.west)+(-0.55,-0.1)$)
+    node[gflabel, midway, left=2pt, rotate=90, anchor=south] {design intent flows down};
+
+  % refinement arrow (up, far left)
+  \draw[gfarrowred, line width=1.6pt]
+    ($(l8.west)+(-1.25,-0.1)$) -- ($(l2.west)+(-1.25,0.1)$)
+    node[gflabel, midway, left=2pt, rotate=90, anchor=south] {measured reality flows back up};
+
+  % world brackets on the far right
+  \draw[decorate, decoration={brace, amplitude=4pt}, gfteal, thick]
+    ($(l4.east)+(6.45,0.42)$) -- ($(l5.east)+(6.45,-0.42)$)
+    node[gflabel, midway, right=6pt, text=gfteal] {model\\world};
+  \draw[decorate, decoration={brace, amplitude=4pt}, gforange, thick]
+    ($(l6.east)+(6.45,0.42)$) -- ($(l7.east)+(6.45,-0.42)$)
+    node[gflabel, midway, right=6pt, text=gforange] {circuit\\world};
+\end{tikzpicture}

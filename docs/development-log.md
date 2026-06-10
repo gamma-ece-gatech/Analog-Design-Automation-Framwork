@@ -738,6 +738,7 @@ Main themes:
 | `2026-06-04` | `working tree` | `SCSARDACClass` added independent three-state SAR CDAC bit control and custom weights |
 | `2026-06-04` | `working tree` | `SARLogicClass` added N-phase scheduling, custom phases, and SAR decision feedback |
 | `2026-06-05` | `working tree` | `SCSARAdcClass` added a complete behavioral SAR ADC loop and Simulink example |
+| `2026-06-10` | `working tree` | consolidated LaTeX user manual added under `docs/manual/` (hand-written tutorial/concept chapters, TikZ figures, appendices generated from the markdown one-pagers) |
 
 ## How To Maintain This Log
 

@@ -1,0 +1,473 @@
+\chapter{Case Study: First-Order Noise-Shaping SAR ADC}\label{ch:ns-sar}
+
+This chapter walks through the most intricate sampled-data example in the
+repository: an 8-bit first-order error-feedback noise-shaping SAR ADC. The
+model is behavioral and event driven, and it exists for one purpose ---
+architecture debugging before transistor-level implementation. Where the
+switched-capacitor delta-sigma example of \autoref{ch:dt-dsm} exercises the
+integrator-based soft cells, the NS-SAR exercises the SAR-specific cells
+(\cellname{SARLogicClass}, \cellname{SCSARDACClass},
+\cellname{SCSARAdcClass}) together with the level-shift and clocked-gain
+cells that implement residue feedback. It is also the example that
+generated the largest share of hard-won debugging lessons; those are
+collected in \autoref{ch:debugging} and only summarized here.
+
+The chapter is organized bottom-up. We first build the plain SAR loop and
+its 19-phase frame schedule, then add the residue-capture and feedback path
+that turns the plain SAR into a noise shaper, then examine the two event
+boundaries that make the feedback timing correct, and finally run the
+1024-sample FFT script that validates the noise shaping in the output
+spectrum.
+
+\section{Architecture Overview}
+
+A successive-approximation ADC resolves one sample by binary search: the
+capacitive DAC (CDAC) presents trial voltages to a comparator, and the SAR
+logic latches one decision per trial until all bits are resolved. At the
+end of a conversion, the voltage left on the CDAC top plate is the
+\emph{conversion residue} --- the quantization error of that sample,
+available for free as an analog voltage.
+
+A first-order error-feedback noise shaper exploits exactly that. The
+residue of frame $n$ is captured, held, and added back at the comparator
+input during frame $n+1$. Because the quantization error re-enters the
+loop with a one-frame delay and unity weight, the error sequence is
+first-difference filtered: the noise transfer function is $1-z^{-1}$,
+which pushes quantization noise away from DC and toward the Nyquist edge
+of the frame rate. The signal passes through unchanged, so the converter
+behaves like an 8-bit SAR whose in-band quantization noise is shaped.
+
+\begin{figure}[t]
+\centering
+\input{figures/fig-ns-sar}
+\caption{First-order error-feedback noise-shaping SAR ADC as modeled in
+\gammaflow{}. The plain SAR loop (SAR logic, CDAC, comparator) is closed
+through a series \cellname{SCLVShift1Class} level shifter between the CDAC
+output \code{VA} and the comparator input \code{VB}. A
+\cellname{ClockedAvClass} gain of $-16$ samples the end-of-conversion
+residue \code{VB\_final} during the reserved window and drives the
+level-shifter load capacitor, so that charge sharing in the next frame adds
+the previous residue back at the comparator input, realizing the
+error-feedback NTF $1-z^{-1}$.}
+\label{fig:ns-sar}
+\end{figure}
+
+The model in this repository implements that architecture with four core
+soft cells:
+
+\begin{itemize}
+  \item \cellname{SARLogicClass} for phase generation, bit-state
+    sequencing, and result code generation;
+  \item \cellname{SCSARDACClass} for the event-mode CDAC top-plate
+    behavior;
+  \item \cellname{SCLVShift1Class} wired in series between the CDAC output
+    and the comparator input, providing the charge-sharing node through
+    which the residue re-enters the loop;
+  \item \cellname{ClockedAvClass} for the residue gain path.
+\end{itemize}
+
+The last item deserves emphasis up front. The residue gain must be
+\emph{eventful}: using a continuous \cellname{IdealAvClass} in this loop
+creates direct-feedthrough behavior that is not representative of the
+sampled design. \cellname{ClockedAvClass} has an explicit held output, so
+the feedback value is sampled at a clock edge and held between edges.
+
+\section{The SAR Core}
+
+\subsection{SAR Logic}
+
+\cellname{SARLogicClass} is the behavioral digital controller of the loop.
+It combines an N-phase clock bank, phase-role decoding, and MSB-to-LSB SAR
+decision feedback:
+
+\begin{lstlisting}[style=matlabcode]
+logic = SARLogicClass(name, B, N, Fs, sample_phase_count, ...
+    custom_phases, model, phase_nonoverlap);
+\end{lstlisting}
+
+Here \code{Fs} is the \emph{phase-slot} rate: each one-hot phase repeats at
+\code{Fs/N}, which is also the SAR frame rate, and \code{N} must be greater
+than \code{B + 4}. Internally the class is organized in three layers:
+
+\begin{enumerate}
+  \item the first layer creates \code{N} one-hot nonoverlapping clock
+    phases;
+  \item the second layer assigns phases to sampling, redistribution, bit
+    trials, and optional named custom outputs;
+  \item the third layer trials each bit at \code{1}, captures the
+    comparator decision, and feeds resolved \code{1} or \code{0} states
+    back to the DAC.
+\end{enumerate}
+
+For \code{sample\_phase\_count = k}, the phase assignment is fixed: phases
+\code{1:k} form the combined sampling clock $\phi_s$, phase \code{k+1} is
+the initial redistribution with all DAC states at \code{x}, phases
+\code{k+2} through \code{k+B+1} carry the MSB-to-LSB trials together with
+\code{phi\_comp}, and the remaining phases become named custom outputs or
+stay unused. Custom phases are passed as a struct whose fields become
+ordered custom outputs:
+
+\begin{lstlisting}[style=matlabcode]
+custom = struct('phi_a', [9 10], 'phi_b', 11);
+logic = SARLogicClass("sar_logic", 4, 12, 120e6, 2, custom);
+\end{lstlisting}
+
+Custom phases may be noncontiguous, but they cannot overlap reserved
+phases, fall outside \code{1:N}, or be assigned to more than one custom
+output. Unassigned phases are allowed and reported by
+\code{get\_unused\_phase\_indices()}. The Simulink block outputs the full
+phase bank, the role-decoded $\phi_s$, \code{phi\_redistribute}, and
+\code{phi\_comp}, the MSB-first \code{bit\_states} (using \code{1},
+\code{NaN}, and \code{0}), and then \code{result\_bits},
+\code{result\_code}, \code{busy}, \code{done}, \code{trial\_bit}, and
+finally the ordered \code{custom\_phases} outputs.
+
+\begin{designnote}{Port ordering matters}
+The SAR logic block places the standard signals first and the custom phase
+decode \emph{after} them. In the current block, output 10 is
+\code{trial\_bit} and output 11 is \code{custom\_phases}. The NS-SAR
+residue path must be clocked from output 11; wiring output 10 by mistake
+clocks residue sampling with a numeric trial-bit signal and corrupts the
+very first frame. See \autoref{ch:debugging} for the full failure
+signature.
+\end{designnote}
+
+\subsection{CDAC and Comparator}
+
+\cellname{SCSARDACClass} models the event-mode CDAC top-plate behavior. It
+applies MSB-first \code{1}, \code{x}, and \code{0} states to the capacitor
+array, and the default setup includes a unit dummy capacitor so that the
+binary trial steps follow the usual $1/2$, $1/4$, $1/8$, \ldots{} SAR
+sequence. The DAC node is modeled as a \emph{residual around}
+\code{VCM}: the all-\code{x} redistribution state corresponds to
+\code{Vin - VCM}, and after each comparison the next bit trial uses the
+polarity that moves the residual back toward zero (\code{1} adds the next
+weight, \code{0} subtracts it).
+
+The comparator is ideal and resolves
+
+\begin{lstlisting}[style=plaincode]
+decision = (vtop >= comparator_offset)
+\end{lstlisting}
+
+a polarity that matches the residual-node convention of this behavioral
+SAR loop.
+
+\subsection{The Packaged ADC}
+
+\cellname{SCSARAdcClass} bundles \cellname{SARLogicClass},
+\cellname{SCSARDACClass}, and the ideal comparator into a complete
+single-ended behavioral SAR ADC:
+
+\begin{lstlisting}[style=matlabcode]
+adc = SCSARAdcClass(name, nbits, unit_cap, Fs, sample_phase_count, N, ...
+    vrefp, vrefn, vcm, dummy_cap, parasitic_cap, custom_phases, ...
+    phase_nonoverlap, comparator_offset, mymodel);
+\end{lstlisting}
+
+Beyond the Simulink block, the class offers code-only prediction APIs that
+are invaluable for bring-up:
+
+\begin{lstlisting}[style=matlabcode]
+decision = adc.compare(vtop);
+result = adc.predict_conversion(vin);
+codes = adc.predict_codes(vin_values);
+\end{lstlisting}
+
+\code{predict\_conversion(...)} returns the per-trial top-plate voltages,
+the redistribution voltage before the first bit trial, the comparator
+decisions, the final DAC bit states, the result bits and integer code, and
+per-phase state and result traces from the SAR scheduler. The companion
+\code{predict\_frame(...)} API on \cellname{SARLogicClass} accepts
+MSB-first comparator decisions and returns per-phase DAC states, partial
+result words, the final state vector, and the result code. Together they
+provide a code-level conversion reference against which every Simulink
+experiment in this chapter is checked.
+
+\section{Frame Schedule and Clocking}
+
+The NS-SAR uses a 19-phase frame:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Phases & Role \\
+\midrule
+1:5 & sample input \\
+6 & redistribute before first comparison \\
+7:14 & 8 SAR conversion trials \\
+15:19 & reserved residue-sampling window \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two rates coexist in this schedule and must never be confused. The frame
+rate is the ADC \emph{output sample rate}:
+
+\begin{lstlisting}[style=plaincode]
+frame_rate = 10 MHz
+\end{lstlisting}
+
+while the internal phase clock that steps the one-hot phase bank is
+
+\begin{lstlisting}[style=plaincode]
+Fs = frame_rate * 19
+\end{lstlisting}
+
+Every output-code analysis --- in particular the coherent FFT tone
+placement of \autoref{sec:ns-sar-fft} --- works at the frame rate, not at
+the phase clock. Using the internal phase clock to compute the input tone
+frequency would produce the wrong stimulus for an output-code FFT.
+
+The five reserved phases at the end of the frame are the architectural
+addition that distinguishes this model from a plain SAR: they form the
+window in which the conversion residue is sampled onto the feedback
+capacitor, as described next.
+
+\section{Residue Capture and Error Feedback}
+
+\subsection{Signal Path}
+
+\cellname{SCLVShift1Class} is wired in series between the CDAC and the
+comparator:
+
+\begin{lstlisting}[style=plaincode]
+CDAC output VA -> LVShift1 -> comparator input VB
+\end{lstlisting}
+
+The level shifter contains a flying capacitor \code{Cfly} in the direct
+signal path and a load capacitor \code{CL} on the comparator side. The
+flying capacitor is reset during the sampling phases:
+
+\begin{lstlisting}[style=plaincode]
+phi1_fly = phi_s
+VA_set = 0
+VB_set = 0
+fly_delta = 0
+\end{lstlisting}
+
+so it carries no offset of its own into the conversion. The load capacitor
+is the residue memory: it samples the residue feedback voltage during the
+reserved window,
+
+\begin{lstlisting}[style=plaincode]
+phi1_cl = phases 15:19
+\end{lstlisting}
+
+\subsection{Gain and Charge-Sharing Arithmetic}
+
+The model uses a capacitor ratio of \code{Cfly:CL = 15:1} and a clocked
+residue gain of $-16$:
+
+\begin{lstlisting}[style=plaincode]
+Cfly:CL = 15:1
+Vcla_next = -16 * VB_final
+Vclb = 0
+\end{lstlisting}
+
+where \code{VB\_final} is the comparator-input voltage at the end of the
+conversion --- the residue. The arithmetic that turns the $-16$ into a
+unity feedback term goes through two conventions. First, the level
+shifter stores the CL state as a delta:
+
+\begin{lstlisting}[style=plaincode]
+cl_delta = Vclb - Vcla
+\end{lstlisting}
+
+so the requested polarity gives
+
+\begin{lstlisting}[style=plaincode]
+cl_delta_next = 16 * VB_final
+\end{lstlisting}
+
+Second, when the next frame's charge sharing occurs, \code{Cfly} (charged
+to zero delta) and \code{CL} redistribute, and the CL contribution is
+divided by $\mathrm{Cfly}/\mathrm{CL} + 1 = 16$:
+
+\begin{lstlisting}[style=plaincode]
+shared_delta = cl_delta_next / 16
+             = VB_final
+\end{lstlisting}
+
+The net effect is that the comparator input in frame $n+1$ sees the CDAC
+voltage plus exactly one copy of the previous frame's residue --- the
+unity, one-frame-delayed error feedback that produces the $1-z^{-1}$
+noise transfer function.
+
+\begin{tipbox}{Cfly does not disappear during sampling}
+It is tempting to think of the flying capacitor as removed from the node
+during $\phi_s$ and conclude that the CL delta appears at \code{VB} at
+full strength. It does not: \code{Cfly} is still present and charged to
+zero differential voltage, so charge sharing always divides the CL
+contribution by 16. The $-16$ gain is chosen precisely to cancel this
+division. If you change the capacitor ratio, change the gain with it.
+\end{tipbox}
+
+\section{Event Boundaries in the Residue Path}
+
+The residue path has two event boundaries, and both must land on the
+correct edges for the loop to compute the intended difference equation.
+
+\subsubsection{Boundary 1: the clocked gain samples at the start of the
+reserved window}
+
+The \cellname{ClockedAvClass} gain samples \code{VB\_final} at the
+\emph{rising} edge of the reserved phase:
+
+\begin{lstlisting}[style=plaincode]
+ClockedAvClass trigger edge = rising edge of reserved phase
+\end{lstlisting}
+
+This ordering guarantees that \code{Vcla} is already valid while \code{CL}
+is sampling during phases 15:19. Triggering on the falling edge instead
+would update \code{Vcla} too late for the same reserved-window CL sample,
+silently introducing an extra frame of delay.
+
+\subsubsection{Boundary 2: the new CL sample is staged, not applied}
+
+In this model the transfer phase $\phi_2$ overlaps the reserved
+\code{phi1\_cl} window. The overlap is allowed, but it requires careful
+event ordering inside \cellname{SCLVShift1Class}: while \code{CL} samples
+the new residue, the currently active $\phi_2$ output must keep using the
+\emph{already-active} CL state. Concretely, \code{Vcla} may change during
+phases 15:19, but \code{VB} must not change because of that update. The
+intended boundary is:
+
+\begin{lstlisting}[style=plaincode]
+current phi2:
+    VB uses the already-active CL state
+
+reserved phi1_cl:
+    sample the next CL state
+
+next phi2 rising edge:
+    promote pending CL state into the active charge-sharing state
+\end{lstlisting}
+
+This staging avoids applying a just-sampled residue to the same conversion
+that created it --- which would close the loop with zero delay and destroy
+the error-feedback behavior. The corresponding runtime check is simple:
+during the reserved phases, the observed range of \code{VB} should be
+zero, while the range of \code{Vcla} may be nonzero.
+
+\section{Example Scripts and Spectrum Validation}\label{sec:ns-sar-fft}
+
+\subsection{Entry Points}
+
+Two scripts drive this workflow. The main zero-input and waveform script
+is
+
+\begin{lstlisting}[style=matlabcode]
+examples/switched-capacitor/SC_sar_adc_8bit_5sample_5reserve_sample_script.m
+\end{lstlisting}
+
+and the standalone 1024-sample FFT script is
+
+\begin{lstlisting}[style=matlabcode]
+examples/switched-capacitor/SC_sar_adc_8bit_lvshift_fft_1024_direct_script.m
+\end{lstlisting}
+
+The FFT script is run from the repository root:
+
+\begin{lstlisting}[style=plaincode]
+/Applications/MATLAB_R2025b.app/bin/matlab -batch \
+  "run('examples/switched-capacitor/SC_sar_adc_8bit_lvshift_fft_1024_direct_script.m')"
+\end{lstlisting}
+
+\subsection{The 1024-Sample FFT Run}
+
+The direct FFT script uses a coherent tone placed on an odd-prime bin:
+
+\begin{lstlisting}[style=plaincode]
+N = 1024 samples
+tone bin = 23
+input frequency = frame_rate * 23 / 1024 = 224.609375 kHz
+input amplitude = 0.5 V
+\end{lstlisting}
+
+Note that the tone frequency is computed from the \emph{frame rate}
+(10\,MHz), not from the 190\,MHz phase clock --- the FFT is taken over
+output codes, one per frame. The script builds a dedicated Simulink model,
+
+\begin{lstlisting}[style=plaincode]
+SC_sar_adc_8bit_lvshift_fft_1024.slx
+\end{lstlisting}
+
+runs it for 1024 frames, and saves the spectrum plots:
+
+\begin{lstlisting}[style=plaincode]
+dump/sc_sar_adc_8bit_lvshift_code_fft_n1024_bin23_direct.png
+dump/sc_sar_adc_8bit_lvshift_code_fft_n1024_bin23_direct.fig
+\end{lstlisting}
+
+A working first-order noise shaper shows the input tone at bin 23 and a
+quantization-noise floor that rises toward the Nyquist edge with the
+characteristic first-order $1-z^{-1}$ slope, instead of the flat floor of
+a plain SAR.
+
+\subsection{Code Extraction Rule}
+
+For the FFT analysis, the script takes the \emph{final settled code value
+at the end of each frame}:
+
+\begin{lstlisting}[style=matlabcode]
+final_codes(idx) = code_frame(end);
+\end{lstlisting}
+
+It deliberately does not use the first sample at which \code{done}
+asserts. \code{done} indicates that the conversion region of the frame has
+completed, but the frame still includes the reserved phases, and the
+visible code trace may settle later in the same frame. The script still
+warns if \code{done} never asserts in a frame, but \code{done} is a
+health check, not the code-extraction sample point.
+
+\subsection{Verification Checks}
+
+The workflow validates itself with four checks before the spectrum is
+trusted:
+
+\begin{itemize}
+  \item the first conversion is a plain SAR conversion when no prior
+    residue exists;
+  \item \code{Vcla} is zero before the first reserved window;
+  \item \code{VB} does not change during reserved phases while
+    \code{Vcla} updates;
+  \item the Simulink final frame codes match the code-level reference
+    sequence (from the prediction APIs) for the FFT case.
+\end{itemize}
+
+For the 1024-sample run, the expected console summary shows matching
+first and last code windows between the reference and the Simulink model:
+
+\begin{lstlisting}[style=plaincode]
+Reference: [128 136 145 154 162 169 175 181] ... [70 74 79 86 94 101 110 118]
+Simulink:  [128 136 145 154 162 169 175 181] ... [70 74 79 86 94 101 110 118]
+\end{lstlisting}
+
+\section{Lessons Learned}
+
+The NS-SAR is a small model, but its bring-up surfaced a
+disproportionate number of subtle failure modes, almost all of them at
+event boundaries rather than in the arithmetic. The recurring themes were:
+
+\begin{itemize}
+  \item \textbf{Keep the plain SAR baseline available.} The first
+    conversion must behave exactly like a plain SAR because no prior
+    residue exists; if frame 1 is already wrong, the bug is in the base
+    loop, not the residue math.
+  \item \textbf{Every feedback element must be eventful.} A continuous
+    gain or a missing latch boundary turns the sampled difference equation
+    into a direct-feedthrough loop.
+  \item \textbf{Edges, not phases, define correctness.} Whether the
+    clocked gain triggers on the rising or falling edge of the reserved
+    window, and whether the new CL sample is promoted now or at the next
+    $\phi_2$ rising edge, each changes the loop delay by one frame.
+  \item \textbf{Separate the output sample rate from the phase clock.}
+    All spectral analysis lives at the frame rate.
+\end{itemize}
+
+Each of these themes corresponds to one or more concrete pitfalls ---
+with symptoms, causes, and fixes --- documented in \autoref{ch:debugging}.
+That chapter also gives the recommended debug order for this design:
+verify the plain SAR sequence first, then the residue-path wiring and
+timing, and only then interpret the FFT.

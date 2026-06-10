@@ -1,0 +1,38 @@
+% Automatic topology selection inside a soft-cell constructor
+\begin{tikzpicture}[
+  cand/.style={gfblock, minimum width=30mm, minimum height=11mm, align=center},
+  dec/.style={diamond, draw=gfgray, fill=white, aspect=1.9, inner sep=1pt,
+              font=\scriptsize\sffamily, align=center}]
+
+  % spec input
+  \node[gfneutral, minimum width=30mm, align=center] (spec) at (0,3.2)
+    {block constraints\\[-1pt]{\scriptsize $g_m$, $A_v$ or BW, $C_L$}};
+
+  % candidate ladder
+  \node[cand] (c1) at (0,1.0)   {5T OTA\\[-1pt]{\scriptsize\ttfamily evaluate\_Gm\_5T\_OTA}};
+  \node[dec]  (d1) at (4.3,1.0)  {meets\\[-2pt]spec?};
+  \node[cand] (c2) at (4.3,-1.4) {telescopic OTA\\[-1pt]{\scriptsize\ttfamily evaluate\_Gm\_telescopic\_OTA}};
+  \node[dec]  (d2) at (8.6,-1.4) {meets\\[-2pt]spec?};
+  \node[cand] (c3) at (8.6,-3.8) {folded cascode\\[-1pt]{\scriptsize next candidate}};
+
+  % chosen output
+  \node[gfgold, minimum width=40mm, minimum height=13mm, align=center] (sel) at (11.6,1.0)
+    {\textbf{selected topology}\\[-1pt]\scriptsize + gm/ID sizing estimate\\[-2pt]
+     $R_{out}$, $C_{in}$, $C_{out}$, bias};
+
+  % flow
+  \draw[gfarrow] (spec) -- (c1);
+  \draw[gfarrow] (c1) -- (d1);
+  \draw[gfarrow] (d1) -- node[gflabel, right] {no} (d1 |- c2.north);
+  \draw[gfarrow] (c2) -- (d2);
+  \draw[gfarrow] (d2) -- node[gflabel, right] {no} (d2 |- c3.north);
+  \draw[gfarrowblue] (d1) -- node[gflabel, above] {yes: keep the simplest} (sel.west |- d1);
+  \draw[gfarrowblue] (d2.east) -| node[gflabel, near start, above] {yes} (sel.south);
+  \draw[gfarrowblue] (c3.east) -- ++(1.2,0) coordinate (c3e) (c3e) |- ($(sel.south east)+(-0.3,-0.0)$);
+
+  % gm/ID database feeding the decisions
+  \node[gfartifact, align=center, minimum height=9mm] (db) at (0.4,-3.0)
+    {gm/ID characterization data\\gmID\_automation/};
+  \draw[gfarrow, densely dotted] (db.east) to[bend right=12] (c2.west);
+  \draw[gfarrow, densely dotted] (db.north) to[bend left=12] (c1.south west);
+\end{tikzpicture}

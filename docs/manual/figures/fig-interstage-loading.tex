@@ -1,0 +1,55 @@
+% The interstage loading convention: voltage effects upstream, current effects downstream
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}
+  % =====================================================================
+  % Panel (a): voltage-node interface -> absorbed UPSTREAM
+  % =====================================================================
+  \begin{scope}[shift={(0,0)}]
+    \node[gfphase, text=gfblue] at (3.1,2.4) {(a) voltage-node interface};
+    \node[gfblock, minimum width=24mm, minimum height=12mm] (A1) at (0.9,1.0)
+      {\textbf{A}\\[-2pt]{\scriptsize driver}};
+    \node[gfblock, minimum width=24mm, minimum height=12mm] (B1) at (5.3,1.0)
+      {\textbf{B}\\[-2pt]{\scriptsize receiver}};
+    \draw[gfarrowblue] (A1) -- node[gfphase, above, text=gfblue] {$v$} (B1);
+    % B's input load drawn at the node, dashed
+    \coordinate (n1) at (3.1,1.0);
+    \draw[gfgray, densely dashed] (n1) -- ++(0,-0.5) coordinate (rl);
+    \draw[gfgray, densely dashed] (rl) to[R, l_={\scriptsize $R_{in,B}$}] ++(-1.0,-1.2);
+    \draw[gfgray, densely dashed] (rl) to[C, l={\scriptsize $C_{in,B}$}] ++(1.0,-1.2);
+    % absorbed-into-A arrow
+    \draw[gfarrowred, densely dashed] (1.6,-1.6) to[bend left=25]
+      ($(A1.south)+(-0.2,-0.05)$);
+    \node[gflabel, align=center] at (3.1,-2.3)
+      {B's input load changes A's gain and pole:\\
+       modeled \textbf{inside A's} transfer function};
+  \end{scope}
+
+  % =====================================================================
+  % Panel (b): current-output interface -> modeled DOWNSTREAM
+  % =====================================================================
+  \begin{scope}[shift={(8.4,0)}]
+    \node[gfphase, text=gforange] at (3.1,2.4) {(b) current-output interface};
+    \node[gfblock, minimum width=24mm, minimum height=12mm] (A2) at (0.9,1.0)
+      {\textbf{A}\\[-2pt]{\scriptsize current out}};
+    \node[gfblock, minimum width=24mm, minimum height=12mm] (B2) at (5.3,1.0)
+      {\textbf{B}\\[-2pt]{\scriptsize current in}};
+    \draw[gfarroworange] (A2) -- node[gfphase, above, text=gforange] {$i$} (B2);
+    % current split glyph at B input
+    \coordinate (n2) at (3.5,1.0);
+    \draw[gforange, thick, densely dashed, -{Stealth[length=2mm]}]
+      (n2) -- ++(0.55,-0.8) node[gflabel, below] {part splits into $R_{in,B}$};
+    % modeled-in-B arrow
+    \draw[gfarrowred, densely dashed] (4.7,-1.6) to[bend right=25]
+      ($(B2.south)+(0.2,-0.05)$);
+    \node[gflabel, align=center] at (3.1,-2.3)
+      {finite $R_{in}$ current splitting and loaded conversion:\\
+       modeled \textbf{inside B's} response};
+  \end{scope}
+
+  % rule of thumb banner
+  \node[gfgold, minimum width=142mm, minimum height=8mm, font=\small\sffamily] at (7.0,-3.4)
+    {rule: \textcolor{gfblue}{voltage-node effects live \textbf{upstream}} \;---\;
+           \textcolor{gforange}{current-type effects live \textbf{downstream}} \;---\;
+           never split one effect across both sides};
+\end{tikzpicture}%
+}
