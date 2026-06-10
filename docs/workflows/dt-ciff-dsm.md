@@ -7,6 +7,9 @@ Use it when you want a runnable second-order discrete-time delta-sigma
 modulator example built from the current switched-capacitor soft-cell
 library.
 
+For known bring-up traps and debug checks, see
+[DT DSM Modeling Pitfalls](dt-dsm-modeling-pitfalls.md).
+
 A second entry point,
 [DTDSM_2nd_order_CIFF_waveform_sample_script.m](../../examples/switched-capacitor/DTDSM_2nd_order_CIFF_waveform_sample_script.m),
 builds the same loop with waveform-mode, transfer-function-based settling.
