@@ -1,6 +1,7 @@
 .DS_Store
 local_xterm/
 config/project_config_local.m
+dump/
 
 # Public branch: keep generated CSV artifacts out of the tracked file set,
 # except for the FreePDK 45nm gm/ID lookup tables.
