@@ -157,7 +157,7 @@ add_line(mymodel, 'phi1_gate/1', 'phi1_mon/1');
 add_line(mymodel, 'phi2_gate/1', 'phi2_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN
 simout = sim(mymodel, ...
@@ -205,7 +205,7 @@ if ~isfile(plot_path)
     print(gcf, plot_path, '-dpng', '-r150');
 end
 
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
 fprintf('OTA DC gain = %0.4f V/V\n', sha_ref_tf.get_ota_dc_gain());

@@ -106,7 +106,7 @@ end
 fprintf("Saved plot : %s\n", fullfile(dump_dir, "miller_ota_family_frequency_response.png"));
 fprintf("Saved data : %s\n", fullfile(dump_dir, "miller_ota_family_frequency_response.csv"));
 
-function result = local_build_two_stage_gm_integ(~, params)
+function result = local_build_two_stage_gm_integ(repo_root, params)
     model = "Amplifier_miller_family_two_stage_gm_integ";
     local_open_clean_model(model);
 
@@ -124,12 +124,12 @@ function result = local_build_two_stage_gm_integ(~, params)
     series_route(integ1, 1, out_sink, 1, model);
 
     H = connect_route({gm1, integ1}, gm1, 1, integ1, 1);
-    save_system(model);
+    save_system(model, fullfile(repo_root, "models", model + ".slx"));
 
     result = local_collect_result("Design 1: Gm + integIVz", model, H);
 end
 
-function result = local_build_two_stage_shunt_gm(~, params)
+function result = local_build_two_stage_shunt_gm(repo_root, params)
     model = "Amplifier_miller_family_two_stage_shunt_gm";
     local_open_clean_model(model);
 
@@ -158,12 +158,12 @@ function result = local_build_two_stage_shunt_gm(~, params)
     series_route(gm2_bridge, 1, out_sink, 1, model);
 
     H = connect_route({gm1, gm1_bridge, sum_fb, gm2, gm2_bridge}, gm1, 1, gm2_bridge, 1);
-    save_system(model);
+    save_system(model, fullfile(repo_root, "models", model + ".slx"));
 
     result = local_collect_result("Design 2: Gm + shunt-shunt + Gm", model, H);
 end
 
-function result = local_build_three_stage_shunt_gm_integ(~, params)
+function result = local_build_three_stage_shunt_gm_integ(repo_root, params)
     model = "Amplifier_miller_family_three_stage_shunt_gm_integ";
     local_open_clean_model(model);
 
@@ -193,12 +193,12 @@ function result = local_build_three_stage_shunt_gm_integ(~, params)
     series_route(integ3, 1, out_sink, 1, model);
 
     H = connect_route({gm1, gm1_bridge, sum_fb, gm2, integ3}, gm1, 1, integ3, 1);
-    save_system(model);
+    save_system(model, fullfile(repo_root, "models", model + ".slx"));
 
     result = local_collect_result("Design 3: Gm + shunt-shunt + Gm + integIVz", model, H);
 end
 
-function result = local_build_three_stage_nested_shunt_gm(~, params)
+function result = local_build_three_stage_nested_shunt_gm(repo_root, params)
     model = "Amplifier_miller_family_three_stage_nested_shunt_gm";
     local_open_clean_model(model);
 
@@ -237,7 +237,7 @@ function result = local_build_three_stage_nested_shunt_gm(~, params)
 
     H = connect_route({gm1, gm1_bridge, sum_fb_12, gm2, gm2_bridge, sum_fb_23, gm3, gm3_bridge}, ...
         gm1, 1, gm3_bridge, 1);
-    save_system(model);
+    save_system(model, fullfile(repo_root, "models", model + ".slx"));
 
     result = local_collect_result("Design 4: nested shunt-shunt around Gm chain", model, H);
 end

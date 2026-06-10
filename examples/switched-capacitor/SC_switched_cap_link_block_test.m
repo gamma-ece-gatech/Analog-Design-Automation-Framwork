@@ -96,7 +96,7 @@ add_line(mymodel, 'link12/1', 'v1_out_mon/1');
 add_line(mymodel, 'link12/2', 'v2_out_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN
 simout = sim(mymodel, ...
@@ -146,5 +146,5 @@ if ~isfile(plot_path)
     print(gcf, plot_path, '-dpng', '-r150');
 end
 
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);

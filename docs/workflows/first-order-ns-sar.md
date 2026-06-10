@@ -6,6 +6,9 @@ noise-shaping SAR ADC model.
 The model is behavioral and event driven. It is intended for architecture
 debugging before transistor-level implementation.
 
+For the bring-up checklist and failure modes found while building this
+model, see [SAR And NS-SAR Modeling Pitfalls](ns-sar-modeling-pitfalls.md).
+
 ## Entry Points
 
 Main zero-input and waveform script:

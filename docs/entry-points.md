@@ -151,7 +151,13 @@ Not every top-level folder is equally useful for onboarding.
   older material that is probably not the best first stop unless you are
   tracing historical implementations
 - [slprj](../slprj):
-  generated Simulink build artifacts
+  generated Simulink build artifacts (git-ignored)
+- [models](../models):
+  generated Simulink models written by the example scripts at run time
+  (contents git-ignored; the scripts are the source of truth)
+- [dump](../dump):
+  scratch outputs from running scripts (git-ignored; a few committed
+  reference artifacts remain and are linked from the workflow docs)
 - [mask_icons](../mask_icons):
   visual assets, not a workflow entry point
 - [local_xterm](../local_xterm):
