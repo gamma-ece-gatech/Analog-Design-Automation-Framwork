@@ -32,11 +32,11 @@ The script creates a second-order CIFF DT-DSM using:
 
 The generated Simulink model is:
 
-- [DTDSM_2nd_order_CIFF_sample.slx](../../DTDSM_2nd_order_CIFF_sample.slx)
+- [DTDSM_2nd_order_CIFF_sample.slx](../../examples/switched-capacitor/DTDSM_2nd_order_CIFF_sample.slx)
 
 The waveform-mode entry point generates:
 
-- `DTDSM_2nd_order_CIFF_waveform_sample.slx`
+- [DTDSM_2nd_order_CIFF_waveform_sample.slx](../../examples/switched-capacitor/DTDSM_2nd_order_CIFF_waveform_sample.slx)
 
 The code-only entry point does not generate an `.slx` model. It instantiates
 the same soft-cell classes with empty model paths and calls their analytical
@@ -213,4 +213,4 @@ If this is your first time using the flow:
 3. read [../soft-cells/SCMdacClass.md](../soft-cells/SCMdacClass.md)
 4. read [../soft-cells/IdealQuantizerClass.md](../soft-cells/IdealQuantizerClass.md)
 5. open [DTDSM_2nd_order_CIFF_sample_script.m](../../examples/switched-capacitor/DTDSM_2nd_order_CIFF_sample_script.m)
-6. open [DTDSM_2nd_order_CIFF_sample.slx](../../DTDSM_2nd_order_CIFF_sample.slx)
+6. open [DTDSM_2nd_order_CIFF_sample.slx](../../examples/switched-capacitor/DTDSM_2nd_order_CIFF_sample.slx)

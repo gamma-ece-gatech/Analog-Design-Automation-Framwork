@@ -93,6 +93,13 @@ repository root stays focused on the most active top-level flows.
   to live at the repository root
 - [docs](docs):
   documentation
+- [models](models):
+  generated Simulink models written by the example scripts at run time;
+  contents are git-ignored (see [models/README.md](models/README.md))
+
+Generated artifacts are kept out of version control: `slprj/` (Simulink
+build cache), `dump/` (scratch run outputs), `*.slxc`, and `models/` model
+files are all git-ignored.
 
 ## Current Workflow Model
 

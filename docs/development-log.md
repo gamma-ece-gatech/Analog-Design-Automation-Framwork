@@ -13,6 +13,25 @@ Scope notes:
 
 ## Timeline Summary
 
+### 2026-06-10: Repository file-organization cleanup
+
+The repository root and version-control hygiene were tightened so generated
+artifacts no longer clutter navigation or `git status`.
+
+Main themes:
+
+- generated Simulink models now write to a git-ignored `models/` directory
+  (see [models/README.md](../models/README.md)); every example script's
+  `save_system(...)` target was redirected there instead of the repo root
+- generated trees are git-ignored and untracked: `slprj/` build cache,
+  `*.slxc`, `dump/` scratch outputs, and `models/` model files
+- the eight committed `SC_*`/`DTDSM_*` reference models were moved from the
+  repository root into [examples/switched-capacitor](../examples/switched-capacitor)
+  so each model sits beside its generating script; doc links updated
+- removed stray duplicates and a temporary `*_scotaextract_tmp_*.m` file
+- the repository root is now limited to the four primary `.m` example
+  scripts plus project/config files
+
 ### 2026-06-08: SC DAC dummy unit-cap index convention
 
 The switched-capacitor DAC family now makes the trailing dummy unit-cap

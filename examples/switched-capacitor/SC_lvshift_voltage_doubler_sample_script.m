@@ -148,7 +148,7 @@ add_line(mymodel, 'phi1_gate/1', 'phi1_mon/1');
 add_line(mymodel, 'phi2_gate/1', 'phi2_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, "examples", "switched-capacitor", mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN SIMULINK MODEL
 simout = sim(mymodel, ...
@@ -233,7 +233,7 @@ save(results_path, ...
 
 fprintf('SCLVShiftClass voltage doubler max absolute error vs 2*Vin = %.3g V\n', max_abs_error);
 fprintf('Simulink max absolute error vs event reference = %.3g V\n', max_abs_sim_error);
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "examples", "switched-capacitor", mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
 fprintf('Saved results to %s\n', results_path);

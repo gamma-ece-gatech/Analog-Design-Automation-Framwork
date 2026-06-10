@@ -122,7 +122,7 @@ add_line(mymodel, 'cap1/1', 'vout_mon/1');
 add_line(mymodel, 'track_gate/1', 'track_gate_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% SIMULATE TRANSIENT RESPONSE
 simout = sim(mymodel, ...
@@ -161,7 +161,7 @@ hold off;
 plot_path = fullfile(cfg.paths.dump_dir, 'sc_track_hold_staircase_response.png');
 saveas(gcf, plot_path);
 
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Track time = %0.3e s\n', track1.get_track_time());
 fprintf('Acquisition tau = %0.3e s\n', track1.get_acquisition_tau(cap1));

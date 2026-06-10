@@ -300,7 +300,7 @@ add_line(mymodel, 'logic1/9', 'done_mon/1');
 add_line(mymodel, 'logic1/11', 'reserved_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN
 simout = sim(mymodel, ...
@@ -411,7 +411,7 @@ else
     fprintf('LV shift baseline: Cfly:CL = %.0f:%.0f, residue feedback disabled, Vcla = Vclb = 0\n', ...
         Cfly / CL, 1);
 end
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
 if num_frames <= 32

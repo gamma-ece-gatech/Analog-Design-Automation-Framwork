@@ -184,7 +184,7 @@ add_line(mymodel, 'phi1_gate/1', 'phi1_mon/1');
 add_line(mymodel, 'phi2_gate/1', 'phi2_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN
 simout = sim(mymodel, ...
@@ -242,7 +242,7 @@ else
     fprintf('Interactive figure window is unavailable in this MATLAB session. Use the saved files instead.\n');
 end
 
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
 fprintf('tau1 = %0.3e s\n', tau1);

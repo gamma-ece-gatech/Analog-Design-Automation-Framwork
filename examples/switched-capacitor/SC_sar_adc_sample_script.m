@@ -213,7 +213,7 @@ add_line(mymodel, 'logic1/7', 'code_mon/1');
 add_line(mymodel, 'logic1/9', 'done_mon/1');
 
 Simulink.BlockDiagram.arrangeSystem(mymodel);
-save_system(mymodel, fullfile(repo_root, mymodel + ".slx"));
+save_system(mymodel, fullfile(repo_root, "models", mymodel + ".slx"));
 
 %% RUN
 simout = sim(mymodel, ...
@@ -290,7 +290,7 @@ if ~isfile(plot_path)
     print(gcf, plot_path, '-dpng', '-r150');
 end
 
-fprintf('Saved Simulink model to %s\n', fullfile(repo_root, mymodel + ".slx"));
+fprintf('Saved Simulink model to %s\n', fullfile(repo_root, "models", mymodel + ".slx"));
 fprintf('Saved transient plot to %s\n', plot_path);
 fprintf('Saved MATLAB figure to %s\n', fig_path);
 fprintf('Reference codes = %s\n', mat2str(reference_codes));
